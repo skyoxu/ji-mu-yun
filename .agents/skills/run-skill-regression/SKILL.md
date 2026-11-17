@@ -66,6 +66,18 @@ Legacy `resume` refuses new-mode runs. Continue them through the appropriate exp
 explicitly authorized fresh clean cycle; reuse confirmations retain their original
 cycle. Never create a reuse cycle to escape a failed unit.
 
+For read-only statistics against another original repository, repeat
+`--evidence-root <original-repository-root>` with reuse `orchestrate-plan`, or
+standalone `plan`. The target must still be clean. The source is read in its
+original location; its native candidate, producer, cycle, budget, failures and
+owner bindings remain unchanged. Source working-tree dirt grants no target
+permission. Do not relocate or edit original receipts to fit the target.
+Only complete target input contracts may borrow proofs from another root;
+unknown contracts remain pending. `reuse_summary` reports per-consumer total,
+reusable, not_reusable and pending obligations. These external-source plans
+are explicitly read-only: the option rejects clean mode, execution and review.
+They grant no execution, LLM review, admission or completion authority.
+
 New-mode terminal results are candidates requiring LLM review. Call
 `orchestrate-review --result <logs/orchestration-result.json> --review <logs/review.json>`.
 The review schema is `toolchain.regression-orchestration-review.v1`: bind `plan_id`,

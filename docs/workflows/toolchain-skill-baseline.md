@@ -1016,3 +1016,24 @@ Both modes use code-generated rooted output, ledger, temporary and cache rules.
 Outputs default to `logs/skill-regression/<cycle>/<mode>/<run-nonce>`. Initial
 terminal candidate review remains distinct from raw proof and native retry review;
 it cannot grant admission. Legacy readers retain their historical semantics.
+
+
+## Read-only original evidence roots
+
+ADR-0041: `orchestrate-plan --mode reuse --evidence-root <original-repository-root>`
+and standalone reuse `plan` may inspect registered original histories in explicit
+source repositories. Repeat the option for multiple owners. The root contains
+its original `logs/` registries and proof paths; it is not a relocated logs copy.
+The target Git tree remains strictly clean. Source Git state is reported without
+cleaning or committing it. Native source/cycle/candidate/receipt authentication,
+associated failures, outstanding reservations and original owners stay with that
+source. The freshly generated target contract is compared with sealed originals;
+unknown target dependencies cannot inherit a foreign frozen-current snapshot.
+
+The resulting plan has `read_only: true`, provenance-root metadata for derived
+claims and per-consumer `reuse_summary` counts: total, reusable, not_reusable and
+pending. Pending includes incomplete contracts, unavailable inputs and unresolved
+source blockers. A complete contract with no applicable original requires a new
+execution; it is not a Skill failure. Source files and native proofs are never
+rewritten. This option is plan-only; it rejects clean mode, run and review. It does
+not activate external-source execution or publish any Skill admission.

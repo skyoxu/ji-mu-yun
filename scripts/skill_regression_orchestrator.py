@@ -76,47 +76,88 @@ def _source_references(api,root,locations,cycle,target_ids):
     return {tid:[rows[key] for key in sorted(rows)] for tid,rows in references.items()},sources,problems
 
 
-def applicable(api,root,coverage,obligation,references):
+def readonly_evidence_roots(api,root,locations):
+    """Explicit original repositories; source dirt never grants target authority."""
+    roots={}
+    for location in locations or ():
+        source=Path(location)
+        if not source.is_absolute():source=Path(root)/source
+        for entry in (source,*source.parents):
+            physical=api._cleanup_io_path(entry,force=True)
+            if physical.is_symlink() or getattr(physical,'is_junction',lambda:False)():
+                api.fail('regression-evidence-root-reparse')
+        source=source.resolve()
+        state=git_state(api,source)
+        if source!=root:roots[str(source)]=(source,state)
+    return [roots[name] for name in sorted(roots)]
+
+
+def applicable(api,root,coverage,obligation,references,*,source_root=None):
     import skill_baseline_evidence as evidence
     from skill_baseline_continuation import verify_lineage_claim
+    producer=Path(source_root or root)
+    external=producer!=root
+    # A frozen-current observation in another root cannot establish unknown
+    # target dependencies. Complete sealed contracts are compared verbatim.
+    if external and not obligation['input_contract']['complete']:
+        return None,list(obligation['input_contract']['reasons'] or ['historical-input-contract-incomplete'])
     rejected=[]
     for reference in references:
         try:
-            item=evidence.claim(api,root,coverage,obligation,reference,live=True)
+            item=evidence.claim(api,producer,coverage,obligation,reference,live=not external)
             if item['evidence_state']!='passed':
                 rejected.extend(item['reasons']);continue
-            verify_lineage_claim(api,root,obligation,item)
+            verify_lineage_claim(api,producer,obligation,item)
+            if external:item={**item,'historical_evidence_root':str(producer)}
             return item,sorted(set(rejected))
         except (ValueError,OSError,KeyError,TypeError) as error:rejected.append(str(error))
     return None,sorted(set(rejected))
 
 
-def plan(api,root,names,selectors=None,*,mode='reuse',workers=3,batch=True,source_runs=(),cycle=None):
+def plan(api,root,names,selectors=None,*,mode='reuse',workers=3,batch=True,source_runs=(),cycle=None,evidence_roots=()):
     import skill_baseline_evidence as evidence
     git_state(api,root,require_clean=True)
     root=Path(root).resolve();names=sorted(names)
     if mode!='reuse':api.fail('regression-reuse-mode-required')
+    external=readonly_evidence_roots(api,root,evidence_roots)
     selected_cycle=current_cycle(api,root,cycle) if cycle else None
     policy={'schema':POLICY,'mode':mode,'consumer_order':names}
     coverage=evidence.plan(api,root,names,selectors,workers=workers,batch=batch,execution_policy=policy,verification_cycle=selected_cycle)
-    references,sources,problems=_source_references(api,root,source_runs,selected_cycle,
-        {o['target_id'] for o in coverage['obligations'].values()})
+    target_ids={o['target_id'] for o in coverage['obligations'].values()}
+    references={};sources=[];problems={}
+    contexts=[(root,None),*external]
+    for producer,state in contexts:
+        found,registered,errors=_source_references(api,producer,
+            source_runs if producer==root else (),selected_cycle if producer==root else None,target_ids)
+        for tid,rows in found.items():
+            references.setdefault(tid,[]).extend((producer,ref) for ref in rows)
+        sources.extend(({**row,'evidence_root':str(producer)} if producer!=root else row) for row in registered)
+        for tid,error in errors.items():
+            problems.setdefault(tid,[]).append((str(producer)+': ' if producer!=root else '')+error)
     actions={};accepted={}
     for oid,obligation in sorted(coverage['obligations'].items()):
-        candidates=references.get(obligation['target_id'],[])
-        item,reasons=applicable(api,root,coverage,obligation,candidates) if candidates else (None,[])
+        item=None;reasons=[]
+        for producer,reference in references.get(obligation['target_id'],[]):
+            candidate,rejected=applicable(api,root,coverage,obligation,[reference],source_root=producer)
+            reasons.extend(rejected)
+            if candidate is not None:item=candidate;break
         action='reuse' if item else 'execute'
-        if evidence.inputs_unavailable(api,obligation['input_contract']):action='unavailable'
-        if obligation['execution_context']:action='blocked'
+        if evidence.inputs_unavailable(api,obligation['input_contract']):action='unavailable';item=None
+        if obligation['execution_context']:action='blocked';item=None
         if obligation['target_id'] in problems:
-            action='blocked';item=None;reasons.append(problems[obligation['target_id']])
-        try:guard_reuse_history(api,root,obligation,executing_cycle=selected_cycle or False)
-        except (ValueError,OSError,KeyError,TypeError) as error:
-            action='blocked';item=None;reasons.append(str(error))
-        if item:accepted[oid]=item
+            action='blocked';item=None;reasons.extend(problems[obligation['target_id']])
+        # Every selected original registry remains authoritative for related
+        # failures, reservations and owners, including sources not selected.
+        for producer,state in contexts:
+            try:guard_reuse_history(api,producer,obligation,
+                executing_cycle=(selected_cycle or False) if producer==root else False)
+            except (ValueError,OSError,KeyError,TypeError) as error:
+                action='blocked';item=None;reasons.append(str(error))
+        if evidence_roots and not obligation['input_contract']['complete']:
+            reasons.extend(obligation['input_contract']['reasons'] or ['historical-input-contract-incomplete'])
+        if item is not None:accepted[oid]=item
         actions[oid]={'action':action,'reasons':sorted(set(reasons)),'authorizes':[]}
-    # Greedy maximum same-round sharing, followed by stable generic IDs. No Skill
-    # name or historical duration is a priority rule. Unknown contracts stay split.
+    # Greedy maximum same-round sharing, followed by stable generic IDs.
     remaining=set(names);produced=set();order=[]
     while remaining:
         scores={}
@@ -138,6 +179,14 @@ def plan(api,root,names,selectors=None,*,mode='reuse',workers=3,batch=True,sourc
         'stages':[{'consumer':name,'batch_ids':[b['batch_id'] for b in coverage['batches']
             if b['consumer_stage']==name]} for name in order],
         'review_mode':'llm','status':'blocked' if any(x['action']=='blocked' for x in actions.values()) else coverage['status'],'authorizes':[]}
+    if evidence_roots:
+        summary={name:{'total':0,'reusable':0,'not_reusable':0,'pending':0} for name in names}
+        for oid,obligation in coverage['obligations'].items():
+            action=actions[oid]['action'];counts=summary[obligation['consumer']];counts['total']+=1
+            category=('reusable' if action=='reuse' else 'pending' if
+                action in {'blocked','unavailable'} or not obligation['input_contract']['complete'] else 'not_reusable')
+            counts[category]+=1
+        result.update(read_only=True,evidence_roots=[state for _,state in external],reuse_summary=summary)
     result['plan_id']=api.digest(api.wire(result))
     return result
 

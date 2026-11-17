@@ -2415,10 +2415,13 @@ def main():
     parser.add_argument('--mode', choices=['clean','reuse'])
     parser.add_argument('--cycle', help='Continue one explicit existing cycle in new reuse mode; never reset its costs.')
     parser.add_argument('--source-run', action='append', help='Explicit terminal evidence source for reuse mode.')
+    parser.add_argument('--evidence-root', action='append', type=Path, help='Original repository root of readonly registered historical evidence; reuse plan only.')
     parser.add_argument('--result', help='Orchestration candidate result under logs/.')
     parser.add_argument('--review', help='Bound LLM candidate-result review under logs/.')
     args = parser.parse_args()
     try:
+        if args.evidence_root and (args.action!='orchestrate-plan' or (args.mode or 'clean')!='reuse'):
+            fail('regression-evidence-roots-plan-only')
         if not args.action.startswith('orchestrate-') and any((args.mode,args.source_run,args.result,args.review,args.cycle)):
             fail('regression-orchestration-options-require-mode-entry')
         if args.new_cycle and (args.action not in {'run','orchestrate-run'} or args.resume_from):fail('regression-cycle-new-run-only')
@@ -2442,7 +2445,8 @@ def main():
             api=sys.modules[__name__]
             if args.action=='orchestrate-plan':
                 result=orchestrator.plan(api,ROOT,names,args.target,mode=args.mode or 'clean',workers=args.workers or 3,
-                    batch=not args.no_batch,source_runs=args.source_run,cycle=args.cycle)
+                    batch=not args.no_batch,source_runs=args.source_run,cycle=args.cycle,
+                    **({'evidence_roots':args.evidence_root} if args.evidence_root else {}))
             elif args.action=='orchestrate-review':
                 if not args.result or not args.review:fail('regression-result-and-review-required')
                 result=orchestrator.review(api,ROOT,args.result,args.review)

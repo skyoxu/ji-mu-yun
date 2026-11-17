@@ -450,3 +450,138 @@ def test_cli_other_cycle_failure_blocks_old_green_without_resetting_budgets(tmp_
     assert json.loads(run.stdout.splitlines()[-1])['status']=='partial',run.stdout+run.stderr
     state=api.read_json(root/'logs/refused/native/run.json');assert state['metrics']['process_starts']==0
     assert {p.name:p.read_bytes() for p in (root/'logs/workflow-unit-budgets/skill-baseline').glob('*.json')}==banks
+
+
+# ADR-0041: plan-only external evidence preserves native producer ownership.
+def external_target(tmp_path, source_mode='cycle'):
+    source=fixture(tmp_path/'producer')
+    if source_mode=='cycle':
+        produced=command(source,'clean','producer','--skill','quick-dev')
+    else:
+        produced=invoke(source,'run','--skill','quick-dev','--out','logs/producer/native',
+            *[a for t in TARGETS for a in ['--target',t]])
+    if source_mode=='cycle':
+        assert json.loads(produced.stdout.splitlines()[-1])['status']=='review-required',produced.stdout+produced.stderr
+    else:
+        assert produced.returncode==0,produced.stdout+produced.stderr
+    target=tmp_path/'target'
+    result=subprocess.run(['git','-c','safe.directory='+str(source),'clone','--quiet',str(source),str(target)],
+        capture_output=True,text=True)
+    assert result.returncode==0,result.stderr
+    return source,target,api.read_json(source/'logs/producer/native/run.json')
+
+
+@pytest.mark.parametrize('source_mode',['cycle','legacy-index'])
+def test_cli_readonly_evidence_root_reuses_native_proofs_without_relocation(tmp_path,source_mode):
+    source,target,state=external_target(tmp_path,source_mode)
+    before={p.relative_to(source).as_posix():p.read_bytes() for p in (source/'logs').rglob('*') if p.is_file()}
+    # Unrelated producer dirt is not target dirt or permission to rewrite history.
+    put(source,'unrelated-local.txt','retained producer state')
+    args=[a for t in TARGETS for a in ['--target',t]]
+    planned=invoke(target,'orchestrate-plan','--mode','reuse','--evidence-root',str(source),*args)
+    assert planned.returncode==0,planned.stdout+planned.stderr
+    value=json.loads(planned.stdout)
+    assert value['read_only'] is True and value['git']['clean']
+    assert len(value['reusable_claims'])==4
+    assert all(x['action']=='reuse' for x in value['actions'].values())
+    assert all(x['historical_evidence_root']==str(source) for x in value['reusable_claims'].values())
+    assert all(x['reusable']==2 for x in value['reuse_summary'].values())
+    assert {p.relative_to(source).as_posix():p.read_bytes() for p in (source/'logs').rglob('*') if p.is_file()}==before
+    assert not (target/'logs/skill-regression-cycles').exists()
+    assert orchestrator.git_state(api,target)['clean']
+
+
+@pytest.mark.parametrize('fault',['related-input','tampered-proof','unsettled-bank','held-owner','reset-cost'])
+def test_cli_readonly_evidence_root_keeps_original_guards(tmp_path,fault):
+    source,target,state=external_target(tmp_path)
+    attempt=evidence.verify_attempt(api,source,state['attempts'][0])
+    if fault=='related-input':
+        put(target,'shared.py','VALUE=2\n')
+        git(target,'add','.')
+        git(target,'-c','user.name=Regression Fixture','-c','user.email=fixture@example.invalid',
+            'commit','-m','changed related input')
+    elif fault=='tampered-proof':put(source,attempt['artifacts']['stdout.log']['path'],'changed original')
+    elif fault=='held-owner':
+        tid=next(iter(attempt['groups'].values()))['row']['target_id']
+        put(source,'logs/workflow-unit-budgets/skill-baseline/.leases/lineage-producer-'+tid+'.json',
+            json.dumps({'schema':'toolchain.skill-baseline-unit-lease.v1','owner_root':str(source),
+            'pid':99999999,'acquisition_id':'retained-original-owner','output':'logs/producer/native'}))
+    else:
+        from skill_baseline_continuation import _bank_path
+        key=next(iter(attempt['budget_keys'].values()));bank=_bank_path(api,source,key);value=api.read_json(bank)
+        if fault=='unsettled-bank':value['active_attempt']=api.read_json(source/attempt['artifacts']['budget-start.json']['path'])['active_attempt']
+        else:value['spent']=0
+        bank.write_bytes(api.wire(value))
+    p=invoke(target,'orchestrate-plan','--mode','reuse','--evidence-root',str(source),
+        *[a for t in TARGETS for a in ['--target',t]])
+    value=json.loads(p.stdout)
+    if fault=='related-input':
+        assert p.returncode==0 and not value['reusable_claims']
+        assert all(a['action']=='execute' for a in value['actions'].values())
+    else:
+        assert p.returncode==1 and value['status']=='blocked'
+        assert any(a['action']=='blocked' for a in value['actions'].values())
+    assert all(x['evidence_state']=='passed' for x in value['reusable_claims'].values())
+
+
+def test_cli_readonly_evidence_roots_are_plan_only_and_do_not_bypass_dirty_target(tmp_path):
+    source,target,state=external_target(tmp_path)
+    put(target,'dirty.txt','retain')
+    p=invoke(target,'orchestrate-plan','--mode','reuse','--evidence-root',str(source),'--target',TARGETS[0])
+    assert p.returncode==1 and 'target-worktree-dirty' in p.stdout
+    for action,mode in [('orchestrate-plan','clean'),('orchestrate-run','reuse')]:
+        p=invoke(target,action,'--mode',mode,'--evidence-root',str(source),'--target',TARGETS[0])
+        assert p.returncode==1 and 'evidence-roots-plan-only' in p.stdout
+
+
+def test_cli_readonly_evidence_root_reports_unknown_contract_as_pending(tmp_path):
+    source,target,state=external_target(tmp_path)
+    policy=api.read_json(target/api.POLICY)
+    policy['catalog']['targets'][0]['dependency_contract']['status']='unknown'
+    put(target,api.POLICY,json.dumps(policy))
+    git(target,'add','.')
+    git(target,'-c','user.name=Regression Fixture','-c','user.email=fixture@example.invalid',
+        'commit','-m','retain unknown dependency contract')
+    p=invoke(target,'orchestrate-plan','--mode','reuse','--evidence-root',str(source),
+        *[a for t in TARGETS for a in ['--target',t]])
+    assert p.returncode==0,p.stdout+p.stderr
+    value=json.loads(p.stdout)
+    for counts in value['reuse_summary'].values():
+        assert counts=={'total':2,'reusable':1,'not_reusable':0,'pending':1}
+    assert all(value['actions'][oid]['action']!='reuse' for oid,o in value['coverage']['obligations'].items()
+        if not o['input_contract']['complete'])
+
+
+def test_cli_readonly_evidence_root_keeps_later_original_failure(tmp_path):
+    source,target,state=external_target(tmp_path)
+    path=source/'tests/test_feature.py';raw=path.read_bytes()
+    path.write_bytes(raw.replace(b'sum([1,2]) == 3',b'sum([1,2]) == 4'))
+    git(source,'add','.')
+    git(source,'-c','user.name=Regression Fixture','-c','user.email=fixture@example.invalid',
+        'commit','-m','later failed source candidate')
+    failed=command(source,'clean','later','--skill','quick-dev')
+    assert api.read_json(source/'logs/later/native/run.json')['terminal_reason']=='partial',failed.stdout+failed.stderr
+    path.write_bytes(raw);git(source,'add','.')
+    git(source,'-c','user.name=Regression Fixture','-c','user.email=fixture@example.invalid',
+        'commit','-m','restore source input without erasing history')
+    banks={p.name:p.read_bytes() for p in (source/'logs/workflow-unit-budgets/skill-baseline').glob('*.json')}
+    p=invoke(target,'orchestrate-plan','--mode','reuse','--evidence-root',str(source),
+        *[a for t in TARGETS for a in ['--target',t]])
+    value=json.loads(p.stdout);assert p.returncode==1 and value['status']=='blocked'
+    assert all(value['actions'][oid]['action']==('blocked' if o['selector']==TARGETS[1] else 'reuse')
+        for oid,o in value['coverage']['obligations'].items())
+    assert {p.name:p.read_bytes() for p in (source/'logs/workflow-unit-budgets/skill-baseline').glob('*.json')}==banks
+
+
+def test_cli_readonly_evidence_root_rejects_relocated_native_cycle(tmp_path):
+    import shutil
+    source,target,state=external_target(tmp_path)
+    relocated=tmp_path/'relocated'
+    p=subprocess.run(['git','-c','safe.directory='+str(source),'clone','--quiet',str(source),str(relocated)],
+        capture_output=True,text=True)
+    assert p.returncode==0,p.stderr
+    shutil.copytree(api._cleanup_io_path(source/'logs',force=True),
+        api._cleanup_io_path(relocated/'logs',force=True))
+    p=invoke(target,'orchestrate-plan','--mode','reuse','--evidence-root',str(relocated),
+        *[a for t in TARGETS for a in ['--target',t]])
+    assert p.returncode==1 and 'cycle-binding' in p.stdout

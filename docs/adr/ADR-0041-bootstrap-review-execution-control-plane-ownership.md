@@ -1714,3 +1714,17 @@ finite-budget and process/cleanup boundaries still apply. Review records bind th
 actual mode; relabeling a reuse result as clean cannot change its prerequisite.
 No historical result is retroactively labeled as validation of this source revision.
 Targeted fixtures do not authorize a third full run, admission, push or merge.
+
+
+### Read-only original regression evidence roots (2026-11-17)
+
+A clean target may use explicit original repository roots for read-only reuse
+planning. Original native references, producer roots, cycle and budget ownership,
+failure confirmations and raw receipt hashes remain authoritative at their source.
+The planner compares freshly computed target contracts against those sealed facts;
+another root's frozen-current observation cannot complete unknown target inputs.
+This extends source selection, not execution or admission authority. External roots
+are plan-only and cannot enter clean measurement, execution or candidate review.
+Source dirt is reported without mutation. Target Git cleanliness and all existing
+native proof, owner and failure checks remain required. Counts distinguish reusable,
+complete-contract misses and pending input/provenance blockers per consumer.
