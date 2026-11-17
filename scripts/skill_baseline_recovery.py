@@ -21,6 +21,8 @@ CONTROL_FILES = ('scripts/skill_baseline_continuation.py',
 def _root(api, location):
     file = Path(location).absolute()
     if file != file.resolve():api.fail('regression-recovery-canonical-path-required')
+    # ADR-0041: derive argv geometry from canonical OS spelling, not caller case.
+    file = file.resolve()
     for logs in file.parents:
         if logs.name == 'logs':
             root = logs.parent

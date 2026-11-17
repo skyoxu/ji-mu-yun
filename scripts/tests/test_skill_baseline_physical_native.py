@@ -54,7 +54,8 @@ def test_beta():
 
 
 @pytest.mark.skipif(sys.platform != 'win32', reason='Windows Job interruption contract')
-def test_hard_interruption_recovery_retains_unknown_cost_and_one_isolated_successor(tmp_path):
+@pytest.mark.parametrize('alternate_case',[False,True])
+def test_hard_interruption_recovery_retains_unknown_cost_and_one_isolated_successor(tmp_path,alternate_case):
     import skill_baseline_recovery as recovery
     with _hard_interruption_fixture(tmp_path) as (root, owner, out, unit):
         owner.kill(); owner.wait(timeout=10)
@@ -64,7 +65,8 @@ def test_hard_interruption_recovery_retains_unknown_cost_and_one_isolated_succes
         original={p:p.read_bytes() for p in out.rglob('*') if p.is_file()}
         banks=root/'logs/workflow-unit-budgets/skill-baseline'
         original.update({p:p.read_bytes() for p in banks.rglob('*.json')})
-        stopped=recovery.recover(baseline, out/'run.json')
+        location=str(out/'run.json')
+        stopped=recovery.recover(baseline,location.swapcase() if alternate_case else location)
         receipt=Path(stopped['recovery']);value=baseline.read_json(receipt)
         assert stopped['status']=='quarantined-interruption' and not stopped['tests_reusable']
         assert value['result_state']=='incomplete' and value['original_state_preserved']=='running'
