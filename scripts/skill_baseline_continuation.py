@@ -1286,8 +1286,9 @@ def regression_run(api, root, names, selectors, out_name, *, resume_from=None, w
                 'candidate_sha256':api.digest(api.wire(enrolled)),
                 'run_origin':_reference(api,root,out/'run-origin.json'),'policy':api.policy(root),'claims':{k:v for k,v in claims.items() if plan_['obligations'][k]['required']},
                 'lineages':{tid:read_lineage(tid) for tid in {o['target_id'] for o in plan_['obligations'].values() if o['required']}},'authorizes':[]})
-        if ready and not execution_policy:_write_ready_measurement(api,root,out,enrolled,pointer,plan_,claims)
+        # ADR-0041: persist backing claims before advertising their measurement.
         api.atomic(out/'run.json',state,replace=(out/'run.json').exists())
+        if ready and not execution_policy:_write_ready_measurement(api,root,out,enrolled,pointer,plan_,claims)
     # The controller claim is never stolen by PID or time. A crash keeps it.
     state['views'],_=_result_views(plan_,claims)
     api.atomic(out/'run.json',state)

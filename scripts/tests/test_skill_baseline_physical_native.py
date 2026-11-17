@@ -2054,3 +2054,24 @@ def test_long_bank_link_reader_keeps_associated_history_visible(tmp_path):
     baseline._cleanup_io_path(path,force=True).write_text('invalid-json\n',encoding='utf-8')
     with pytest.raises(ValueError,match='regression-related-original-failure-link-invalid'):
         list(scoped_bank_links(baseline,root,selector,tid))
+
+
+def test_primary_measurement_publication_has_durable_backing_state(tmp_path,monkeypatch):
+    """ADR-0041: a consumable measurement cannot precede its saved claims."""
+    import skill_baseline_continuation as continuation
+    root=orchestration_root(tmp_path/'repo')
+    out=root/'logs/publish-state';observed=[]
+    atomic=baseline.atomic
+    def observe(path,value,*args,**kwargs):
+        if Path(path)==out/'measurement.json':
+            saved=baseline.read_json(out/'run.json')
+            observed.append(saved['views'])
+            assert saved['views']['primary']['state']=='ready', 'measurement preceded its durable primary state'
+            assert saved['views']['component']['state']=='ready'
+            assert saved['notifications']['ready_event_id']
+        return atomic(path,value,*args,**kwargs)
+    monkeypatch.setattr(baseline,'atomic',observe)
+    result=continuation.regression_run(baseline,root,['quick-dev','vdd'],
+        ['tests/test_feature.py::test_alpha','tests/test_feature.py::test_beta'],
+        'logs/publish-state',workers=1)
+    assert result['status']=='ready' and len(observed)==1
