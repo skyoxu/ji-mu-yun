@@ -585,3 +585,18 @@ def test_cli_readonly_evidence_root_rejects_relocated_native_cycle(tmp_path):
     p=invoke(target,'orchestrate-plan','--mode','reuse','--evidence-root',str(relocated),
         *[a for t in TARGETS for a in ['--target',t]])
     assert p.returncode==1 and 'cycle-binding' in p.stdout
+
+
+def test_history_guard_reads_catalog_once_across_registered_cycles(tmp_path,monkeypatch):
+    """ADR-0041: cycle proof checks retain scope without reparsing one catalog."""
+    import skill_baseline_continuation as continuation
+    root=fixture(tmp_path/'repo')
+    for index in range(12):continuation._cycle_manifest(api,root,'registered-'+str(index))
+    row=evidence.catalog_rows(api,root,['quick-dev','vdd'])[0]
+    real=evidence.catalog_rows;reads=[]
+    def observed(*args,**kwargs):
+        reads.append(1)
+        return real(*args,**kwargs)
+    monkeypatch.setattr(evidence,'catalog_rows',observed)
+    orchestrator.guard_reuse_history(api,root,{'selector':row['selector'],'target_id':row['target_id']})
+    assert len(reads)<=4,reads

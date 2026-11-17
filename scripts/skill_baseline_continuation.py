@@ -1747,10 +1747,13 @@ def _active_v3_bank_scopes(api,root,banks,*,known_only=False):
     return scopes
 
 
-def _related_v3_banks(api,root,selector,target_id,*,cycle=None,include_target=False,allow_owned=False):
+def _related_v3_banks(api,root,selector,target_id,*,cycle=None,include_target=False,allow_owned=False,known_selectors=None):
     """Read owner-indexed original scopes; ordinary sibling assertions stay local."""
-    catalog_rows=evidence.catalog_rows(api,root,list(api.registered_skills(root)))
-    known={r['target_id']:r['selector'] for r in catalog_rows}
+    if known_selectors is None:
+        catalog_rows=evidence.catalog_rows(api,root,list(api.registered_skills(root)))
+        known={r['target_id']:r['selector'] for r in catalog_rows}
+    else:
+        known=known_selectors
     folder=root/('logs/skill-regression-cycles/'+cycle['id']+'/lineages' if cycle else 'logs/skill-regression-lineages')
     if not folder.exists():return []
     results=[]

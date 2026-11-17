@@ -30,8 +30,12 @@ def guard_reuse_history(api,root,obligation,*,executing_cycle=False):
     selector=obligation['selector'];tid=obligation['target_id']
     scope=api.path(root,'logs/workflow-unit-budgets/skill-baseline/.leases/'+_scope_lease_key(api,selector)+'.json',exists=False)
     if scope.exists() and api.read_json(scope) not in LEASES.get():api.fail('regression-related-scope-owner-held')
-    for cycle in [None,*registered_cycles(api,root)]:
-        rows=_related_v3_banks(api,root,selector,tid,cycle=cycle,include_target=True,allow_owned=True)
+    cycles=[None,*registered_cycles(api,root)]
+    import skill_baseline_evidence as evidence
+    known_selectors={r['target_id']:r['selector']
+        for r in evidence.catalog_rows(api,root,list(api.registered_skills(root)))}
+    for cycle in cycles:
+        rows=_related_v3_banks(api,root,selector,tid,cycle=cycle,include_target=True,allow_owned=True,known_selectors=known_selectors)
         for row in rows:
             if row.get('owner_held'):api.fail('regression-related-history-owner-held')
             # Only the same original execution cycle may perform confirmations.
