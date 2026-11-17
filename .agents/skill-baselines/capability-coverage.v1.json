@@ -3462,7 +3462,7 @@
       "implementation": [
         {
           "path": "scripts/skill_baseline.py",
-          "sha256": "4ca39ddf091262d5a196e90223d8d703ac0b1909e78adb16f01dacccc056232e"
+          "sha256": "96f373426527cd273cbe3b22ea0e1c6085abf61864b2d1d54ab58ff4a0c97ae3"
         },
         {
           "path": "scripts/vdd/compile_plan.py",
@@ -3610,31 +3610,31 @@
           "function": "fingerprint",
           "line": 403,
           "path": "scripts/skill_baseline.py",
-          "sha256": "4ca39ddf091262d5a196e90223d8d703ac0b1909e78adb16f01dacccc056232e"
+          "sha256": "96f373426527cd273cbe3b22ea0e1c6085abf61864b2d1d54ab58ff4a0c97ae3"
         },
         {
           "function": "validation_snapshot",
           "line": 346,
           "path": "scripts/skill_baseline.py",
-          "sha256": "4ca39ddf091262d5a196e90223d8d703ac0b1909e78adb16f01dacccc056232e"
+          "sha256": "96f373426527cd273cbe3b22ea0e1c6085abf61864b2d1d54ab58ff4a0c97ae3"
         },
         {
           "function": "approved",
           "line": 1172,
           "path": "scripts/skill_baseline.py",
-          "sha256": "4ca39ddf091262d5a196e90223d8d703ac0b1909e78adb16f01dacccc056232e"
+          "sha256": "96f373426527cd273cbe3b22ea0e1c6085abf61864b2d1d54ab58ff4a0c97ae3"
         },
         {
           "function": "require_runtime_component",
           "line": 576,
           "path": "scripts/skill_baseline.py",
-          "sha256": "4ca39ddf091262d5a196e90223d8d703ac0b1909e78adb16f01dacccc056232e"
+          "sha256": "96f373426527cd273cbe3b22ea0e1c6085abf61864b2d1d54ab58ff4a0c97ae3"
         },
         {
           "function": "validate_runtime_component",
           "line": 600,
           "path": "scripts/skill_baseline.py",
-          "sha256": "4ca39ddf091262d5a196e90223d8d703ac0b1909e78adb16f01dacccc056232e"
+          "sha256": "96f373426527cd273cbe3b22ea0e1c6085abf61864b2d1d54ab58ff4a0c97ae3"
         },
         {
           "function": "validate_import_closure",
@@ -3778,7 +3778,7 @@
           "function": "TestChannel.serve",
           "line": 1393,
           "path": "scripts/skill_baseline.py",
-          "sha256": "4ca39ddf091262d5a196e90223d8d703ac0b1909e78adb16f01dacccc056232e"
+          "sha256": "96f373426527cd273cbe3b22ea0e1c6085abf61864b2d1d54ab58ff4a0c97ae3"
         },
         {
           "path": "scripts/skill_baseline_evidence.py",
@@ -3875,6 +3875,18 @@
           "function": "_legacy_startup_environment",
           "line": 1097,
           "sha256": "bae059bd68ae33ec489a4c975a40d27d53d3f714ce9883cba267a90b6217f945"
+        },
+        {
+          "path": "scripts/skill_baseline_recovery.py",
+          "function": "recover",
+          "line": 233,
+          "sha256": "5d3e810d20a6fe359d42d9871b47d00273e0bf38d6c19f3d16f25d1ea4d8a720"
+        },
+        {
+          "path": "scripts/skill_baseline_recovery.py",
+          "function": "claim_successor",
+          "line": 250,
+          "sha256": "5d3e810d20a6fe359d42d9871b47d00273e0bf38d6c19f3d16f25d1ea4d8a720"
         }
       ],
       "intent": "Reject changed/unadmitted executable or policy content; require complete native structured tests and real increment. Permit only exact Accepted-ADR-bound, assertion-mapped test-contract succession. Maintain verified Knowledge data bindings independently from unchanged core admission.",
@@ -4173,7 +4185,11 @@
         "scripts/tests/test_skill_baseline_physical_native.py::test_winerror206_scratch_cleanup_fault_keeps_independent_job_eligible",
         "scripts/tests/test_skill_baseline_physical_native.py::test_observer_large_typed_run_status_control_and_ready_dedup",
         "scripts/tests/test_skill_baseline_physical_native.py::test_observer_typed_run_bound_schema_and_logs_boundary",
-        "scripts/tests/test_skill_baseline_physical_native.py::test_observer_resume_reads_large_raw_hash_bound_parent_before_output"
+        "scripts/tests/test_skill_baseline_physical_native.py::test_observer_resume_reads_large_raw_hash_bound_parent_before_output",
+        "scripts/tests/test_skill_baseline_physical_native.py::test_hard_interruption_recovery_retains_unknown_cost_and_one_isolated_successor",
+        "scripts/tests/test_skill_baseline_physical_native.py::test_hard_interruption_recovery_rejects_live_owner_channel_and_changed_controls",
+        "scripts/tests/test_skill_baseline_physical_native.py::test_recovery_claim_rejects_changed_original_and_shared_runtime",
+        "scripts/tests/test_skill_baseline_physical_native.py::test_interruption_recovery_flag_is_confined_to_clean_execution"
       ]
     },
     {
@@ -4218,7 +4234,7 @@
         },
         {
           "path": "scripts/skill_baseline.py",
-          "sha256": "4ca39ddf091262d5a196e90223d8d703ac0b1909e78adb16f01dacccc056232e"
+          "sha256": "96f373426527cd273cbe3b22ea0e1c6085abf61864b2d1d54ab58ff4a0c97ae3"
         }
       ],
       "intent": "A fresh CI runner tests the complete candidate through the guarded native channel before admission and normal metrics; any required failure stops before admission. No direct full-suite copy-root bypass.",

@@ -173,3 +173,24 @@ tests. Validate only this package's declaration through the repository quality
 validator; do not launch a regression recursively to validate this thin entry.
 Evidence belongs under repository logs. The baseline publisher alone owns
 formal admission; this Skill declares authorizes=[] and owns no lifecycle state.
+
+
+## Hard-interruption recovery
+
+For an explicitly authorized hard interruption, call
+`python -B scripts/skill_baseline.py recover --run <original-absolute-run.json>`.
+The deterministic owner derives and checks the original root and appends a
+quarantine receipt only after verifying the frozen Windows containment recipe,
+stopped owner/collector, owned scratch and closed channel. It retains every raw
+result, active reservation and lease. Missing exits remain missing; the outcome
+is incomplete and cannot supply reusable evidence. Unknown interrupted cost is
+charged the full remaining allowance in quarantine accounting, not reported as
+measured time. Unsupported, live or uninspectable resources refuse recovery.
+
+Only an explicitly authorized independent clean successor may use the returned
+receipt with `orchestrate-run --mode clean --interruption-recovery <receipt>`,
+exactly the same selectors/consumers and a distinct named cycle in a separate
+fresh runtime root. Original facts and resource state are rechecked and the
+receipt is exclusively claimed once. Ordinary resume and reuse retain their
+unknown-state rejection; recovery neither clears original leases nor creates
+termination/test success receipts. No full regression is implied by recovery.

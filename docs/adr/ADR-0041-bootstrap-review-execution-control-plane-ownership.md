@@ -1728,3 +1728,45 @@ are plan-only and cannot enter clean measurement, execution or candidate review.
 Source dirt is reported without mutation. Target Git cleanliness and all existing
 native proof, owner and failure checks remain required. Counts distinguish reusable,
 complete-contract misses and pending input/provenance blockers per consumer.
+
+
+### Controlled hard-interruption quarantine (2026-11-17)
+
+The maintainer authorizes a narrow recovery entry after a regression coordinator
+is hard-killed before its finalizers. The ordinary resume, owner-only lease
+release and unknown-cleanup rejection remain unchanged. The new `recover --run`
+entry verifies the original root, native candidate/runtime bindings, post-Job
+process-start receipt, exact frozen command, reservation, scratch owner and channel.
+Only the existing independent clean Windows recipe is supported. The original
+continuation, process launcher and Job implementation must match their native
+frozen runtime bindings and the currently implemented containment semantics.
+
+This private Job is unnamed and non-inheritable, is assigned while the collector
+is suspended, disallows breakaway and sets KILL_ON_JOB_CLOSE. Its sole owner
+handle is destroyed when the original coordinator terminates. The kernel contract
+terminates all associated processes on that last close. Recovery additionally
+pins terminated owner/collector identities or requires the kernel no-such-process
+result, and exclusively reserves the original loopback channel port during
+verification. Live, inaccessible, unsupported or inconsistent resources block.
+PID disappearance alone never authorizes recovery. No historical Job handle or
+normal drain receipt is claimed to have been recovered. See the primary Win32
+contract: https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects.
+
+Recovery appends one operational quarantine receipt. Original run state, exits,
+case reports, scratch, leases, reservations, completed results and failure history
+remain byte-for-byte intact. Missing exits remain missing and the interrupted
+result remains incomplete and nonreusable. Actual interrupted cost is explicitly
+unknown; the full reserved remainder is charged in the quarantine accounting,
+leaving zero allowance in the original domain. This is conservative accounting,
+not a claim of measured elapsed time or a renewed native budget. Original native
+reservations continue to block reuse.
+
+An explicitly requested independent clean verification may consume that receipt
+once through `orchestrate-run --mode clean --interruption-recovery`. The owner
+revalidates original evidence and stopped resources before exclusively claiming
+the successor. It requires a separate nonnested root with no prior runtime budget,
+cycle or lineage domain, the same explicit selectors and consumers, and a distinct
+named clean cycle. It uses ordinary finite per-consumer native banks and imports
+no test results. A consumed claim cannot silently retry. Reuse mode, in-place
+continuation, deletion of old leases, synthetic successful termination and
+admission remain outside this recovery authority.

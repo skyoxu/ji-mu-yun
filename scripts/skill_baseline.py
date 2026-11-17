@@ -2388,7 +2388,7 @@ def admit_measurement(root, measurement_path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['candidate', 'test', 'check', 'admit', 'plan', 'status', 'run', 'resume', 'control', 'orchestrate-plan', 'orchestrate-run', 'orchestrate-review'])
+    parser.add_argument('action', choices=['candidate', 'test', 'check', 'admit', 'plan', 'status', 'run', 'resume', 'control', 'orchestrate-plan', 'orchestrate-run', 'orchestrate-review', 'recover'])
     parser.add_argument('--skill', default='all', help='Registered subject ID, or all current subjects.')
     parser.add_argument('--candidate', type=Path)
     parser.add_argument('--out', required=False)
@@ -2418,8 +2418,11 @@ def main():
     parser.add_argument('--evidence-root', action='append', type=Path, help='Original repository root of readonly registered historical evidence; reuse plan only.')
     parser.add_argument('--result', help='Orchestration candidate result under logs/.')
     parser.add_argument('--review', help='Bound LLM candidate-result review under logs/.')
+    parser.add_argument('--interruption-recovery', help='Original quarantined interruption receipt for one isolated clean successor.')
     args = parser.parse_args()
     try:
+        if args.interruption_recovery and (args.action!='orchestrate-run' or (args.mode or 'clean')!='clean'):
+            fail('regression-interruption-recovery-clean-run-only')
         if args.evidence_root and (args.action!='orchestrate-plan' or (args.mode or 'clean')!='reuse'):
             fail('regression-evidence-roots-plan-only')
         if not args.action.startswith('orchestrate-') and any((args.mode,args.source_run,args.result,args.review,args.cycle)):
@@ -2437,7 +2440,12 @@ def main():
             names = list(registered_skills(ROOT))
         if any(not subject_name(n) for n in names):
             fail('invalid-skill-name')
-        if args.action.startswith('orchestrate-'):
+        if args.action=='recover':
+            if not args.run or any((args.out,args.target,args.mode,args.new_cycle,args.cycle,args.resume_from,args.source_run,args.evidence_root)):
+                fail('regression-recovery-original-run-only')
+            from skill_baseline_recovery import recover
+            result=recover(sys.modules[__name__],args.run)
+        elif args.action.startswith('orchestrate-'):
             if args.action=='orchestrate-review' or (args.mode or 'clean')=='clean':
                 import skill_regression_modes as orchestrator
             else:
@@ -2457,6 +2465,9 @@ def main():
                     fail('regression-orchestration-options-conflict')
                 if not args.target:fail('regression-explicit-targets-required')
                 _test_runner_preflight(ROOT)
+                if args.interruption_recovery:
+                    from skill_baseline_recovery import claim_successor
+                    claim_successor(sys.modules[__name__],args.interruption_recovery,ROOT,args.target,names,args.new_cycle,args.out)
                 result=orchestrator.run(api,ROOT,names,args.target,args.out,mode=args.mode or 'clean',workers=args.workers or 3,
                     batch=not args.no_batch,source_runs=args.source_run,new_cycle=args.new_cycle,cycle=args.cycle,retry_review=args.retry_review)
         elif args.action in {'plan','status','run','resume','control'}:

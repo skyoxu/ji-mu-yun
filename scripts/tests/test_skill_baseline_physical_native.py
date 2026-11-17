@@ -2,11 +2,154 @@
 from pathlib import Path
 import json,sys
 import pytest
+from contextlib import contextmanager
 sys.path[:0]=[str(Path(__file__).resolve().parents[2]),str(Path(__file__).resolve().parents[1])]
 import skill_baseline as baseline
 import skill_baseline_continuation as frozen
 from scripts.tests.test_skill_baseline import candidate_file,invoke,put,native_python_flags
 from scripts.tests.test_skill_baseline_continuation import _root,_run,_session,_bank
+
+
+@contextmanager
+def _hard_interruption_fixture(tmp_path):
+    """ADR-0041/0058: a real collector and nested child lose their Job owner."""
+    import os, subprocess, time
+    import skill_baseline_recovery as recovery
+    from scripts.tests.test_skill_regression_orchestrator import fixture
+    root = fixture(tmp_path/'original')
+    policy = baseline.read_json(root/baseline.POLICY)
+    policy['shared_roots'].extend(recovery.CONTROL_FILES)
+    put(root, baseline.POLICY, json.dumps(policy))
+    put(root, 'tests/test_feature.py', '''import json,subprocess,sys,time
+from pathlib import Path
+import pytest
+@pytest.mark.parametrize('value',[1,2])
+def test_alpha(value):
+    child=subprocess.Popen([sys.executable,'-B','-c','import time;time.sleep(300)'])
+    Path('logs/started-child.json').write_text(json.dumps({'pid':child.pid}))
+    while True:time.sleep(.05)
+def test_beta():
+    assert 1 == 1
+''')
+    argv = [sys.executable, *native_python_flags(), str(root/'scripts/skill_baseline.py'),
+        'orchestrate-run', '--mode', 'clean', '--workers', '1', '--new-cycle', 'interrupted',
+        '--target', 'tests/test_feature.py::test_alpha', '--out', 'logs/interrupted']
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1')
+    env.pop(baseline.CHANNEL, None)
+    with (tmp_path/'owner.log').open('wb') as log:
+        owner = subprocess.Popen(argv, cwd=root, env=env, stdout=log, stderr=subprocess.STDOUT)
+        try:
+            out=root/'logs/interrupted/native'
+            deadline=time.monotonic()+60
+            while time.monotonic()<deadline:
+                units=list(out.glob('*/process.json')) if out.exists() else []
+                if units and (root/'logs/started-child.json').exists():break
+                assert owner.poll() is None,(tmp_path/'owner.log').read_text(errors='replace')
+                time.sleep(.05)
+            assert units and (root/'logs/started-child.json').exists()
+            yield root, owner, out, units[0].parent
+        finally:
+            if owner.poll() is None:owner.kill()
+            owner.wait(timeout=10)
+
+
+@pytest.mark.skipif(sys.platform != 'win32', reason='Windows Job interruption contract')
+def test_hard_interruption_recovery_retains_unknown_cost_and_one_isolated_successor(tmp_path):
+    import skill_baseline_recovery as recovery
+    with _hard_interruption_fixture(tmp_path) as (root, owner, out, unit):
+        owner.kill(); owner.wait(timeout=10)
+        descendant=baseline.read_json(root/'logs/started-child.json')['pid']
+        with recovery._stopped(baseline,descendant) as stopped_child:
+            assert stopped_child['state'] in {'kernel-no-such-process','pinned-terminated-process'}
+        original={p:p.read_bytes() for p in out.rglob('*') if p.is_file()}
+        banks=root/'logs/workflow-unit-budgets/skill-baseline'
+        original.update({p:p.read_bytes() for p in banks.rglob('*.json')})
+        stopped=recovery.recover(baseline, out/'run.json')
+        receipt=Path(stopped['recovery']);value=baseline.read_json(receipt)
+        assert stopped['status']=='quarantined-interruption' and not stopped['tests_reusable']
+        assert value['result_state']=='incomplete' and value['original_state_preserved']=='running'
+        assert value['units'][0]['budget_charges'][0]['actual_interrupted_seconds'] is None
+        assert value['units'][0]['budget_charges'][0]['conservative_total_seconds']==1800
+        assert value['units'][0]['budget_charges'][0]['remaining_seconds']==0
+        assert not (unit/'exit.json').exists() and not (unit/'budget-end.json').exists()
+        assert all(p.read_bytes()==raw for p,raw in original.items())
+        assert len(value['leases_retained'])==4
+        again=invoke(root,'recover','--run',str(out/'run.json'))
+        assert again.returncode==0,again.stdout+again.stderr
+        from scripts.tests.test_skill_regression_orchestrator import fixture
+        successor=fixture(tmp_path/'successor')
+        policy=baseline.read_json(successor/baseline.POLICY)
+        policy['shared_roots'].extend(recovery.CONTROL_FILES)
+        put(successor,baseline.POLICY,json.dumps(policy))
+        result=invoke(successor,'orchestrate-run','--mode','clean','--workers','1',
+            '--new-cycle','isolated-replacement','--target','tests/test_feature.py::test_alpha',
+            '--out','logs/replacement','--interruption-recovery',str(receipt))
+        assert result.returncode==1,result.stdout+result.stderr
+        assert json.loads(result.stdout.splitlines()[-1])['status']=='review-required'
+        state=baseline.read_json(successor/'logs/replacement/native/run.json')
+        assert state['terminal_reason']=='completed' and len(state['attempts'])==2
+        assert all(p.read_bytes()==raw for p,raw in original.items())
+        duplicate=invoke(successor,'orchestrate-run','--mode','clean','--workers','1',
+            '--new-cycle','another','--target','tests/test_feature.py::test_alpha',
+            '--out','logs/duplicate','--interruption-recovery',str(receipt))
+        assert duplicate.returncode==1 and not (successor/'logs/duplicate').exists()
+
+
+@pytest.mark.skipif(sys.platform != 'win32', reason='Windows Job interruption contract')
+def test_hard_interruption_recovery_rejects_live_owner_channel_and_changed_controls(tmp_path):
+    import socket
+    import skill_baseline_recovery as recovery
+    with _hard_interruption_fixture(tmp_path) as (root, owner, out, unit):
+        with pytest.raises(ValueError,match='process-still-active-or-unknown'):
+            recovery.recover(baseline,out/'run.json')
+        owner.kill();owner.wait(timeout=10)
+        channel=baseline.read_json(out/'channels'/unit.name/'test-channel.json')
+        with socket.socket() as occupied:
+            occupied.setsockopt(socket.SOL_SOCKET,socket.SO_EXCLUSIVEADDRUSE,1)
+            occupied.bind(tuple(channel['address']));occupied.listen()
+            with pytest.raises(ValueError,match='channel-still-active-or-unknown'):
+                recovery.recover(baseline,out/'run.json')
+        control=root/recovery.CONTROL_FILES[-1];raw=control.read_bytes()
+        try:
+            control.write_bytes(raw+b'\n# changed containment\n')
+            with pytest.raises(ValueError,match='containment-binding-unknown'):
+                recovery.recover(baseline,out/'run.json')
+        finally:control.write_bytes(raw)
+        assert not (root/'logs/skill-regression-recoveries').exists()
+
+
+@pytest.mark.skipif(sys.platform != 'win32', reason='Windows Job interruption contract')
+def test_recovery_claim_rejects_changed_original_and_shared_runtime(tmp_path):
+    import skill_baseline_recovery as recovery
+    with _hard_interruption_fixture(tmp_path) as (root, owner, out, unit):
+        owner.kill();owner.wait(timeout=10)
+        receipt=Path(recovery.recover(baseline,out/'run.json')['recovery'])
+        successor=orchestration_root(tmp_path/'successor',bootstrap=False)
+        args=(baseline,receipt,successor,['tests/test_feature.py::test_alpha'],['quick-dev','vdd'],'new','logs/new')
+        with pytest.raises(ValueError,match='independent-scope-required'):
+            recovery.claim_successor(baseline,receipt,root,args[3],args[4],'new','logs/new')
+        start=baseline.read_json(unit/'budget-start.json');key=baseline.read_json(unit/'request.json')['frozen']['budget_keys'][0]
+        bank=root/'logs/workflow-unit-budgets/skill-baseline'/(key+'.json');raw=bank.read_bytes()
+        try:
+            changed=baseline.read_json(bank);changed['spent']=1
+            bank.write_bytes(baseline.wire(changed))
+            with pytest.raises(ValueError,match='reservation-binding'):
+                recovery.claim_successor(*args)
+        finally:bank.write_bytes(raw)
+        (successor/'logs/workflow-unit-budgets').mkdir()
+        with pytest.raises(ValueError,match='fresh-runtime-root-required'):
+            recovery.claim_successor(*args)
+        assert not (receipt.parent/'successor-claim.json').exists()
+        assert baseline.read_json(unit/'budget-start.json')==start
+
+
+@pytest.mark.parametrize('action,mode',[('orchestrate-plan','reuse'),('orchestrate-run','reuse'),('run',None)])
+def test_interruption_recovery_flag_is_confined_to_clean_execution(tmp_path,action,mode):
+    root=orchestration_root(tmp_path/'repo',bootstrap=False)
+    args=[action,'--interruption-recovery','not-a-receipt']
+    if mode:args+=['--mode',mode]
+    result=invoke(root,*args)
+    assert result.returncode==1 and 'interruption-recovery-clean-run-only' in result.stdout
 
 def dedup_root(directory,*,flaky=False):
     root,_,_=_root(directory,flaky=flaky)
