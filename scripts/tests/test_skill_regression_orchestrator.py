@@ -625,3 +625,19 @@ def test_readonly_unknown_inputs_do_not_hide_a_known_sibling_reservation(tmp_pat
     assert all('historical-proof-not-evaluated-incomplete-inputs' in plan['actions'][oid]['reasons'] for oid in unknown)
     assert all(plan['actions'][oid]['action']=='blocked' for oid in known)
     assert bank.read_bytes()==before
+
+
+def test_readonly_partial_source_catalog_does_not_block_another_original(tmp_path):
+    source,target,state=external_target(tmp_path)
+    partial=fixture(tmp_path/'partial-source')
+    policy=api.read_json(partial/api.POLICY);policy['catalog']['targets']=policy['catalog']['targets'][1:]
+    for consumer in policy['catalog']['targets'][0]['consumers']:
+        consumer['legacy_index']=0;consumer['legacy_key']=consumer['consumer']+':0'
+    put(partial,api.POLICY,json.dumps(policy))
+    p=invoke(target,'orchestrate-plan','--mode','reuse','--evidence-root',str(source),
+        '--evidence-root',str(partial),*[a for s in TARGETS for a in ['--target',s]])
+    assert p.returncode==0,p.stdout+p.stderr
+    plan=json.loads(p.stdout)
+    assert len(plan['reusable_claims'])==4
+    assert all(a['action']=='reuse' for a in plan['actions'].values())
+    assert all(s=={'total':2,'reusable':2,'not_reusable':0,'pending':0} for s in plan['reuse_summary'].values())

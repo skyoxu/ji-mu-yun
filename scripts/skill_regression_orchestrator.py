@@ -49,7 +49,7 @@ def guard_reuse_history(api,root,obligation,*,executing_cycle=False):
             api.fail('regression-related-original-failure-or-owner')
 
 
-def _source_references(api,root,locations,cycle,target_ids):
+def _source_references(api,root,locations,cycle,target_ids,*,target_selectors=None):
     from skill_baseline_continuation import regression_status,_lineage,_lineage_path
     import skill_baseline_evidence as evidence
     references={};sources=[];problems={}
@@ -72,7 +72,10 @@ def _source_references(api,root,locations,cycle,target_ids):
                 if lineage['attempts']:sources.append({'path':_lineage_path(api,root,tid,context).relative_to(root).as_posix(),
                     'target_id':tid,'kind':'registered-target-lineage'})
             except (ValueError,OSError,KeyError,TypeError) as error:problems[tid]=str(error)
-    known={row['target_id']:row['selector'] for row in evidence.catalog_rows(api,root,list(api.registered_skills(root)))}
+    # The requesting catalog identifies the target. A historical producer may
+    # now register a narrower catalog without erasing its original histories.
+    known=(target_selectors if target_selectors is not None else
+        {row['target_id']:row['selector'] for row in evidence.catalog_rows(api,root,list(api.registered_skills(root)))})
     selected={tid:known[tid] for tid in sorted(target_ids) if tid in known}
     for tid in set(target_ids)-set(selected):problems[tid]='historical-target-metadata-missing'
     try:
@@ -144,7 +147,8 @@ def plan(api,root,names,selectors=None,*,mode='reuse',workers=3,batch=True,sourc
             {o['target_id'] for o in coverage['obligations'].values() if o['input_contract']['complete']})
         if not selected_ids:continue
         found,registered,errors=_source_references(api,producer,
-            source_runs if producer==root else (),selected_cycle if producer==root else None,selected_ids)
+            source_runs if producer==root else (),selected_cycle if producer==root else None,selected_ids,
+            target_selectors={o['target_id']:o['selector'] for o in coverage['obligations'].values()})
         for tid,rows in found.items():
             references.setdefault(tid,[]).extend((producer,ref) for ref in rows)
         sources.extend(({**row,'evidence_root':str(producer)} if producer!=root else row) for row in registered)
@@ -176,7 +180,7 @@ def plan(api,root,names,selectors=None,*,mode='reuse',workers=3,batch=True,sourc
             try:guard_reuse_history(api,producer,obligation,
                 executing_cycle=(selected_cycle or False) if producer==root else False)
             except (ValueError,OSError,KeyError,TypeError) as error:
-                action='blocked';item=None;reasons.append(str(error))
+                action='blocked';item=None;reasons.append((str(producer)+': ' if producer!=root else '')+str(error))
         if evidence_roots and not obligation['input_contract']['complete']:
             reasons.extend(obligation['input_contract']['reasons'] or ['historical-input-contract-incomplete'])
         if item is not None:accepted[oid]=item
