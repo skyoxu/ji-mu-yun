@@ -48,7 +48,7 @@ _v1_reuse_predecessor_plan: dict[str, Any] | None = None
 def repository_root(start: Path) -> Path:
     current = start.resolve()
     for candidate in (current, *current.parents):
-        if (candidate / "AGENTS.md").is_file() and (candidate / ".agents").is_dir():
+        if (_artifact_io_path(candidate / "AGENTS.md")).is_file() and (_artifact_io_path(candidate / ".agents")).is_dir():
             return candidate
     raise ValueError("repository root not found")
 
@@ -82,12 +82,26 @@ def _relative(root: Path, path: Path) -> str:
         raise ValueError("source path is outside repository") from exc
 
 
+def _artifact_io_path(path: Path) -> Path:
+    """Extend only physical Win32 IO; logical artifact identities stay intact."""
+    if os.name != 'nt':
+        return path
+    absolute = os.path.abspath(path)
+    if absolute.startswith('\\\\?\\'):
+        return path
+    if absolute.startswith('\\\\'):
+        return Path('\\\\?\\UNC\\' + absolute[2:])
+    return Path('\\\\?\\' + absolute)
+
+
 def atomic_json(path: Path, value: Any) -> None:
+    logical_path = path
+    path = _artifact_io_path(path)
     payload = canonical_bytes(value)
     path.parent.mkdir(parents=True, exist_ok=True)
-    if path.exists():
-        if path.read_bytes() != payload:
-            raise ValueError(f"immutable artifact conflict: {path}")
+    if _artifact_io_path(path).exists():
+        if _artifact_io_path(path).read_bytes() != payload:
+            raise ValueError(f"immutable artifact conflict: {logical_path}")
         return
     temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     with temporary.open("xb") as stream:
@@ -97,10 +111,10 @@ def atomic_json(path: Path, value: Any) -> None:
     try:
         os.link(temporary, path)
     except FileExistsError:
-        if path.read_bytes() != payload:
-            raise ValueError(f"immutable artifact race: {path}")
+        if _artifact_io_path(path).read_bytes() != payload:
+            raise ValueError(f"immutable artifact race: {logical_path}")
     finally:
-        if temporary.exists():
+        if _artifact_io_path(temporary).exists():
             temporary.unlink()
 
 
@@ -177,7 +191,7 @@ def build_source_index(root: Path, requirements: Path, companions: Sequence[Path
     seen: set[str] = set()
     order = 0
     relative = _relative(root, requirements)
-    raw = requirements.read_bytes()
+    raw = _artifact_io_path(requirements).read_bytes()
     text = raw.decode("utf-8")
     source_hash = sha256_bytes(raw)
     case_sections = _behavior_case_sections(text)
@@ -208,7 +222,7 @@ def build_source_index(root: Path, requirements: Path, companions: Sequence[Path
     companion_sources: list[dict[str, Any]] = []
     for companion in companions:
         companion_relative = _relative(root, companion)
-        companion_raw = companion.read_bytes()
+        companion_raw = _artifact_io_path(companion).read_bytes()
         companion_sources.append({
             "repository_relative_source_path": companion_relative,
             "source_sha256": sha256_bytes(companion_raw),
@@ -232,7 +246,7 @@ def build_source_index(root: Path, requirements: Path, companions: Sequence[Path
     if not case_sections:
         for companion in companions:
             path = _relative(root, companion)
-            content = companion.read_bytes()
+            content = _artifact_io_path(companion).read_bytes()
             additional.append((path, content, _sections(content.decode("utf-8"))))
     for path, content, parts in additional:
         for req_id, source_text, line_no in parts:
@@ -285,9 +299,9 @@ def source_preflight(root: Path, source_index: Mapping[str, Any]) -> dict[str, A
             relative = safe_relative(str(path))
             full = (root / relative).resolve()
             full.relative_to(root.resolve())
-            if not full.is_file() or full.is_symlink():
+            if not _artifact_io_path(full).is_file() or _artifact_io_path(full).is_symlink():
                 findings.append(f"source[{index}]:unreadable")
-            elif sha256_bytes(full.read_bytes()) != entry.get("source_sha256"):
+            elif sha256_bytes(_artifact_io_path(full).read_bytes()) != entry.get("source_sha256"):
                 findings.append(f"source[{index}]:stale-source-hash")
         except (OSError, UnicodeError, ValueError):
             findings.append(f"source[{index}]:unsafe-path")
@@ -313,9 +327,9 @@ def source_preflight(root: Path, source_index: Mapping[str, Any]) -> dict[str, A
             relative = safe_relative(str(companion.get("repository_relative_source_path")))
             full = (root / relative).resolve()
             full.relative_to(root.resolve())
-            if not full.is_file() or full.is_symlink():
+            if not _artifact_io_path(full).is_file() or _artifact_io_path(full).is_symlink():
                 findings.append(f"companion[{index}]:unreadable")
-            elif sha256_bytes(full.read_bytes()) != companion.get("source_sha256"):
+            elif sha256_bytes(_artifact_io_path(full).read_bytes()) != companion.get("source_sha256"):
                 findings.append(f"companion[{index}]:stale-source-hash")
         except (OSError, UnicodeError, ValueError):
             findings.append(f"companion[{index}]:unsafe-path")
@@ -327,6 +341,15 @@ def source_preflight(root: Path, source_index: Mapping[str, Any]) -> dict[str, A
 def _worker_cache_key(stage: str, payload: Any, prompt: str = "") -> str:
     """Bind cached worker output to both frozen input and extraction policy."""
     identity = {"payload": payload, "prompt": prompt} if prompt else payload
+    if stage == "v3" or stage.startswith("v3-schema-repair"):
+        import published_runtime_roles
+        provenance = published_runtime_roles.cache_identity()
+        if provenance is not None:
+            identity = {"worker_input": identity, "runtime_role_provenance": provenance}
+    import task_bindings
+    binding = task_bindings.description()
+    if binding is not None:
+        identity = {"worker_input": identity, "task_bindings_ref": binding}
     return f"{stage}-{sha256_value(identity)[7:31]}.json"
 
 
@@ -340,7 +363,7 @@ def configure_v1_reuse_predecessor_text_hashes(values: Mapping[str, str]) -> Non
 
 def published_recall_path(plan_dir: Path) -> Path:
     """ADR-0041: resolve final V4 by the published plan, never by latest-file scans."""
-    state = json.loads((plan_dir / "compiler-state.v1.json").read_text(encoding="utf-8"))
+    state = json.loads((_artifact_io_path(plan_dir / "compiler-state.v1.json")).read_text(encoding="utf-8"))
     plan_hash = state.get("semantic_plan_sha256")
     if plan_hash is None:
         # Older explicit V1 predecessors use the canonical witness only.
@@ -348,11 +371,11 @@ def published_recall_path(plan_dir: Path) -> Path:
     if not isinstance(plan_hash, str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", plan_hash):
         raise ValueError("published recall plan identity invalid")
     binding_path = plan_dir / ".compiler-attempts" / f"v4-published-recall-{plan_hash[7:]}.json"
-    if not binding_path.exists():
+    if not _artifact_io_path(binding_path).exists():
         return plan_dir / "atomic-recall-alignment.v1.json"
-    binding = json.loads(binding_path.read_text(encoding="utf-8"))
-    obligations = json.loads((plan_dir / "obligations.v1.json").read_text(encoding="utf-8"))
-    source = json.loads((plan_dir / "source-index.v1.json").read_text(encoding="utf-8"))
+    binding = json.loads(_artifact_io_path(binding_path).read_text(encoding="utf-8"))
+    obligations = json.loads((_artifact_io_path(plan_dir / "obligations.v1.json")).read_text(encoding="utf-8"))
+    source = json.loads((_artifact_io_path(plan_dir / "source-index.v1.json")).read_text(encoding="utf-8"))
     if (binding.get("semantic_plan_sha256") != plan_hash
             or binding.get("obligations_sha256") != sha256_value(obligations)
             or binding.get("source_index_sha256") != source.get("sha256")):
@@ -360,7 +383,7 @@ def published_recall_path(plan_dir: Path) -> Path:
     alignment = binding["alignment"]
     path = (plan_dir / safe_relative(alignment["path"])).resolve()
     path.relative_to(plan_dir.resolve())
-    recall = json.loads(path.read_text(encoding="utf-8"))
+    recall = json.loads(_artifact_io_path(path).read_text(encoding="utf-8"))
     if sha256_value(recall) != alignment["sha256"]:
         raise ValueError("published recall alignment stale")
     return path
@@ -384,7 +407,7 @@ def configure_v1_reuse_predecessor_plan(plan_dir: Path) -> None:
     }
     try:
         values = {
-            name: json.loads(path.read_text(encoding="utf-8"))
+            name: json.loads(_artifact_io_path(path).read_text(encoding="utf-8"))
             for name, path in required.items()
         }
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
@@ -533,10 +556,10 @@ def _v1_prior_source_text_matches(out_dir: Path, entry: Mapping[str, Any]) -> bo
     if len(out_dir.parents) >= 2:
         candidates.extend((out_dir.parents[1] / "current-plan").glob("source-index.v1.json*"))
     for candidate in candidates:
-        if not candidate.is_file() or candidate.name.endswith(".tmp"):
+        if not _artifact_io_path(candidate).is_file() or candidate.name.endswith(".tmp"):
             continue
         try:
-            value = json.loads(candidate.read_text(encoding="utf-8"))
+            value = json.loads(_artifact_io_path(candidate).read_text(encoding="utf-8"))
             entries = value.get("entries") if isinstance(value, Mapping) else None
         except (OSError, UnicodeError, json.JSONDecodeError):
             continue
@@ -554,7 +577,7 @@ def _v1_prior_index_paths(out_dir: Path) -> list[Path]:
     paths = [out_dir / "source-index.v1.json"]
     if len(out_dir.parents) >= 2:
         paths.extend((out_dir.parents[1] / "current-plan").glob("source-index.v1.json*"))
-    return [path for path in paths if path.is_file() and not path.name.endswith(".tmp")]
+    return [path for path in paths if _artifact_io_path(path).is_file() and not path.name.endswith(".tmp")]
 
 
 def _rebind_v1_source_ref(value: Mapping[str, Any], prior_ref: str, current_ref: str) -> Mapping[str, Any] | None:
@@ -586,7 +609,7 @@ def _reusable_prior_v1_cache(cache_dir: Path, stage: str, payload: Mapping[str, 
         cache_sets = []
     for index_path in _v1_prior_index_paths(out_dir):
         try:
-            index = json.loads(index_path.read_text(encoding="utf-8"))
+            index = json.loads(_artifact_io_path(index_path).read_text(encoding="utf-8"))
         except (OSError, UnicodeError, json.JSONDecodeError):
             continue
         entries = index.get("entries") if isinstance(index, Mapping) else None
@@ -603,7 +626,7 @@ def _reusable_prior_v1_cache(cache_dir: Path, stage: str, payload: Mapping[str, 
         # same-stage file merely because it happens to name the same source ref.
         candidate = prior_cache_dir / _worker_cache_key(stage, {"source": prior_entry})
         try:
-            value = json.loads(candidate.read_text(encoding="utf-8"))
+            value = json.loads(_artifact_io_path(candidate).read_text(encoding="utf-8"))
         except (OSError, UnicodeError, json.JSONDecodeError):
             continue
         if isinstance(value, Mapping) and _v1_cached_value_matches_entry(value, {"source_ref": prior_ref}):
@@ -660,7 +683,7 @@ def _v3_cache_requires_contract_refresh(
             if owner == "PhaseA.Platform" or owner.startswith("PhaseA.Platform/"):
                 continue
             candidate = root / Path(owner)
-            exists = candidate.is_file() and not candidate.is_symlink()
+            exists = _artifact_io_path(candidate).is_file() and not _artifact_io_path(candidate).is_symlink()
             if (not exists and (owner not in planned or owner not in allowed
                                 or owner.startswith(("tests/", "scripts/sc/tests/", "PhaseA.Platform.Tests/")))):
                 return True
@@ -670,7 +693,7 @@ def _v3_cache_requires_contract_refresh(
                 # contract gate; pytest node IDs are selectors, not filenames.
                 file_path = snapshot.split("::", 1)[0]
                 candidate = root / Path(file_path)
-                if not candidate.is_file() and snapshot not in planned and file_path not in planned:
+                if not _artifact_io_path(candidate).is_file() and snapshot not in planned and file_path not in planned:
                     return True
     return False
 
@@ -678,8 +701,8 @@ def _v3_cache_requires_contract_refresh(
 def invoke_worker(*, root: Path, out_dir: Path, stage: str, payload: Mapping[str, Any], prompt: str, worker_cache: Mapping[str, Any] | None = None) -> Mapping[str, Any]:
     cache_dir = out_dir / ".compiler-cache"
     cache_path = cache_dir / _worker_cache_key(stage, payload, prompt)
-    if cache_path.is_file():
-        value = json.loads(cache_path.read_text(encoding="utf-8"))
+    if _artifact_io_path(cache_path).is_file():
+        value = json.loads(_artifact_io_path(cache_path).read_text(encoding="utf-8"))
         if not isinstance(value, Mapping):
             raise ValueError("worker cache is malformed")
         if stage != "v3" or not _v3_cache_requires_contract_refresh(value, root, payload):
@@ -716,9 +739,9 @@ def invoke_worker(*, root: Path, out_dir: Path, stage: str, payload: Mapping[str
         output_last_message=output, timeout_sec=180,
         codex_configs=["model_reasoning_effort=\"high\""], codex_sandbox="read-only",
     )
-    if code != 0 or not output.is_file():
+    if code != 0 or not _artifact_io_path(output).is_file():
         raise RuntimeError(f"semantic worker {stage} failed: {trace.strip()[:500]}")
-    value = _parse_json_output(output.read_text(encoding="utf-8"))
+    value = _parse_json_output(_artifact_io_path(output).read_text(encoding="utf-8"))
     atomic_json(cache_path, value)
     return value
 
@@ -895,6 +918,12 @@ def compile_acceptances(*, root: Path, out_dir: Path, obligations: Sequence[Mapp
             + "When source_scope is present, include every source_scope.inputs path in each hint's execution_snapshot_paths. Scope is producer input, not worker-issued authority."
         ),
     )
+    import task_bindings
+    raw, changes = task_bindings.apply(root, payload, raw)
+    if changes:
+        record = {'schema': 'vdd.task-path-projection.v1', 'task_bindings_ref': task_bindings.description(root),
+                  'changes': changes, 'authorizes': []}
+        atomic_json(out_dir / '.compiler-work' / 'task-path-projections' / (sha256_value(record)[7:] + '.json'), record)
     raw_acceptances = raw.get("acceptances")
     raw_failures = raw.get("failure_intents")
     hints = raw.get("slice_hints")
@@ -1303,7 +1332,7 @@ def feasibility(root: Path, slices: Sequence[Mapping[str, Any]], acceptances: Se
             except ValueError:
                 findings.append(f"{sid}:owner-escape:{owner}")
                 continue
-            if path.is_file() and not path.is_symlink():
+            if _artifact_io_path(path).is_file() and not _artifact_io_path(path).is_symlink():
                 existing_owner = True
             elif owner in planned and not owner.startswith(("tests/", "scripts/sc/tests/", "PhaseA.Platform.Tests/")):
                 planned_owner = True
@@ -1317,7 +1346,7 @@ def feasibility(root: Path, slices: Sequence[Mapping[str, Any]], acceptances: Se
             findings.append(f"{sid}:no-real-production-entry")
         for snapshot in slice_item["execution_snapshot_paths"]:
             path = (root / selector_file_path(snapshot)).resolve()
-            if not path.is_file() or path.is_symlink():
+            if not _artifact_io_path(path).is_file() or _artifact_io_path(path).is_symlink():
                 findings.append(f"{sid}:selector-target-missing:{snapshot}")
         for fid in slice_item["failure_intent_ids"]:
             selector = failure_by_id[fid]["selector_intent"].lower()
@@ -1394,9 +1423,9 @@ def compile_plan(*, requirements: Path, out_dir: Path, companions: Sequence[Path
                      "slices": slices, "findings": feasibility_result["findings"]}
         identity = sha256_value(candidate).removeprefix("sha256:")
         path = out_dir / ".compiler-work" / "rejected-execution-candidates" / (identity + ".json")
-        if not path.exists():
+        if not _artifact_io_path(path).exists():
             atomic_json(path, candidate)
-        elif json.loads(path.read_text(encoding="utf-8")) != candidate:
+        elif json.loads(_artifact_io_path(path).read_text(encoding="utf-8")) != candidate:
             raise ValueError("rejected execution candidate collision")
         return {"status": "repair-vdd", "stage": "V7", "findings": feasibility_result["findings"],
                 "rejected_candidate": {"path": str(path.relative_to(out_dir)), "sha256": sha256_value(candidate)}}
@@ -1419,6 +1448,11 @@ def compile_plan(*, requirements: Path, out_dir: Path, companions: Sequence[Path
     if scope_binding is not None:
         bundle['source_scope'] = scope_binding
     validate_bundle(root, bundle)
+    import task_bindings
+    binding = task_bindings.description(root)
+    if binding is not None:
+        bundle['task_bindings_ref'] = binding
+    task_bindings.validate_bundle(root, bundle)
     valid, findings = stage_call(out_dir, "final-validation", validate_semantic_bundle, bundle)
     if not valid:
         return {"status": "repair-vdd", "stage": "final-validation", "findings": findings}

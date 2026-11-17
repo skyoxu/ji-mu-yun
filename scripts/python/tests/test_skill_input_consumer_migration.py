@@ -407,3 +407,45 @@ def test_coordinator_resolves_v2_before_run_validation(tmp_path, monkeypatch, ca
             entry._load_current_coordinator_inputs(tmp_path / 'request.json', coordinator)
         uses = list((store / 'consumer-uses').glob('*.json'))
         assert len(uses) == 1 and read_json(uses[0])['authorizes'] == []
+
+
+def test_shared_atomic_snapshot_accepts_long_valid_destination_and_keeps_publication_guards(tmp_path, monkeypatch):
+    from scripts.python import skill_input_consumption as shared
+    parent = tmp_path / 'snapshot'
+    parent.mkdir()
+    # On Windows the original staging suffix would push this valid target
+    # beyond MAX_PATH. This is a real private filesystem control on every OS.
+    available = 240 - len(str(parent)) - 1
+    basename = 'contract-' + 'x' * max(16, min(160, available - len('contract-.json'))) + '.json'
+    destination = parent / basename
+    opened = []
+    actual_open = Path.open
+
+    def observe_open(path, mode='r', *args, **kwargs):
+        if path.parent == parent and any(flag in mode for flag in ('w', 'x')):
+            opened.append((path, mode))
+        return actual_open(path, mode, *args, **kwargs)
+
+    monkeypatch.setattr(Path, 'open', observe_open)
+    shared.write_bytes_atomic(destination, b'first')
+    shared.write_bytes_atomic(destination, b'first')
+    shared.write_bytes_atomic(destination, b'second', expected_bytes=b'first')
+    with pytest.raises(shared.SkillInputError, match='not absent or byte-identical'):
+        shared.write_bytes_atomic(destination, b'unapproved replacement')
+    assert destination.read_bytes() == b'second'
+    assert list(parent.iterdir()) == [destination]
+    assert opened and all(path.parent == parent and len(path.name) <= 36 and mode == 'xb' for path, mode in opened)
+
+
+def test_shared_atomic_snapshot_collision_preserves_existing_private_sibling(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from scripts.python import skill_input_consumption as shared
+    fixed = 'a' * 32
+    destination = tmp_path / 'contract.json'
+    sibling = tmp_path / ('.si-' + fixed)
+    sibling.write_bytes(b'previous private artifact')
+    monkeypatch.setattr(shared.uuid, 'uuid4', lambda: SimpleNamespace(hex=fixed))
+    with pytest.raises(FileExistsError):
+        shared.write_bytes_atomic(destination, b'new content')
+    assert sibling.read_bytes() == b'previous private artifact'
+    assert not destination.exists()

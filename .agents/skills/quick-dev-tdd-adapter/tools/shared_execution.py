@@ -14,7 +14,8 @@ import sys
 import sysconfig
 
 from runtime_evidence import (create_json, create_immutable, load_json,
-                              sha256_bytes, sha256_value, resolve_file, hash_refs)
+                              sha256_bytes, sha256_value, resolve_file, hash_refs,
+                              _scoped_untracked_paths, safe_relative)
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
 from execution_environment import execution_environment, ENVIRONMENT_SCHEMA
 
@@ -130,19 +131,34 @@ def _untracked_dotnet_report(root, relative, tracked):
     return False
 
 
-def input_manifest(workspace, bundle, descriptor):
-    root = workspace.resolve()
-    command_identity(descriptor["argv"])
-    proc = subprocess.run(["git", "ls-files", "-z", "--cached", "--others"],
-                          cwd=root, capture_output=True, check=False, timeout=30)
-    if proc.returncode or not (root / ".git").exists():
+def _repository_input_paths(root):
+    """Retain source completeness without entering excluded evidence/cache trees.
+
+    The tracked index is metadata-only. Automatic untracked discovery receives
+    only nonexcluded literal top-level paths and prunes cache directories in Git
+    before recursion. Explicit dependencies are added by input_manifest later.
+    """
+    if not (root / ".git").exists():
         raise ValueError("reuse-dependency-scope-unknown: Git inventory required")
     cached = subprocess.run(["git", "ls-files", "-z", "--cached"],
                             cwd=root, capture_output=True, check=False, timeout=30)
-    if cached.returncode:
+    if cached.returncode or cached.stderr or (cached.stdout and not cached.stdout.endswith(b"\0")):
         raise ValueError("reuse-dependency-scope-unknown: tracked Git inventory required")
-    tracked = {p for p in cached.stdout.decode("utf-8").split("\0") if p}
-    paths = {p for p in proc.stdout.decode("utf-8").split("\0") if p
+    tracked = {safe_relative(p) for p in cached.stdout.decode("utf-8").split("\0") if p}
+    excluded = {"__pycache__", ".pytest_cache", ".venv", "venv"}
+    with os.scandir(root) as entries:
+        prefixes = sorted(entry.name for entry in entries
+                          if entry.name not in EXCLUDED | excluded | {".git"})
+    untracked = _scoped_untracked_paths(root, prefixes, exclude_standard=False,
+        excluded_directories=sorted(excluded)) if prefixes else []
+    return tracked | set(untracked), tracked
+
+
+def input_manifest(workspace, bundle, descriptor):
+    root = workspace.resolve()
+    command_identity(descriptor["argv"])
+    inventory, tracked = _repository_input_paths(root)
+    paths = {p for p in inventory if p
              and Path(p).parts[0] not in EXCLUDED and not {"__pycache__", ".pytest_cache", ".venv", "venv"} & set(Path(p).parts)
              and Path(p).suffix not in {".pyc", ".pyo"}
              and not _untracked_dotnet_report(root, p, tracked)}

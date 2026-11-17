@@ -72,6 +72,12 @@ def validate_semantic_bundle(bundle: Mapping[str, Any]) -> tuple[bool, list[str]
     if bundle.get("schema_version") != "vdd.semantic-plan-bundle.v1":
         findings.append("bundle:schema-version")
 
+    if 'task_bindings_ref' in bundle:
+        from task_bindings import validate_ref
+        try:
+            validate_ref(bundle['task_bindings_ref'])
+        except (ValueError, KeyError, TypeError):
+            findings.append('bundle:invalid-task-bindings-ref')
     obligations = bundle.get("obligations")
     acceptances = bundle.get("acceptances")
     failure_intents = bundle.get("failure_intents")

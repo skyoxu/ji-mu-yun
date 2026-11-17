@@ -242,3 +242,125 @@ def test_workspace_root_replacement_remains_rejected(tmp_path, monkeypatch):
     add(scope, evidence, descriptor, receipt)
     with pytest.raises(ValueError, match='original/input changed during validation'):
         scope.finish()
+
+
+def test_changed_original_diagnostic_identifies_exact_file_and_observed_stamps(tmp_path, monkeypatch):
+    evidence, descriptor, receipt, dependency = original(tmp_path)
+    before = q7._Q7OriginalChecks._stamp(dependency)
+    def validate(*_):
+        dependency.write_text('actual changed original bytes')
+    monkeypatch.setattr(shared_execution, 'validate_saved_request', validate)
+    scope = q7._Q7OriginalChecks(tmp_path, lambda _: None)
+    add(scope, evidence, descriptor, receipt)
+    with pytest.raises(ValueError, match='original/input changed during validation') as caught:
+        scope.finish()
+    assert str(dependency) in str(caught.value)
+    assert 'before=' + repr(before) in str(caught.value)
+    assert 'after=' + repr(scope._stamp(dependency)) in str(caught.value)
+
+
+def _external_original(root, tooling):
+    evidence, descriptor, receipt, dependency = original(root)
+    tooling.mkdir()
+    engine = tooling / 'engine.py'
+    engine.write_text('original external input')
+    request_path = evidence / 'reuse-request.v1.json'
+    request = json.loads(request_path.read_text())
+    request['input']['environment']['files'][str(engine)] = {'sha256': sha256_bytes(engine.read_bytes())}
+    request_path.write_text(json.dumps(request))
+    return evidence, descriptor, receipt, dependency, engine
+
+
+@pytest.mark.parametrize('change', ['added', 'replaced', 'deleted'])
+def test_unrelated_external_sibling_changes_preserve_explicit_input_seals(tmp_path, monkeypatch, change):
+    root = tmp_path / 'workspace'; root.mkdir()
+    tooling = tmp_path / 'tooling'
+    evidence, descriptor, receipt, dependency, engine = _external_original(root, tooling)
+    unrelated = tmp_path / 'unrelated-report.json'
+    if change != 'added': unrelated.write_text('before')
+    def validate(*_):
+        if change == 'added': unrelated.write_text('new report')
+        elif change == 'deleted': unrelated.unlink()
+        else:
+            replacement = tmp_path / 'replacement-report'
+            replacement.write_text('new report')
+            replacement.replace(unrelated)
+    monkeypatch.setattr(shared_execution, 'validate_saved_request', validate)
+    scope = q7._Q7OriginalChecks(root, lambda _: None)
+    add(scope, evidence, descriptor, receipt)
+    scope.finish()
+    assert tmp_path in scope.ancestor_identity_only
+    assert engine in scope.seals and engine not in scope.ancestor_identity_only
+    assert root in scope.seals and root not in scope.ancestor_identity_only
+    assert engine.read_text() == 'original external input'
+    assert dependency.read_text() == 'original'
+
+
+def test_external_original_content_mutation_remains_rejected(tmp_path, monkeypatch):
+    root = tmp_path / 'workspace'; root.mkdir()
+    evidence, descriptor, receipt, dependency, engine = _external_original(root, tmp_path / 'tooling')
+    def validate(*_): engine.write_text('tampered external input')
+    monkeypatch.setattr(shared_execution, 'validate_saved_request', validate)
+    scope = q7._Q7OriginalChecks(root, lambda _: None)
+    add(scope, evidence, descriptor, receipt)
+    with pytest.raises(ValueError, match='original/input changed during validation') as caught:
+        scope.finish()
+    assert str(engine) in str(caught.value)
+    assert dependency.read_text() == 'original'
+
+
+def test_external_parent_replacement_is_rejected_even_with_same_input_inode(tmp_path, monkeypatch):
+    import os
+    root = tmp_path / 'workspace'; root.mkdir()
+    tooling = tmp_path / 'tooling'
+    evidence, descriptor, receipt, _, engine = _external_original(root, tooling)
+    replacement = tmp_path / 'replacement-tooling'; replacement.mkdir()
+    os.link(engine, replacement / engine.name)
+    before = q7._Q7OriginalChecks._stamp(engine)
+    def validate(*_):
+        tooling.rename(tmp_path / 'retained-original-tooling')
+        replacement.rename(tooling)
+        assert q7._Q7OriginalChecks._stamp(engine) == before
+    monkeypatch.setattr(shared_execution, 'validate_saved_request', validate)
+    scope = q7._Q7OriginalChecks(root, lambda _: None)
+    add(scope, evidence, descriptor, receipt)
+    with pytest.raises(ValueError, match='original/input changed during validation') as caught:
+        scope.finish()
+    assert str(tooling) in str(caught.value)
+    assert engine.read_text() == 'original external input'
+
+
+def test_external_input_directory_rejects_new_dependency_after_content_validation(tmp_path, monkeypatch):
+    # ADR-0041: actual input inventories retain more than ancestor identity.
+    root = tmp_path / 'workspace'; root.mkdir()
+    tooling = tmp_path / 'tooling'
+    evidence, descriptor, receipt, _, engine = _external_original(root, tooling)
+    before = engine.read_bytes()
+    added = tooling / 'late_dependency.py'
+    def validate(*_):
+        added.write_text('NEW_DEPENDENCY = True')
+    monkeypatch.setattr(shared_execution, 'validate_saved_request', validate)
+    scope = q7._Q7OriginalChecks(root, lambda _: None)
+    add(scope, evidence, descriptor, receipt)
+    with pytest.raises(ValueError, match='original/input changed during validation') as caught:
+        scope.finish()
+    assert str(tooling) in str(caught.value)
+    assert engine.read_bytes() == before
+    assert added.read_text() == 'NEW_DEPENDENCY = True'
+
+
+def test_later_input_directory_promotion_preserves_its_earliest_inventory_seal(tmp_path):
+    root = tmp_path / 'workspace'; root.mkdir()
+    tooling = tmp_path / 'tooling'; (tooling / 'nested').mkdir(parents=True)
+    first = tooling / 'nested/first.py'; first.write_text('FIRST = True')
+    second = tooling / 'second.py'; second.write_text('SECOND = True')
+    scope = q7._Q7OriginalChecks(root, lambda _: None)
+    scope._watch(first)
+    earliest = scope.seals[tooling]
+    (tooling / 'late_dependency.py').write_text('LATE = True')
+    scope._watch(second)
+    assert scope.seals[tooling] == earliest
+    with pytest.raises(ValueError, match='original/input changed during validation') as caught:
+        scope.finish()
+    assert str(tooling) in str(caught.value)
+    assert first.read_text() == 'FIRST = True' and second.read_text() == 'SECOND = True'

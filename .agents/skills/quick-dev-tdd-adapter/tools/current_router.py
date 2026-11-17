@@ -10,6 +10,10 @@ from typing import Any, Mapping, Sequence
 TOOLS = Path(__file__).resolve().parent
 if str(TOOLS) not in sys.path:
     sys.path.insert(0, str(TOOLS))
+VDD_SCRIPTS = TOOLS.parents[1] / 'vdd-execution-plan' / 'scripts'
+if str(VDD_SCRIPTS) not in sys.path:
+    sys.path.append(str(VDD_SCRIPTS))
+from task_bindings import validate_consumed as validate_task_inputs
 from legacy_compat import inspect_legacy_plan
 from runtime_evidence import HASH_RE, environment_probe, load_json, safe_relative, selector_identity_from_descriptor, sha256_value, validate_descriptor
 
@@ -201,6 +205,7 @@ def preflight(*, workspace: Path, semantic_plan: Path, slice_id: str, candidate_
     profile_contract(profile)
     _assert_hash(candidate_hash, "candidate_hash")
     bundle = load_json(semantic_plan)
+    validate_task_inputs(workspace, bundle)
     selected = _slice(bundle, slice_id)
     errors: list[str] = []
     for key in ("acceptance_ids", "failure_intent_ids", "allowed_write_paths", "execution_snapshot_paths", "terminal_predicate", *_PREFLIGHT_FIELDS):

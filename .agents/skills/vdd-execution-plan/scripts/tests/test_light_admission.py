@@ -73,7 +73,9 @@ def test_light_1622025eedfb(local, defect):
         if defect == 'corrupt':
             source.write_bytes(b'\xff')
     if defect.startswith('recovery'):
-        shutil.copytree(PLAN, out)
+        # ADR-0041: extend physical IO only; retain logical plan paths and bytes.
+        shutil.copytree(cli.semantic_compiler._artifact_io_path(PLAN),
+                        cli.semantic_compiler._artifact_io_path(out))
         extra = ['--resume-from', 'first-failed-stage']
         path = out / ('source-index.v1.json' if defect == 'recovery-source' else 'semantic-plan-bundle.v1.json')
         if defect == 'recovery-missing-bundle':
@@ -110,11 +112,14 @@ def test_light_964924bbdac1(local, kind):
     if kind == 'invalid':
         source = local / 'missing.md'
     if kind == 'recovery':
-        shutil.copytree(PLAN, out)
+        # ADR-0041: extend physical IO only; retain logical plan paths and bytes.
+        shutil.copytree(cli.semantic_compiler._artifact_io_path(PLAN),
+                        cli.semantic_compiler._artifact_io_path(out))
         extra = ['--resume-from', 'first-failed-stage']
     if kind == 'handoff-mode':
         prior = local / 'predecessor'
-        shutil.copytree(PLAN, prior)
+        shutil.copytree(cli.semantic_compiler._artifact_io_path(PLAN),
+                        cli.semantic_compiler._artifact_io_path(prior))
         extra = ['--repair-quick-dev-handoff-from', str(prior)]
     before = {str(p.relative_to(local)): p.read_bytes() for p in local.rglob('*') if p.is_file()}
     with mock.patch.object(cli, 'compile_plan') as compiler:

@@ -18,6 +18,8 @@ from regression_gate import run_regression_gate, validate_regression_references
 
 def setup(root):
     semantic, roots = fixture(root)
+    # ADR-0041: this self-contained workspace owns and binds its pytest config.
+    (root/'pytest.ini').write_text('[pytest]\n',encoding='utf-8')
     bundle = load_json(semantic)
     sibling = deepcopy(bundle['slices'][0]); sibling['slice_id'] = 'S2'
     bundle['slices'].append(sibling)
@@ -200,6 +202,8 @@ def test_native_terminal_and_q8_accept_reference_but_reject_missing_original(tmp
     # Use the unmodified public stage dispatcher and Q7/Q8 predicates.
     from coverage_predicates import validate_slice_ready, publish_implementation_complete
     semantic,roots=fixture(tmp_path)
+    # ADR-0041: bind this public-stage fixture's local pytest configuration.
+    (tmp_path/'pytest.ini').write_text('[pytest]\n', encoding='utf-8')
     (tmp_path/'.gitignore').write_text('logs/\n__pycache__/\n*.pyc\n')
     subprocess.run(['git','init','-q'],cwd=tmp_path,check=True)
     subprocess.run(['git','add','.'],cwd=tmp_path,check=True)

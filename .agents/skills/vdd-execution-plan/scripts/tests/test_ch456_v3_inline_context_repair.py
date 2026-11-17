@@ -134,24 +134,46 @@ def test_37_inline_contracts_compile_once_and_keep_one_cohesive_slice(tmp_path, 
 
 
 def test_aggregated_group_result_grounds_legacy_restore_owner(tmp_path):
-    canonical = tmp_path / "PhaseA.Platform/Workspaces/RestoreService.cs"
-    canonical.parent.mkdir(parents=True)
-    canonical.write_text("class RestoreService {}\\n", encoding="utf-8")
+    """ADR-0041: retain canonical paths through explicit source-bound task data."""
+    import task_bindings
+    owner = "PhaseA.Platform/Workspaces/RestoreService.cs"
+    test = "PhaseA.Platform.Tests/PhaseB/Repair/RestoreBoundaryTests.cs"
+    for path in [owner, test]:
+        target = tmp_path / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("class Fixture {}\n", encoding="utf-8")
+    text = f"# FR-1\nUse `{owner}` and `{test}` for this fixture.\n"
+    req = tmp_path / "req.md"
+    req.write_text(text, encoding="utf-8")
+    source = {"entries": [{"source_ref": "req.md#FR-1", "source_text": text,
+        "repository_relative_source_path": "req.md", "source_sha256": task_bindings._hash(req.read_bytes()),
+        "text_sha256": task_bindings._hash(text.encode("utf-8"))}], "companions": []}
+    source["sha256"] = task_bindings._hash(json.dumps(source, sort_keys=True).encode("utf-8"))
+    data = {"schema": "vdd.task-bindings.v1", "version": "explicit-legacy-path-fixture-v1", "authorizes": [],
+        "requirements": {"path": "req.md", "sha256": task_bindings._hash(req.read_bytes())},
+        "source_index_sha256": source["sha256"], "predecessor": None,
+        "rules": [{"source_ref": "req.md#FR-1", "text_sha256": source["entries"][0]["text_sha256"],
+            "path_replacements": {"PhaseA.Platform/Services/RestoreService.cs": owner,
+                "PhaseA.Platform.Tests/Repair/RestoreBoundaryTests.cs": test}, "planned_paths": []}]}
+    config = tmp_path / "binding.json"
+    config.write_text(json.dumps(data), encoding="utf-8")
+    selected = task_bindings.load(tmp_path, req, config, source)
     oid = "O-restore"
-    obligation = {"obligation_id": oid, "source_refs": ["req.md#FR-1"]}
-    payload = {"input": {"obligations": [obligation], "source_contracts": [{
-        "source_ref": "req.md#FR-1", "source_text": "RestoreBoundaryTests"
-    }]}}
-    value = {"slice_hints": [{
-        "obligation_ids": [oid],
+    payload = {"input": {"obligations": [{"obligation_id": oid, "source_refs": ["req.md#FR-1"]}],
+                         "source_contracts": [{"source_ref": "req.md#FR-1", "source_text": text}]}}
+    value = {"slice_hints": [{"obligation_ids": [oid],
         "production_owners": ["PhaseA.Platform/Services/RestoreService.cs"],
         "execution_snapshot_paths": ["PhaseA.Platform.Tests/Repair/RestoreBoundaryTests.cs"],
-        "planned_new_files": [],
-    }]}
-    grounded = grouped._ground_group_result(tmp_path, payload, value)
+        "planned_new_files": []}]}
+    original = deepcopy(value)
+    with task_bindings.session(tmp_path, selected):
+        grounded = grouped._ground_group_result(tmp_path, payload, value)
     hint = grounded["slice_hints"][0]
-    assert hint["production_owners"] == ["PhaseA.Platform/Workspaces/RestoreService.cs"]
-    assert hint["execution_snapshot_paths"] == ["PhaseA.Platform.Tests/PhaseB/Repair/RestoreBoundaryTests.cs"]
+    assert hint["production_owners"] == [owner]
+    assert hint["execution_snapshot_paths"] == [test, "binding.json", "req.md"]
+    assert hint.get("allowed_write_paths", []) == []
+    assert value == original
+    assert task_bindings.description() is None
 
 
 @pytest.mark.parametrize("mutation", ["missing", "extra", "no-context", "mixed-format", "null"])
@@ -572,3 +594,22 @@ def test_partial_chunk_resume_retains_completed_sibling(tmp_path, monkeypatch):
     assert calls == [["O-000"], ["O-001"]]
     assert complete["acceptances"][0] == first["acceptances"][0]
     assert len(complete["acceptances"]) == 2
+
+
+def test_aggregated_group_result_without_binding_keeps_legacy_paths(tmp_path):
+    """ADR-0041: names and an existing canonical file cannot activate a mapping."""
+    canonical = tmp_path / 'PhaseA.Platform/Workspaces/RestoreService.cs'
+    canonical.parent.mkdir(parents=True)
+    canonical.write_text('class RestoreService {}\n', encoding='utf-8')
+    payload = {'input': {'obligations': [{'obligation_id': 'O-restore', 'source_refs': ['req.md#FR-1']}],
+        'source_contracts': [{'source_ref': 'req.md#FR-1', 'source_text': 'RestoreBoundaryTests'}]}}
+    value = {'slice_hints': [{'obligation_ids': ['O-restore'],
+        'production_owners': ['PhaseA.Platform/Services/RestoreService.cs'],
+        'execution_snapshot_paths': ['PhaseA.Platform.Tests/Repair/RestoreBoundaryTests.cs'],
+        'planned_new_files': []}]}
+    original = deepcopy(value)
+    result = grouped._ground_group_result(tmp_path, payload, value)
+    assert result == original
+    assert value == original
+    assert result['slice_hints'][0]['production_owners'] == ['PhaseA.Platform/Services/RestoreService.cs']
+    assert result['slice_hints'][0]['execution_snapshot_paths'] == ['PhaseA.Platform.Tests/Repair/RestoreBoundaryTests.cs']

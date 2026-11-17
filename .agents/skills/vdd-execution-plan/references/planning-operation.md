@@ -514,3 +514,23 @@ It cannot combine with other handoff modes. Default repair remains unchanged.
 The normal native predecessor/source/semantic/feasibility gates and successor
 publication remain mandatory, with V1/V4 reused and no model/execution evidence
 created. A repaired binding is not behavioral verification.
+
+## Explicit task bindings
+
+The optional `--task-bindings <repository-relative.json>` selects only versioned
+`vdd.task-bindings.v1` data. No input selects historical business tables by
+default. Fields are schema, version, authorizes=[], requirements {path,sha256},
+source_index_sha256, predecessor null or {path,sha256}, and rules. A predecessor
+must be the exact selected published semantic bundle. Each rule binds one unique
+source_ref and text_sha256, path_replacements {exact-old:exact-new}, and exact
+planned_paths. Targets must be literally named by the same current frozen
+source. All path, forbidden, source-scope, schema, V4 and handoff gates remain.
+Rules only project declared paths/argv tokens; they cannot replace contracts,
+runtime roles, permissions or completion. Missing bindings leave declarations
+unchanged and ordinary invalid contracts fail closed. task_bindings_ref and
+its actual input bytes enter the bundle, worker cache, V1 replay, V3 checkpoint
+and execution snapshots. Quick Dev rechecks their bytes before consumption.
+
+Historical tables under task-data/historical-vdd/ are migration references,
+never automatically loaded defaults. A task that needs one must author exact
+current source-bound rules. Source drift is not permission to apply an alias.

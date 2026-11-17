@@ -190,17 +190,31 @@ def _invoke(
     backend: str | None,
     worker_mutator: WorkerMutator | None,
 ) -> dict[str, Any]:
-    before = workspace_snapshot(root)
+    backend_name = "injected-test-worker" if worker_mutator else resolve_llm_backend(backend)
+    scope = payload.get("worker_snapshot_scope")
+    snapshot_metadata = {"snapshot_mode": "whole-workspace"}
+    if scope is not None:
+        if stage not in {"red-author", "refactor"} or backend_name != "host-session" or worker_mutator is not None:
+            raise ValueError("worker snapshot scope requires an explicit real host-session Q2/Q6 caller")
+        from worker_snapshot_scope import validate_scope, scoped_snapshot
+        required = [*allowed, *forbidden, *payload.get("slice", {}).get("production_owners", [])]
+        validate_scope(scope, required)
+        forbidden = sorted(set(forbidden) | set(scope["required_readonly_paths"]))
+        snapshot = lambda: scoped_snapshot(root, scope, required)
+        snapshot_metadata = {"snapshot_mode": "declared-runtime-roots-v1",
+                             "snapshot_scope_sha256": sha256_value(scope)}
+    else:
+        snapshot = lambda: workspace_snapshot(root)
+    before = snapshot()
     started = time.perf_counter()
     output_sha: str | None = None
     trace = ""
     argv: list[str] = []
-    backend_name = "injected-test-worker" if worker_mutator else resolve_llm_backend(backend)
     if worker_mutator is None:
         info = inspect_llm_backend(backend_name)
         if not info.get("available"):
             return {
-                "schema": "quick-dev.worker-result.v1",
+                "schema": "quick-dev.worker-result.v1", **snapshot_metadata,
                 "stage": stage,
                 "status": "environment-blocked",
                 "backend": backend_name,
@@ -218,18 +232,18 @@ def _invoke(
                     prompt=_prompt(stage, payload, allowed=allowed, forbidden=forbidden),
                     output_last_message=output,
                     timeout_sec=timeout_seconds,
-                    codex_configs=["model_reasoning_effort=\"medium\""],
+                    codex_configs=[] if backend_name == "host-session" else ["model_reasoning_effort=\"medium\""],
                     codex_sandbox="workspace-write",
                 )
             if output.is_file():
                 output_sha = sha256_bytes(output.read_bytes())
             if code != 0:
-                after = workspace_snapshot(root)
+                after = snapshot()
                 changed = changed_paths(before, after)
                 if changed:
                     _validate_delta(changed, allowed=allowed, forbidden=forbidden, label=stage)
                 return {
-                    "schema": "quick-dev.worker-result.v1", "stage": stage, "status": "worker-failed",
+                    "schema": "quick-dev.worker-result.v1", **snapshot_metadata, "stage": stage, "status": "worker-failed",
                     "backend": backend_name, "exit_code": code, "trace_sha256": sha256_bytes(trace.encode("utf-8")),
                     "argv_sha256": sha256_value(argv), "output_sha256": output_sha,
                     "changed_paths": changed, "authorizes_evidence": False, "authorizes": [],
@@ -237,14 +251,14 @@ def _invoke(
     else:
         worker_mutator(root, payload)
 
-    after = workspace_snapshot(root)
+    after = snapshot()
     changed = changed_paths(before, after)
     _validate_delta(changed, allowed=allowed, forbidden=forbidden, label=stage)
     # ADR-0041: successful process exit is not implementation progress.
     production = payload.get("slice", {}).get("production_owners", [])
     if stage == "implementation" and not any(_matches(path, production) for path in changed):
         return {
-            "schema": "quick-dev.worker-result.v1", "stage": stage,
+            "schema": "quick-dev.worker-result.v1", **snapshot_metadata, "stage": stage,
             "status": "task-implementation-failure", "failure_family": "task-implementation-failure",
             "reason_code": "no-production-change", "backend": backend_name,
             "changed_paths": changed, "before_sha256": sha256_value(before),
@@ -253,7 +267,7 @@ def _invoke(
         }
     duration_ms = int((time.perf_counter() - started) * 1000)
     return {
-        "schema": "quick-dev.worker-result.v1",
+        "schema": "quick-dev.worker-result.v1", **snapshot_metadata,
         "stage": stage,
         "status": "worker-changes-valid",
         "backend": backend_name,
@@ -278,6 +292,7 @@ def run_red_author(
     timeout_seconds: int = 1800,
     backend: str | None = None,
     worker_mutator: WorkerMutator | None = None,
+    worker_snapshot_scope: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     bundle = load_json(semantic_plan)
     selected = _slice(bundle, slice_id)
@@ -285,6 +300,8 @@ def run_red_author(
     test_paths = sorted(set(str(x) for x in selected.get("execution_snapshot_paths", [])) | set(str(x) for x in selected.get("planned_new_files", [])))
     production = [str(x) for x in selected.get("production_owners", [])]
     payload = _worker_payload(bundle=bundle, slice_item=selected, context=context, stage="red-author", predecessor=None)
+    if worker_snapshot_scope is not None:
+        payload["worker_snapshot_scope"] = dict(worker_snapshot_scope)
     return _invoke(
         root=workspace, stage="red-author", payload=payload, allowed=test_paths, forbidden=production,
         timeout_seconds=timeout_seconds, backend=backend, worker_mutator=worker_mutator,
@@ -337,6 +354,7 @@ def run_refactor_worker(
     timeout_seconds: int = 1800,
     backend: str | None = None,
     worker_mutator: WorkerMutator | None = None,
+    worker_snapshot_scope: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     if green_stage_result.get("stage") != "green" or green_stage_result.get("predicate_result") is not True or green_stage_result.get("verification_outcome") != "pass":
         raise ValueError("refactor worker requires clean GREEN")
@@ -356,6 +374,8 @@ def run_refactor_worker(
     allowed = [str(x) for x in selected.get("allowed_write_paths", [])]
     forbidden = [str(x) for x in selected.get("execution_snapshot_paths", [])]
     payload = _worker_payload(bundle=bundle, slice_item=selected, context=context, stage="refactor", predecessor=green_stage_result)
+    if worker_snapshot_scope is not None:
+        payload["worker_snapshot_scope"] = dict(worker_snapshot_scope)
     return _invoke(
         root=workspace, stage="refactor", payload=payload, allowed=allowed, forbidden=forbidden,
         timeout_seconds=timeout_seconds, backend=backend, worker_mutator=worker_mutator,

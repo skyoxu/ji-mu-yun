@@ -6,6 +6,7 @@ import json
 import subprocess
 import sys
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -144,6 +145,32 @@ def _run_locator(
     return completed.returncode, completed.stdout, completed.stderr.decode("utf-8", errors="replace").strip()
 
 
+
+def _ordered_locator_runs(
+    repository_root: Path,
+    requests: list[dict[str, Any]],
+    catalog_path: Path,
+    policies_path: Path,
+    projections_path: Path,
+    repeat: int,
+):
+    # ADR-0044: independent read-only CLI invocations share no process or result
+    # cache. Preserve each request's serial repetitions and suite result order.
+    # A bounded batch also limits outstanding work if a launch fails or the
+    # consumer stops; exiting always joins all already submitted invocations.
+    def run(request):
+        return [
+            _run_locator(repository_root, request, catalog_path, policies_path, projections_path)
+            for _ in range(repeat)
+        ]
+
+    for start in range(0, len(requests), 4):
+        with ThreadPoolExecutor(max_workers=4, thread_name_prefix="knowledge-query") as executor:
+            pending = [executor.submit(run, request) for request in requests[start:start + 4]]
+            completed = [future.result() for future in pending]
+        yield from completed
+
+
 def _check_hashes_and_terms(
     repository_root: Path,
     commit: str,
@@ -174,7 +201,11 @@ def _check_hashes_and_terms(
                     failures.append(f"migration path leaked into read_set: {path}")
                     continue
                 try:
-                    blob = blob_cache.setdefault(path, batch.read(path))
+                    # ADR-0044: cache only this case's pinned immutable bytes;
+                    # still verify every row's declared hash, role and terms.
+                    if path not in blob_cache:
+                        blob_cache[path] = batch.read(path)
+                    blob = blob_cache[path]
                 except (ValueError, subprocess.CalledProcessError) as error:
                     detail = (error.stderr or b"Git batch transport failed").decode("utf-8", errors="replace").strip() if isinstance(error, subprocess.CalledProcessError) else str(error)
                     failures.append(f"cannot read main blob {path}: {detail}")
@@ -353,8 +384,8 @@ def evaluate(
     if not selected_cases:
         raise ValueError("query selection is empty")
     results: list[dict[str, Any]] = []
-    for case in selected_cases:
-        request = {
+    requests = [
+        {
             "schema_version": "jimuyun.knowledge-locator-request.v1",
             "request_id": f"knowledge-query-eval:{case['case_id']}",
             "consumer": case["consumer"],
@@ -362,10 +393,12 @@ def evaluate(
             "snapshot": request_snapshot,
             "policy_revision": policy_revision,
         }
-        runs = [
-            _run_locator(repository_root, request, catalog_path, policies_path, projections_path)
-            for _ in range(repeat)
-        ]
+        for case in selected_cases
+    ]
+    case_runs = _ordered_locator_runs(
+        repository_root, requests, catalog_path, policies_path, projections_path, repeat,
+    )
+    for case, request, runs in zip(selected_cases, requests, case_runs, strict=True):
         failures: list[str] = []
         if any(code != 0 for code, _, _ in runs):
             failures.extend(f"locator exit={code}: {stderr}" for code, _, stderr in runs if code != 0)

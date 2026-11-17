@@ -62,12 +62,8 @@ def _load_candidate_identity(plan: Path, slice_id: str) -> dict[str, str]:
     # their complete sibling set in an isolated import transaction so a Skill
     # helper cannot be selected accidentally, then restore the caller's module
     # namespace before returning the identity.
-    sibling_modules = (
-        "validate_all", "contract_guards", "fixture_checks",
-        "candidate_diff_guards", "protocol_guards", "evidence_guards",
-        "isolated_test_repository", "slice_guards",
-        "validation_result_guards", "slice_freshness", "rmap_checks",
-    )
+    sibling_modules = tuple(sorted(p.stem for p in helper.parent.glob("*.py")
+                                   if p.name != "__init__.py"))
     original_path = list(sys.path)
     prior_modules = {name: sys.modules.get(name) for name in sibling_modules}
     try:
@@ -91,8 +87,19 @@ def _load_candidate_identity(plan: Path, slice_id: str) -> dict[str, str]:
     return identity
 
 
-def _candidate_run_id(repository_root: Path, plan_id: str) -> str:
-    candidates = sorted((repository_root / "logs" / "tdd-adapter" / plan_id / "RMAP-S6").glob("*/candidate-evidence.json"), key=lambda path: path.stat().st_mtime, reverse=True)
+def _candidate_run_id(repository_root: Path, plan_id: str, candidate_slices: list[str]) -> str:
+    for segment in [plan_id, *candidate_slices]:
+        if (not isinstance(segment, str) or not segment or segment in {".", ".."}
+                or any(c in segment for c in "/\\:")):
+            raise ValueError("candidate lineage path segment is invalid")
+    evidence = repository_root / "logs" / "tdd-adapter" / plan_id
+    for folder in [evidence, *(evidence / item for item in candidate_slices)]:
+        if any(p.is_symlink() or getattr(p, "is_junction", lambda: False)()
+               for p in (folder, *folder.parents) if p.is_relative_to(repository_root)):
+            raise ValueError("candidate lineage path uses a reparse point")
+    candidates = sorted((path for slice_name in candidate_slices
+        for path in (repository_root / "logs" / "tdd-adapter" / plan_id / slice_name).glob("*/candidate-evidence.json")),
+        key=lambda path: path.stat().st_mtime, reverse=True)
     for candidate in candidates:
         try:
             value = json.loads(candidate.read_text(encoding="utf-8"))
@@ -238,9 +245,19 @@ def build(repository_root: Path, plan_dir: Path, slice_id: str, run_id: str) -> 
     if selected is None:
         raise ValueError("slice is missing")
     plan_rel = plan.relative_to(root).as_posix()
-    values = {"plan_rel": plan_rel, "plan_id": contract["plan_id"], "slice_id": slice_id, "run_id": run_id, "candidate_run_id": _candidate_run_id(root, contract["plan_id"]) if slice_id == "RMAP-S7" else ""}
+    values = {"plan_rel": plan_rel, "plan_id": contract["plan_id"], "slice_id": slice_id, "run_id": run_id, "candidate_run_id": ""}
     commands = {item["id"]: item for item in registry["commands"]}
     tdd = selected["tdd"]
+    selected_commands = [tdd["red"].get("command_id"), tdd["green"]["command_id"],
+        *[item["command_id"] for item in tdd["refactor"]["invocations"]],
+        selected["post_refactor_command_id"], *[item["command_id"] for item in selected.get("pre_terminal", [])]]
+    if any("<candidate-run-id>" in json.dumps(commands.get(key, {})) for key in selected_commands):
+        candidate_slices = [item["slice_id"] for item in contract["slices"]
+            if item.get("exit_predicate") == "implementation-candidate"
+            and item["slice_id"] in selected.get("depends_on", [])]
+        if not candidate_slices:
+            raise ValueError("candidate-run parameter requires a declared candidate dependency")
+        values["candidate_run_id"] = _candidate_run_id(root, contract["plan_id"], candidate_slices)
     if contract.get("red_execution_owner") == "quick-dev-tdd-adapter":
         predecessor = None
         red_mode = "red"

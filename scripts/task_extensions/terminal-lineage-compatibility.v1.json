@@ -1,0 +1,15 @@
+{
+  "authorizes": [],
+  "contracts": {
+    "d03c8b99d94f104744eecdfaa752bee9da8533315e66896a25d028156c46c24f": {
+      "S6": [
+        "S1",
+        "S2",
+        "S3",
+        "S4",
+        "S5"
+      ]
+    }
+  },
+  "schema": "toolchain.terminal-lineage-compatibility.v1"
+}

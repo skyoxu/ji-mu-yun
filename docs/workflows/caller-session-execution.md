@@ -109,3 +109,65 @@ No response, timeout or cancellation grants readiness. Keep native failure histo
 
 Windows-only ACL/Godot/.NET requirements require their actual environment. Do
 not report an online Linux test as Windows execution or Package A Acceptance.
+
+
+## Explicit bounded Q6 snapshot
+
+An explicit host-session refactor may use the existing --snapshot-roots,
+--source-commit and --base-commit options with --action run-refactor. For example:
+
+```text
+python -B scripts/workflow_host.py --session <session> quick-dev -- --plan <plan> --slice <slice> --profile standard --action run-refactor --run-dir <run> --llm-backend host-session --snapshot-roots <eight-roots.json> --source-commit <exact-source> --base-commit <exact-base>
+```
+
+The native owner requires all eight root kinds and coverage of the production,
+allowed and frozen paths, and adds the actual consumed plan/context/descriptor/
+predecessor/scope-definition files as readonly inputs. It hashes exact declared
+files, walks only explicitly declared directories, retains native scoped Git
+delta/rename checks, and refuses excluded cache roots, reparse paths, incomplete
+scope or concurrent drift. No unscoped discovery fallback is permitted.
+
+This mode checks the declared closure; it does not claim whole-workspace or
+adversarial isolation. Use a single trusted caller, make no unrelated concurrent
+writes, and obey the native pending request's exact write set. CLI/API or
+injected test workers cannot select this mode. Without explicit roots the
+existing worker audit remains unchanged. No medium configuration is forwarded
+to host-session; the actual current caller retains its configured reasoning.
+
+The actual worker response remains a non-authorizing input. Only the stable
+native owner materializes its successor descriptor and runs the actual refactor
+test and required Q6 commands. This option does not bypass RED continuity,
+Q7/Q8, admission, budgets, refused objects or protected-operation approval.
+
+
+Controlled test receipts separately report repo_noise_scope as
+tracked-index-and-nonderived-source-v1. The probe retains tracked index changes
+and selects untracked source roots before traversal, excluding automatic logs,
+plans, Python caches and virtual environments. This never substitutes for exact
+target/fixture hashes, declared runtime-root checks or observed dependency
+validation, and does not claim whole-workspace or adversarial isolation.
+
+
+## Explicit bounded Q2 author snapshot
+
+For missing test entries or assertion mappings, the same explicit host-session
+caller may use the existing snapshot options with the native author action:
+
+```text
+python -B scripts/workflow_host.py --session <session> quick-dev -- --plan <plan> --slice <slice> --profile standard --action author-red --run-dir <fresh-run> --llm-backend host-session --snapshot-roots <eight-roots.json> --source-commit <exact-source> --base-commit <exact-base>
+```
+
+The real Q2 worker still performs the author task between native before/after
+snapshots. Do not prewrite missing mappings to evade that worker audit. The
+runner adds the semantic plan, selected agent context and scope definition as
+readonly inputs. Frozen execution inputs outside the declared planned author
+files remain readonly, and production owners remain forbidden. All those paths
+must be covered by the exact eight roots. An absent author file must lie under
+an explicitly declared existing directory; no global discovery fallback is added.
+
+Only an actual host-session caller may select this mode; injected workers and
+other backends fail before transport. It has the same trusted-caller scope and
+single-writer limitations as bounded Q6. Default unscoped audits are unchanged.
+The native owner freezes the descriptor only after successful write-set audit.
+Probe, behavioral RED, Q4 continuity, actual cases, budgets and Q7/Q8 remain
+mandatory. This authoring option grants no Windows resource or security change.

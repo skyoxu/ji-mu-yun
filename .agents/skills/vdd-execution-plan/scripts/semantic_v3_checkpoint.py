@@ -21,7 +21,8 @@ def _rules():
              'semantic_feasibility_patch.py', 'semantic_worker_transport_patch.py',
              'semantic_worker_contract_patch.py', 'semantic_worker_relational_patch.py',
              'execution_contract.py', 'semantic_phase_source_scope.py',
-             'execution_preflight.py', 'semantic_slice_cohesion_patch.py'}
+             'execution_preflight.py', 'semantic_slice_cohesion_patch.py',
+             'published_runtime_roles.py', 'task_bindings.py'}
     names.update(p.name for p in directory.glob('semantic_worker_v3*.py'))
     return {name: sc.sha256_bytes((directory / name).read_bytes()) for name in sorted(names)}
 
@@ -92,6 +93,10 @@ def prepare(*, source_index, obligations, profile):
     scope = description(context['root'])
     if scope is not None:
         identity['source_scope'] = scope
+    import task_bindings
+    binding = task_bindings.description(context['root'])
+    if binding is not None:
+        identity['task_bindings_ref'] = binding
     context.update(identity=identity, raw=None, reused=False, replay=False)
     path = context['out_dir'] / '.compiler-work/v3-checkpoints' / (sc.sha256_value(identity)[7:] + '.json')
     output = context['out_dir'].absolute()

@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import re
+import secrets
 import subprocess
 import sys
 from typing import Any, Iterable, Mapping, Sequence
@@ -55,40 +56,54 @@ def resolve_file(root: Path, relative: str) -> Path:
         target.relative_to(workspace)
     except ValueError as exc:
         raise ValueError("path escapes repository") from exc
-    if not target.is_file() or target.is_symlink():
+    if not artifact_filesystem_path(target).is_file() or artifact_filesystem_path(target).is_symlink():
         raise ValueError(f"bound file is missing or unsafe: {relative}")
     return target
 
 
+def artifact_filesystem_path(path: Path) -> Path:
+    """Spell physical Windows I/O without following the final path object."""
+    if os.name != "nt":
+        return path
+    absolute = os.path.abspath(path)
+    if absolute.startswith("\\\\?\\"):
+        return Path(absolute)
+    if absolute.startswith("\\\\"):
+        return Path("\\\\?\\UNC\\" + absolute[2:])
+    return Path("\\\\?\\" + absolute)
+
+
 def create_immutable(path: Path, payload: bytes) -> Path:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    if path.exists():
-        if path.read_bytes() != payload:
+    physical = artifact_filesystem_path(path)
+    physical.parent.mkdir(parents=True, exist_ok=True)
+    if artifact_filesystem_path(physical).exists():
+        if artifact_filesystem_path(physical).read_bytes() != payload:
             raise ValueError(f"immutable artifact conflict: {path}")
         return path
-    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    temporary = physical.with_name(".re-" + secrets.token_hex(8))
+    owned = False
     try:
         with temporary.open("xb") as stream:
+            owned = True
             stream.write(payload)
             stream.flush()
             os.fsync(stream.fileno())
         try:
-            os.link(temporary, path)
+            os.link(temporary, physical)
         except FileExistsError:
-            if path.read_bytes() != payload:
+            if artifact_filesystem_path(physical).read_bytes() != payload:
                 raise ValueError(f"immutable artifact raced: {path}")
     finally:
-        if temporary.exists():
+        if owned and artifact_filesystem_path(temporary).exists():
             temporary.unlink()
     return path
-
 
 def create_json(path: Path, value: Mapping[str, Any]) -> Path:
     return create_immutable(path, canonical_bytes(dict(value)))
 
 
 def load_json(path: Path) -> dict[str, Any]:
-    value = json.loads(path.read_text(encoding="utf-8"))
+    value = json.loads(artifact_filesystem_path(path).read_text(encoding="utf-8"))
     if not isinstance(value, dict):
         raise ValueError(f"{path.name} must contain an object")
     return value
@@ -159,7 +174,7 @@ def hash_refs(root: Path, refs: Sequence[str]) -> dict[str, str]:
     result: dict[str, str] = {}
     for ref in refs:
         relative = safe_relative(ref)
-        result[relative] = sha256_bytes(resolve_file(root, relative).read_bytes())
+        result[relative] = sha256_bytes(artifact_filesystem_path(resolve_file(root, relative)).read_bytes())
     return dict(sorted(result.items()))
 
 
@@ -208,7 +223,7 @@ def execute_process(workspace: Path, run_dir: Path, stage: str, descriptor: Mapp
     cwd = root if descriptor["cwd"] == "." else (root / safe_relative(descriptor["cwd"])).resolve()
     try:
         cwd.relative_to(root)
-        if not cwd.is_dir():
+        if not artifact_filesystem_path(cwd).is_dir():
             raise ValueError
         target_hashes = hash_refs(root, descriptor["target_refs"])
         fixture_hashes = hash_refs(root, descriptor["fixture_refs"])
@@ -263,14 +278,14 @@ def judge_receipt(run_dir: Path, stage: str, descriptor: Mapping[str, Any], rece
         if receipt.get("argv") != descriptor["argv"] or receipt.get("cwd") != descriptor["cwd"]:
             raise ValueError
         stdout_path, stderr_path = evidence / "stdout.bin", evidence / "stderr.bin"
-        if not stdout_path.is_file() or not stderr_path.is_file():
+        if not artifact_filesystem_path(stdout_path).is_file() or not artifact_filesystem_path(stderr_path).is_file():
             raise ValueError
-        if sha256_bytes(stdout_path.read_bytes()) != receipt.get("stdout_sha256") or sha256_bytes(stderr_path.read_bytes()) != receipt.get("stderr_sha256"):
+        if sha256_bytes(artifact_filesystem_path(stdout_path).read_bytes()) != receipt.get("stdout_sha256") or sha256_bytes(artifact_filesystem_path(stderr_path).read_bytes()) != receipt.get("stderr_sha256"):
             raise ValueError
     except (OSError, ValueError):
         integrity_error = True
-    stdout = (evidence / "stdout.bin").read_bytes() if (evidence / "stdout.bin").is_file() else b""
-    stderr = (evidence / "stderr.bin").read_bytes() if (evidence / "stderr.bin").is_file() else b""
+    stdout = (artifact_filesystem_path(evidence / "stdout.bin")).read_bytes() if (artifact_filesystem_path(evidence / "stdout.bin")).is_file() else b""
+    stderr = (artifact_filesystem_path(evidence / "stderr.bin")).read_bytes() if (artifact_filesystem_path(evidence / "stderr.bin")).is_file() else b""
     output = (stdout + b"\n" + stderr).decode("utf-8", errors="replace")
     observed, declared = sorted(set(FAILURE_RE.findall(output))), sorted(set(expected_failure_ids))
     exit_code = receipt.get("exit_code")
@@ -480,6 +495,61 @@ def _outside_declared_runtime_scope(path: str, prefixes: Sequence[str]) -> bool:
     return not _in_runtime_roots(path, prefixes)
 
 
+def _scoped_untracked_paths(root: Path, prefixes: Sequence[str], *, exclude_standard: bool = True, excluded_directories: Sequence[str] = ()) -> list[str]:
+    """Discover only declared roots, before Git traverses untracked directories.
+
+    Literal pathspecs retain bracket/colon names; NUL records retain path bytes.
+    Batches stay below conservative Windows command-line limits. No empty,
+    unscoped or warning-tolerant fallback may yield a complete snapshot.
+    """
+    selected = sorted({safe_relative(path) for path in prefixes})
+    if not selected:
+        raise ValueError("untracked git delta requires explicit runtime roots")
+    command = ["git", "--literal-pathspecs"]
+    if excluded_directories:
+        if any(not name or "/" in name or "\\" in name or name in {".", ".."}
+               for name in excluded_directories):
+            raise ValueError("untracked git delta exclusion is not a directory name")
+        # The Python inventory's historical part-name exclusions are exact-case,
+        # including on Windows; ignore ordinary Git ignore files in reuse mode.
+        command.extend(["-c", "core.ignoreCase=false"])
+    command.extend(["ls-files", "--others", "-z"])
+    if exclude_standard:
+        command.append("--exclude-standard")
+    command.extend("--exclude=" + name + "/" for name in sorted(set(excluded_directories)))
+    command.append("--")
+    batches: list[list[str]] = []
+    batch: list[str] = []
+    for path in selected:
+        size = len(subprocess.list2cmdline([*command, *batch, path]).encode("utf-16-le")) // 2
+        if size > 8192:
+            if not batch:
+                raise ValueError("untracked git runtime path exceeds command budget")
+            batches.append(batch)
+            batch = []
+            size = len(subprocess.list2cmdline([*command, path]).encode("utf-16-le")) // 2
+            if size > 8192:
+                raise ValueError("untracked git runtime path exceeds command budget")
+        batch.append(path)
+    if batch:
+        batches.append(batch)
+    paths: set[str] = set()
+    for batch in batches:
+        proc = subprocess.run([*command, *batch], cwd=root, capture_output=True, check=False, timeout=30)
+        if proc.returncode != 0 or proc.stderr:
+            raise ValueError("untracked git delta cannot be resolved without warnings")
+        if proc.stdout and not proc.stdout.endswith(b"\0"):
+            raise ValueError("untracked git delta record is incomplete")
+        for raw in proc.stdout.decode("utf-8").split("\0"):
+            if not raw:
+                continue
+            path = safe_relative(raw)
+            if _outside_declared_runtime_scope(path, batch):
+                raise ValueError("untracked git delta escaped requested runtime roots")
+            paths.add(path)
+    return sorted(paths)
+
+
 def current_snapshot(workspace: Path, roots: Sequence[Mapping[str, str]], *, source_commit: str, base_commit: str | None = None) -> dict[str, Any]:
     root = workspace.resolve()
     if len(roots) != len(ROOT_KINDS): raise ValueError("current snapshot requires exactly eight roots")
@@ -505,7 +575,7 @@ def current_snapshot(workspace: Path, roots: Sequence[Mapping[str, str]], *, sou
     if set(kinds) != set(ROOT_KINDS) or len(kinds) != len(set(kinds)): raise ValueError("snapshot root kinds must be exact unique set")
     base = base_commit or source_commit
     delta: dict[str, Any] = {"base_commit": base, "additions": [], "deletions": [], "renames": []}
-    if (root / ".git").exists() and base:
+    if (artifact_filesystem_path(root / ".git")).exists() and base:
         proc = subprocess.run(["git", "diff", "--name-status", "-M", base, "--"], cwd=root, capture_output=True, text=True, check=False)
         if proc.returncode != 0: raise ValueError("git delta cannot be resolved")
         for line in proc.stdout.splitlines():
@@ -534,15 +604,12 @@ def current_snapshot(workspace: Path, roots: Sequence[Mapping[str, str]], *, sou
                     continue
                 delta["deletions"].append({"path": path, "before_sha256": _git_before_hash(root, base, path)})
                 delta["additions"].append({"path": path, "after_sha256": hash_path(root / path)})
-        untracked = subprocess.run(["git", "ls-files", "--others", "--exclude-standard"], cwd=root, capture_output=True, text=True, check=False)
-        if untracked.returncode != 0: raise ValueError("untracked git delta cannot be resolved")
         known_additions = {item["path"] for item in delta["additions"]}
-        for raw in untracked.stdout.splitlines():
-            if raw.strip():
-                path = safe_relative(raw.strip())
-                if _outside_declared_runtime_scope(path, prefixes):
-                    continue
-                if path not in known_additions: delta["additions"].append({"path": path, "after_sha256": hash_path(root / path)})
+        for path in _scoped_untracked_paths(root, prefixes):
+            if _outside_declared_runtime_scope(path, prefixes):
+                raise ValueError("untracked git delta escaped declared runtime scope")
+            if path not in known_additions:
+                delta["additions"].append({"path": path, "after_sha256": hash_path(root / path)})
     manifest = {"schema": "current-snapshot-resolver.v1", "roots": sorted(resolved, key=lambda item: ROOT_KINDS.index(item["root_kind"])), "git_delta": delta, "excluded_roots": sorted(GOVERNANCE_ROOTS)}
     manifest["sha256"] = sha256_value(manifest)
     return manifest

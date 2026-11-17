@@ -14,6 +14,27 @@ import semantic_v3_contract_repair as repair
 from test_v3_selective_cache_repair import contract
 
 
+def _public_cli_fixture(root):
+    """ADR-0041: real CLI bytes and budget paths belong to one private repo."""
+    import shutil
+    repo = Path(__file__).resolve().parents[5]
+    for source, target in (
+        (repo / '.agents/skills/vdd-execution-plan/scripts', root / '.agents/skills/vdd-execution-plan/scripts'),
+        (repo / '.agents/skills/quick-dev-tdd-adapter/tools', root / '.agents/skills/quick-dev-tdd-adapter/tools'),
+        (repo / 'scripts/quick_dev', root / 'scripts/quick_dev'),
+    ):
+        shutil.copytree(source, target, ignore=shutil.ignore_patterns('tests', '__pycache__'))
+    for name in ('vdd/compile_plan.py', 'workflow_unit_budget.py',
+                 'sc/_llm_backend.py', 'sc/model_config.py', 'sc/host_session.py'):
+        source, target = repo / 'scripts' / name, root / 'scripts' / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, target)
+        assert target.read_bytes() == source.read_bytes()
+    # The authenticated ancestor continues to use the canonical trust root.
+    assert not (root / 'scripts/skill_baseline.py').exists()
+    return root / 'scripts/vdd/compile_plan.py'
+
+
 class CandidateRepairTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -142,29 +163,29 @@ class CandidateRepairTests(unittest.TestCase):
         out = self.root / 'plan'
         out.mkdir()
         (out / 'compiler-state.v1.json').write_text('{"state":"plan-ready"}', encoding='utf-8')
-        cli = Path(__file__).resolve().parents[5] / 'scripts/vdd/compile_plan.py'
+        cli = _public_cli_fixture(self.root)
         result = subprocess.run([sys.executable, str(cli), '--requirements', str(self.requirements),
                                  '--out-dir', str(out), '--v3-contract-repair', str(self.root / 'unused.json')],
                                 capture_output=True, encoding='utf-8')
-        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.returncode, 2, result.stderr)
         self.assertIn('failed or unpublished', result.stderr)
         self.assertFalse((out / '.compiler-work').exists())
 
     def test_public_cli_rejects_fixture_injection_with_candidate_repair(self):
-        cli = Path(__file__).resolve().parents[5] / 'scripts/vdd/compile_plan.py'
+        cli = _public_cli_fixture(self.root)
         result = subprocess.run([sys.executable, str(cli), '--requirements', str(self.requirements),
                                  '--out-dir', str(self.root / 'plan'), '--v3-contract-repair', 'unused.json',
                                  '--worker-cache', 'unused-fixture.json'], capture_output=True, encoding='utf-8')
-        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.returncode, 2, result.stderr)
         self.assertIn('cannot combine fixtures', result.stderr)
 
     def test_public_cli_requires_explicit_correction_for_published_reuse(self):
-        cli = Path(__file__).resolve().parents[5] / 'scripts/vdd/compile_plan.py'
+        cli = _public_cli_fixture(self.root)
         result = subprocess.run([sys.executable, str(cli), '--requirements', str(self.requirements),
                                  '--out-dir', str(self.root / 'successor'),
                                  '--repair-published-v3-from', str(self.root / 'plan')],
                                 capture_output=True, encoding='utf-8')
-        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.returncode, 2, result.stderr)
         self.assertIn('requires --v3-contract-repair', result.stderr)
 
     def test_real_compiler_rebuilds_acceptance_and_red_links(self):

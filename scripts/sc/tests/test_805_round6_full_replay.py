@@ -1,6 +1,9 @@
 import json
 import subprocess
+import os
+from unittest import mock
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -16,17 +19,23 @@ CAPABILITY = "scripts/sc/config/skill-package-validator-capability.v1.json"
 
 def assert_slice_ready(slice_id: str, failure_id: str) -> None:
     try:
-        result = subprocess.run(
-            [sys.executable, "-B", str(VALIDATOR), "--slice", slice_id],
-            cwd=ROOT,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            timeout=120,
-            check=False,
-        )
-    except subprocess.TimeoutExpired:
+        # ADR-0058: keep the same 120-second command bound and every original
+        # assertion; the existing owned file transport prevents pipe-reader
+        # hangs after a failed leader and preserves real timeout output.
+        # This repository-owned test validator originally inherited its
+        # authenticated fixture environment via subprocess.run. Restore that
+        # test-only transport dependency, not a production channel permission.
+        # Public CLI still verifies the real ancestor, candidate and scratch.
+        with mock.patch.object(runtime, "child_environment", return_value=dict(os.environ)):
+            result = runtime.capture_process(
+                [sys.executable, "-B", str(VALIDATOR), "--slice", slice_id], ROOT, timeout=120,
+            )
+    except subprocess.TimeoutExpired as exc:
         print(f"FAILURE_ID:{failure_id}")
+        for label, raw in (("stdout", exc.output), ("stderr", exc.stderr)):
+            if raw:
+                value = raw.decode("utf-8", errors="replace") if isinstance(raw, bytes) else raw
+                print(label + ":" + value[-2000:])
         pytest.fail(f"{slice_id} validator exceeded 120 seconds")
     if result.returncode != 0:
         print(f"FAILURE_ID:{failure_id}")
@@ -74,7 +83,10 @@ def test_s2_evaluation_seeds_and_matrix(tmp_path) -> None:
     legacy = run_replay('replay-matrix', '--matrix', historical.relative_to(ROOT).as_posix())
     assert legacy.returncode != 0
     assert json.loads(legacy.stdout)['aggregate_valid'] is False
-    current = (tmp_path / 'current-matrix.json').relative_to(ROOT).as_posix()
+    # ADR-0058: the real producer owns only repository-relative outputs.
+    # Keep its fresh manifest under logs while detached process scratch stays short.
+    output_root = Path(tempfile.mkdtemp(prefix='805-s2-', dir=ROOT / 'logs'))
+    current = (output_root / 'current-matrix.json').relative_to(ROOT).as_posix()
     prepared = run_replay('prepare-matrix', '--target', '.agents/skills/run-refactor-implementation-acceptance',
                           '--capability', CAPABILITY, '--stable-commit', runtime.TRUST_BASELINE,
                           '--output', current)
@@ -86,7 +98,7 @@ def test_s2_evaluation_seeds_and_matrix(tmp_path) -> None:
     result = run_replay("replay-matrix", "--matrix", current)
     if result.returncode != 0:
         print("FAILURE_ID:RMAP-R6-S2-NOT-READY")
-    assert result.returncode == 0
+    assert result.returncode == 0, result.stdout + result.stderr
     receipt = json.loads(result.stdout)
     rows = receipt["case_results"]
     assert len(rows) == 6 and all(row["executed"] and row["status"] == "pass" for row in rows)

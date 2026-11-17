@@ -14,6 +14,12 @@ import re
 import sys
 
 
+def _artifact_path(path):
+    """Defer compiler import; keep logical artifact identities unchanged."""
+    from semantic_compiler import _artifact_io_path
+    return _artifact_io_path(path)
+
+
 def repair_static_primary_bindings(bundle, workspace, slice_ids):
     """ADR-0041: drop only a proven redundant primary pytest OR filter.
 
@@ -59,9 +65,9 @@ def repair_static_primary_bindings(bundle, workspace, slice_ids):
         current = Path(workspace)
         for part in relative.parts:
             current = current / part
-            if current.is_symlink():
+            if _artifact_path(current).is_symlink():
                 raise ValueError('static-primary symlink refused')
-        if not current.is_file() or not current.resolve().is_relative_to(Path(workspace).resolve()):
+        if not _artifact_path(current).is_file() or not current.resolve().is_relative_to(Path(workspace).resolve()):
             raise ValueError('static-primary module missing or outside workspace')
         forbidden = (context.get('forbidden_paths', []) + item.get('production_owners', [])
                      + item.get('rollback_scope', {}).get('production_paths', []))
@@ -96,7 +102,7 @@ def _inside(path, parent):
 def _declared_cer_assertions(path):
     """Return literal CER assertion markers from an already-existing test file."""
     try:
-        tree = ast.parse(path.read_text(encoding="utf-8"))
+        tree = ast.parse(_artifact_path(path).read_text(encoding="utf-8"))
     except (OSError, SyntaxError, UnicodeError):
         return None
     constants = {
@@ -200,7 +206,7 @@ def handoff_findings(bundle, workspace=None):
                 findings.append(f'{sid}:existing-test-assertion-mismatch:{p}')
             if workspace is not None and p.endswith('_cer.py'):
                 sibling = Path(workspace) / (p[:-7] + '.py')
-                sibling_declared = _declared_cer_assertions(sibling) if sibling.exists() else set()
+                sibling_declared = _declared_cer_assertions(sibling) if _artifact_path(sibling).exists() else set()
                 # A dedicated CER successor is the repaired binding.  A
                 # legacy sibling carrying another slice's marker must not
                 # invalidate that explicit successor; it remains untouched
@@ -246,9 +252,12 @@ def _regression(command, *, windows_launcher=False):
 def repair_bundle(bundle, test_root, workspace=None, windows_launcher_slices=()):
     import semantic_compiler as sc
     from semantic_behavior_contract import SCHEMA, project_intents, project_deferred
-    root = PurePosixPath(test_root)
-    if root.is_absolute() or '..' in root.parts or str(root) != test_root or not test_root.startswith('scripts/sc/tests/'):
-        raise ValueError('handoff test root must be a normalized scripts/sc/tests child')
+    if test_root is not None:
+        from execution_contract import is_test_path
+        selected_root = PurePosixPath(test_root)
+        if (selected_root.is_absolute() or '..' in selected_root.parts or str(selected_root) != test_root
+                or not is_test_path(test_root + '/test_probe.py')):
+            raise ValueError('handoff test root must be an explicit normalized task test directory')
     result = deepcopy(bundle)
     launcher_slices = set(windows_launcher_slices)
     known_slices = {item['slice_id'] for item in result['slices']}
@@ -290,7 +299,12 @@ def repair_bundle(bundle, test_root, workspace=None, windows_launcher_slices=())
             p for p in item['planned_new_files']
             if p.endswith('.py') and p not in item['production_owners']
         )
-        test = declared_tests[0] if len(declared_tests) == 1 else test_root + '/test_' + sid.lower() + '.py'
+        if len(declared_tests) == 1:
+            test = declared_tests[0]
+        elif test_root is not None:
+            test = test_root + '/test_' + sid.lower() + '.py'
+        else:
+            raise ValueError(sid + ':unique declared test or explicit task test root required')
         if workspace is not None:
             expected = {assertion for aid in item['acceptance_ids']
                         for assertion in result['acceptances'][next(i for i, a in enumerate(result['acceptances']) if a['acceptance_id'] == aid)]['assertion_ids']}
@@ -302,13 +316,15 @@ def repair_bundle(bundle, test_root, workspace=None, windows_launcher_slices=())
                 # A legacy fallback with another assertion cannot be reused as
                 # the authorable entry. Allocate a deterministic fresh sibling
                 # instead of repeatedly rebinding the same mismatched file.
+                if test_root is None:
+                    raise ValueError(sid + ':conflicting test markers require an explicit task test root')
                 base = test_root + '/test_' + sid.lower() + '_cer'
                 candidates = [base + '.py'] + [base + '_repair' + str(index) + '.py'
                     for index in range(2, 100)]
                 for candidate in candidates:
                     candidate_path = Path(workspace) / candidate
                     declared_candidate = _declared_cer_assertions(candidate_path)
-                    if not candidate_path.exists() or declared_candidate is None or expected.issubset(declared_candidate):
+                    if not _artifact_path(candidate_path).exists() or declared_candidate is None or expected.issubset(declared_candidate):
                         test = candidate
                         break
                 else:
@@ -376,11 +392,11 @@ def declare_planned_tests(bundle, workspace, paths):
         if any(_inside(raw, owner) or _inside(owner, raw) for owner in owners):
             raise ValueError('planned-test cannot declare a production owner or rollback path')
         full = root / raw
-        if any(p.is_symlink() for p in (full, *full.parents) if p.is_relative_to(root)):
+        if any(_artifact_path(p).is_symlink() for p in (full, *full.parents) if p.is_relative_to(root)):
             raise ValueError('planned-test symlinks are forbidden')
-        if any(p.exists() and not p.is_dir() for p in full.parents if p.is_relative_to(root)):
+        if any(_artifact_path(p).exists() and not _artifact_path(p).is_dir() for p in full.parents if p.is_relative_to(root)):
             raise ValueError('planned-test ancestor must be a directory')
-        if not full.resolve().is_relative_to(root) or full.exists():
+        if not full.resolve().is_relative_to(root) or _artifact_path(full).exists():
             raise ValueError('planned-test must be absent inside the repository')
         # Both HEAD and index matter: staged deletion is not a genuinely new file.
         tracked = subprocess.run(['git','-C',str(root),'ls-files','--error-unmatch','--',raw],
@@ -410,7 +426,7 @@ def declare_planned_tests(bundle, workspace, paths):
     # fixture: otherwise it would repeat the original Q1 publication defect.
     for item in bundle['slices']:
         planned = set(item['planned_new_files']) | requested
-        if any(not (root / ref).is_file() and ref not in planned
+        if any(not (_artifact_path(root / ref)).is_file() and ref not in planned
                for ref in item['execution_snapshot_paths']):
             raise ValueError('planned-test repair leaves an undeclared missing snapshot')
     # Validate every declaration before changing the copy. No original is mutated.
@@ -575,13 +591,15 @@ def publish_repair(*, root, requirements, predecessor, out_dir, test_root, runti
     root, predecessor, out_dir = root.resolve(), predecessor.resolve(), out_dir.resolve()
     for path in (predecessor, out_dir, requirements.resolve()):
         path.relative_to(root)
-    if out_dir == predecessor or predecessor in out_dir.parents or (out_dir.exists() and any(out_dir.iterdir())):
+    if out_dir == predecessor or predecessor in out_dir.parents or (_artifact_path(out_dir).exists() and any(out_dir.iterdir())):
         raise ValueError('handoff successor must be a distinct empty sibling scope')
     def read(name):
-        return json.loads((predecessor / name).read_text(encoding='utf-8'))
+        return json.loads((_artifact_path(predecessor / name)).read_text(encoding='utf-8'))
     original = read('semantic-plan-bundle.v1.json')
     from semantic_phase_source_scope import validate_bundle
     validate_bundle(root, original)
+    from task_bindings import validate_consumed
+    validate_consumed(root, original)
     state = read('compiler-state.v1.json')
     pending = state.get('state') == 'semantic-validated-pending-handoff'
     if state.get('state') not in {'plan-ready', 'semantic-validated-pending-handoff'} or state.get('semantic_plan_sha256') != sc.sha256_value(original):
@@ -596,7 +614,7 @@ def publish_repair(*, root, requirements, predecessor, out_dir, test_root, runti
             out_dir.relative_to(origin.parent)
         except ValueError:
             raise ValueError('handoff pending successor is outside its originating repair scope')
-        if not origin.is_dir():
+        if not _artifact_path(origin).is_dir():
             raise ValueError('handoff pending predecessor origin is unavailable')
     else:
         # A published predecessor retains the established sibling-only rule.
@@ -614,14 +632,14 @@ def publish_repair(*, root, requirements, predecessor, out_dir, test_root, runti
         path = root / entry['repository_relative_source_path']
         path.resolve().relative_to(root)
         sources.add(path.resolve())
-        actual_hash = sc.sha256_bytes(path.read_bytes())
+        actual_hash = sc.sha256_bytes(_artifact_path(path).read_bytes())
         if actual_hash != entry['source_sha256']:
             frozen = '\n'.join(e['source_text'] for e in source['entries']
                 if e['repository_relative_source_path'] == entry['repository_relative_source_path'])
             # Rebind bytes only if the ENTIRE text is reproduced by the frozen
             # source entries. No discarded preamble, changed requirement, or
             # unreviewed execution context may pass this equivalence test.
-            if path.read_text(encoding='utf-8').strip() != frozen.strip():
+            if _artifact_path(path).read_text(encoding='utf-8').strip() != frozen.strip():
                 raise ValueError('handoff source drift')
             source_rebindings.append({'source_ref': entry['source_ref'],
                 'previous_sha256': entry['source_sha256'], 'current_sha256': actual_hash,
@@ -632,7 +650,7 @@ def publish_repair(*, root, requirements, predecessor, out_dir, test_root, runti
     source['sha256'] = source_index_identity(source)
     recall_path = sc.published_recall_path(predecessor)
     alignment = read('semantic-alignment.v1.json')
-    recall = json.loads(recall_path.read_text(encoding='utf-8'))
+    recall = json.loads(_artifact_path(recall_path).read_text(encoding='utf-8'))
     active = {o['obligation_id'] for o in original['obligations'] if o.get('status') == 'active'}
     if alignment.get('valid') is not True or recall.get('valid') is not True or set(recall['worker']['supported_obligation_ids']) != active:
         raise ValueError('handoff predecessor lacks complete independent semantic review')
@@ -646,7 +664,7 @@ def publish_repair(*, root, requirements, predecessor, out_dir, test_root, runti
     if planned_tests and (runtime_red_intents or windows_launcher_slices):
         raise ValueError('planned-test declarations cannot combine role or launcher repair')
     if static_primary_slices and (planned_tests or runtime_red_intents or windows_launcher_slices
-                                 or test_root != 'scripts/sc/tests/tc_d1_cer'):
+                                 or test_root is not None):
         raise ValueError('static-primary repair cannot combine other handoff repairs')
     if static_primary_slices:
         repaired, delta = repair_static_primary_bindings(original, root, static_primary_slices)
@@ -658,6 +676,7 @@ def publish_repair(*, root, requirements, predecessor, out_dir, test_root, runti
                                                                      windows_launcher_slices=windows_launcher_slices))
     repaired = _project_slice_dependencies(repaired, expected_dependencies)
     validate_bundle(root, repaired)
+    validate_consumed(root, repaired)
     repaired['plan_id'] = 'PLAN-' + sc.sha256_value({'source': source['sha256'], 'profile': original['profile']})[7:19].upper()
     if semantic_projection(expected_original) != semantic_projection(repaired):
         raise ValueError('handoff repair changed semantic scope')
@@ -684,7 +703,7 @@ def publish_repair(*, root, requirements, predecessor, out_dir, test_root, runti
         'semantic_projection_sha256': sc.sha256_value(semantic_projection(repaired)),
         'source_byte_rebindings': source_rebindings,
         'reused_stages': ['V1', 'V4'], 'repartitioned': False, 'model_called': False,
-        'predecessor_review_sha256': {name: sc.sha256_bytes((predecessor / name).read_bytes()) for name in
+        'predecessor_review_sha256': {name: sc.sha256_bytes((_artifact_path(predecessor / name)).read_bytes()) for name in
             ['source-index.v1.json', 'semantic-alignment.v1.json', recall_path.relative_to(predecessor).as_posix()]},
         'checks': checks, **delta,
     }

@@ -14,6 +14,7 @@ import semantic_compiler_authority
 import semantic_v3_contract_repair as repair
 import semantic_worker_v3_execution_contract_patch as execution
 from test_v3_selective_cache_repair import contract
+from test_v3_candidate_contract_repair import _public_cli_fixture
 
 
 class TestPathInputRepairTests(unittest.TestCase):
@@ -98,7 +99,8 @@ class TestPathInputRepairTests(unittest.TestCase):
 
 
     def test_public_cli_rejects_missing_drifted_and_wrong_companion_identity(self):
-        repo = Path(__file__).resolve().parents[5]
+        repo = self.root
+        cli = _public_cli_fixture(repo)
         directory = Path(self.enterContext(tempfile.TemporaryDirectory(dir=self.root)))
         req, companion = directory / 'requirements.md', directory / 'companion.md'
         req.write_text('| <a id="SM-T01"></a>T01 | constraint | retain | planning | companion.md | Preserve boundary. |\n', encoding='utf-8')
@@ -113,7 +115,7 @@ class TestPathInputRepairTests(unittest.TestCase):
                 correction['source_index_sha256'] = index['sha256'] if case != 'wrong' else 'sha256:' + '0' * 64
                 companion.write_text('Changed boundary.\n' if case == 'drift' else 'Complete normative boundary.\n', encoding='utf-8')
                 path.write_text(json.dumps(correction), encoding='utf-8')
-                argv = [sys.executable, '-B', str(repo / 'scripts/vdd/compile_plan.py'),
+                argv = [sys.executable, '-B', str(cli),
                         '--requirements', str(req), '--out-dir', str(directory / case),
                         '--v3-contract-repair', str(path)]
                 if case != 'missing':

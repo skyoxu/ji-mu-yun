@@ -84,6 +84,10 @@ def content_identity(stage, payload, prompt, role_contract):
     source = {k: v for k, v in source.items() if k not in ('source_sha256', 'line', 'source_order')}
     semantic = {k: v for k, v in payload.items() if k != 'planning_source_observations'}
     semantic['source'] = source
+    import task_bindings
+    binding = task_bindings.description()
+    if binding is not None:
+        semantic['task_bindings_ref'] = binding
     prompt = _ADVISORY.sub(r'\1<current advisory; not extraction authority>\n', prompt)
     return {'schema': 'vdd.v1-source-replay.v1', 'stage': stage,
             'input': semantic, 'prompt': prompt, 'source_role_contract': role_contract}

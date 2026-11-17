@@ -59,3 +59,26 @@ def test_reuse_binds_delivered_input_bytes_without_review_evidence(tmp_path,monk
     source.unlink()
     with pytest.raises(ValueError,match='reuse-dependency-content-changed:_bmad-output/delivered/SPEC.md'):
         validate_use(target,receipt)
+
+
+def test_reuse_binds_workspace_pytest_config_with_unknown_ancestor(tmp_path,monkeypatch):
+    # ADR-0041: fixture configuration is a real workspace input, not an allowlist.
+    from runtime_evidence import sha256_bytes
+    ancestor=tmp_path/'native-out';ancestor.mkdir()
+    external=ancestor/'pytest.ini';external.write_text('[pytest]\n',encoding='utf-8')
+    root=ancestor/'scratch/workspace';root.mkdir(parents=True)
+    semantic,bundle,_=setup(root);calls=measured(monkeypatch)
+    first=run(root,semantic,bundle,descriptor(bundle))
+    target=descriptor(bundle,'S2','terminal','consumer2')
+    second=run(root,semantic,bundle,target)
+    assert first['exit_code']==0 and len(calls)==1 and second['process_attempts']==0
+    assert first['case_report']==second['case_report']
+    local=root/'pytest.ini';expected=sha256_bytes(local.read_bytes())
+    observed=first['case_report']['dependency_files']
+    assert observed[str(local.resolve())]==expected and str(external.resolve()) not in observed
+    reference=second['execution_reference']
+    index=json.loads((root/reference['index_ref']).read_text(encoding='utf-8'))
+    assert index['input']['files']['pytest.ini']['sha256']==expected
+    local.write_text('[pytest]\naddopts = -q\n',encoding='utf-8')
+    with pytest.raises(ValueError,match='reuse-dependency-content-changed:pytest.ini'):
+        validate_use(target,second)

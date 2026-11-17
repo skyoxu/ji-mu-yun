@@ -105,8 +105,11 @@ def write_json_atomic(path: Path, payload: Any, *, expected_bytes: bytes | None 
 
 def write_bytes_atomic(path: Path, data: bytes, *, expected_bytes: bytes | None = None) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    staged = path.with_name(f"{path.name}.{os.getpid()}.{uuid.uuid4().hex}.staging")
-    with staged.open("wb") as handle:
+    # Keep the temporary sibling independent of a possibly long destination
+    # basename. Valid Windows destinations must not gain another basename,
+    # PID and UUID suffix before the existing atomic publication checks.
+    staged = path.with_name(".si-" + uuid.uuid4().hex)
+    with staged.open("xb") as handle:
         handle.write(data)
         handle.flush()
         try:

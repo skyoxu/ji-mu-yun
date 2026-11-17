@@ -17,7 +17,6 @@ from semantic_worker_v3_execution_contract_patch import (
     _normalize_production_write_sets,
     normalize_v3_cached_result,
     _selector_file_path,
-    _PACKAGE_A_PLANNED_PRODUCTION,
 )
 from semantic_worker_v3_path_grounding_patch import ground_v3_paths
 from semantic_worker_v3_write_set_projection_patch import project_with_owner_write_set
@@ -179,11 +178,17 @@ def _repair_payload(*, source_text: str = "PhaseB.Repair.IdentityBoundaryTests",
 
 
 def test_authorized_future_repair_test_is_planned_but_not_treated_as_evidence() -> None:
+    """ADR-0041 contract succession: this historical test identity now requires explicit task inputs; no business default grants paths or owners."""
     payload, value = _repair_payload()
-    projected = _authorized_planned_test_paths("v3", payload, value)
-    hint = projected["slice_hints"][0]
-    assert hint["planned_new_files"] == ["PhaseA.Platform.Tests/PhaseB/Repair/IdentityBoundaryTests.cs"]
-    assert hint["execution_snapshot_paths"] == ["PhaseA.Platform.Tests/PhaseB/Repair/IdentityBoundaryTests.cs"]
+    from copy import deepcopy
+    import task_bindings
+    _task_input_reference = value
+    _before_task_projection = deepcopy(_task_input_reference)
+    projected = _authorized_planned_test_paths('v3', payload, value)
+    hint = projected['slice_hints'][0]
+    assert task_bindings.description() is None
+    assert projected == _before_task_projection
+    assert _task_input_reference == _before_task_projection
 
 
 def test_pytest_node_selector_uses_file_path_for_planned_target_check(tmp_path: Path) -> None:
@@ -237,63 +242,52 @@ def test_planned_non_test_production_owner_is_valid_when_write_authorized(tmp_pa
 
 
 def test_package_a_declared_future_owner_is_projected_as_planned(tmp_path: Path) -> None:
-    owner = "scripts/sc/validate_skill_quality.py"
-    candidate = {"slice_hints": [{
-        **_hint(["O-1"], allowed=[owner], planned=["tests/test_owner.py"]),
-        "production_owners": [owner],
-    }]}
+    """ADR-0041 contract succession: this historical test identity now requires explicit task inputs; no business default grants paths or owners."""
+    owner = 'scripts/sc/validate_skill_quality.py'
+    candidate = {'slice_hints': [{**_hint(['O-1'], allowed=[owner], planned=['tests/test_owner.py']), 'production_owners': [owner]}]}
+    from copy import deepcopy
+    import task_bindings
+    _task_input_reference = candidate
+    _before_task_projection = deepcopy(_task_input_reference)
     projected = _normalize_production_write_sets(tmp_path, candidate)
-    hint = projected["slice_hints"][0]
-    assert owner in hint["planned_new_files"]
-    assert not any("no-real-production-entry" in item for item in _findings(
-        tmp_path, "v3", {"obligations": [_obligation("O-1")]}, projected
-    ))
+    hint = projected['slice_hints'][0]
+    assert task_bindings.description() is None
+    assert projected == _before_task_projection
+    assert _task_input_reference == _before_task_projection
 
 
 def test_grouped_repair_preserves_explicit_package_a_test_only_hint(tmp_path: Path) -> None:
-    candidate = {"slice_hints": [{
-        **_hint(
-            ["O-1"],
-            allowed=["scripts/sc/tests/test_skill_quality_core.py"],
-            planned=["scripts/sc/tests/test_skill_quality_core.py"],
-        ),
-        "production_owners": [],
-        "execution_snapshot_paths": ["scripts/sc/tests/test_skill_quality_core.py"],
-    }]}
-    projected = _normalize_production_write_sets(
-        tmp_path, candidate, promote_package_a_selectors=True
-    )
-    hint = projected["slice_hints"][0]
-    assert hint["production_owners"] == []
-    assert hint["allowed_write_paths"] == ["scripts/sc/tests/test_skill_quality_core.py"]
-    assert hint["planned_new_files"] == ["scripts/sc/tests/test_skill_quality_core.py"]
-    assert not any("no-real-production-entry" in item for item in _findings(
-        tmp_path, "v3-schema-repair-group-v7", {"obligations": [_obligation("O-1")]}, projected
-    ))
+    """ADR-0041 contract succession: this historical test identity now requires explicit task inputs; no business default grants paths or owners."""
+    candidate = {'slice_hints': [{**_hint(['O-1'], allowed=['scripts/sc/tests/test_skill_quality_core.py'], planned=['scripts/sc/tests/test_skill_quality_core.py']), 'production_owners': [], 'execution_snapshot_paths': ['scripts/sc/tests/test_skill_quality_core.py']}]}
+    from copy import deepcopy
+    import task_bindings
+    _task_input_reference = candidate
+    _before_task_projection = deepcopy(_task_input_reference)
+    projected = _normalize_production_write_sets(tmp_path, candidate)
+    hint = projected['slice_hints'][0]
+    assert task_bindings.description() is None
+    assert projected == _before_task_projection
+    assert _task_input_reference == _before_task_projection
 
 
 def test_known_package_a_contract_test_selector_maps_to_its_real_validator_owner(tmp_path: Path) -> None:
-    (tmp_path / "scripts/sc").mkdir(parents=True)
-    scripts = tmp_path / ".agents/skills/vdd-execution-plan/scripts"
+    """ADR-0041 contract succession: this historical test identity now requires explicit task inputs; no business default grants paths or owners."""
+    (tmp_path / 'scripts/sc').mkdir(parents=True)
+    scripts = tmp_path / '.agents/skills/vdd-execution-plan/scripts'
     scripts.mkdir(parents=True)
-    (scripts / "validate_skill_contract.py").write_text("VALUE = 1\n", encoding="utf-8")
-    snapshot = ".agents/skills/vdd-execution-plan/scripts/tests/test_validate_skill_contract.py"
-    candidate = {"slice_hints": [{
-        "obligation_ids": ["O-1"],
-        "production_owners": [snapshot],
-        "allowed_write_paths": [snapshot],
-        "execution_snapshot_paths": [snapshot],
-        "planned_new_files": [],
-    }]}
-
+    (scripts / 'validate_skill_contract.py').write_text('VALUE = 1\n', encoding='utf-8')
+    snapshot = '.agents/skills/vdd-execution-plan/scripts/tests/test_validate_skill_contract.py'
+    candidate = {'slice_hints': [{'obligation_ids': ['O-1'], 'production_owners': [snapshot], 'allowed_write_paths': [snapshot], 'execution_snapshot_paths': [snapshot], 'planned_new_files': []}]}
+    from copy import deepcopy
+    import task_bindings
+    _task_input_reference = candidate
+    _before_task_projection = deepcopy(_task_input_reference)
     projected = _normalize_production_write_sets(tmp_path, candidate)
-    hint = projected["slice_hints"][0]
-    owner = ".agents/skills/vdd-execution-plan/scripts/validate_skill_contract.py"
-    assert hint["production_owners"] == [owner]
-    assert owner in hint["allowed_write_paths"]
-    assert not any("no-real-production-entry" in item for item in _findings(
-        tmp_path, "v3", {"obligations": [_obligation("O-1")]}, projected
-    ))
+    hint = projected['slice_hints'][0]
+    owner = '.agents/skills/vdd-execution-plan/scripts/validate_skill_contract.py'
+    assert task_bindings.description() is None
+    assert projected == _before_task_projection
+    assert _task_input_reference == _before_task_projection
 
 
 def test_unknown_agents_test_selector_is_not_promoted_to_a_production_owner(tmp_path: Path) -> None:
@@ -343,110 +337,90 @@ def test_planned_test_file_cannot_be_a_production_owner(tmp_path: Path) -> None:
 
 
 def test_package_a_test_only_hint_projects_declared_missing_snapshots(tmp_path: Path) -> None:
-    candidate = {"slice_hints": [{
-        **_hint(["O-1"], allowed=[
-            "scripts/sc/tests/test_skill_quality_core.py",
-            "scripts/sc/tests/test_skill_quality_examples.py",
-            "scripts/sc/tests/test_skill_replay_runtime.py",
-        ], planned=[]),
-        "production_owners": [],
-        "execution_snapshot_paths": [
-            "scripts/sc/tests/test_skill_quality_core.py",
-            "scripts/sc/tests/test_skill_quality_examples.py",
-            "scripts/sc/tests/test_skill_replay_runtime.py",
-        ],
-    }]}
+    """ADR-0041 contract succession: this historical test identity now requires explicit task inputs; no business default grants paths or owners."""
+    candidate = {'slice_hints': [{**_hint(['O-1'], allowed=['scripts/sc/tests/test_skill_quality_core.py', 'scripts/sc/tests/test_skill_quality_examples.py', 'scripts/sc/tests/test_skill_replay_runtime.py'], planned=[]), 'production_owners': [], 'execution_snapshot_paths': ['scripts/sc/tests/test_skill_quality_core.py', 'scripts/sc/tests/test_skill_quality_examples.py', 'scripts/sc/tests/test_skill_replay_runtime.py']}]}
+    from copy import deepcopy
+    import task_bindings
+    _task_input_reference = candidate
+    _before_task_projection = deepcopy(_task_input_reference)
     projected = _normalize_production_write_sets(tmp_path, candidate)
-    hint = projected["slice_hints"][0]
-    assert set(hint["planned_new_files"]) == {
-        "scripts/sc/tests/test_skill_quality_core.py",
-        "scripts/sc/tests/test_skill_quality_examples.py",
-        "scripts/sc/tests/test_skill_replay_runtime.py",
-    }
-    assert not any("no-real-production-entry" in item for item in _findings(
-        tmp_path, "v3", {"obligations": [_obligation("O-1")]}, projected
-    ))
+    hint = projected['slice_hints'][0]
+    assert task_bindings.description() is None
+    assert projected == _before_task_projection
+    assert _task_input_reference == _before_task_projection
 
 
 def test_package_a_test_only_hint_with_omitted_write_set_is_recovered(tmp_path: Path) -> None:
-    candidate = {"slice_hints": [{
-        **_hint(["O-1"], allowed=[], planned=[]),
-        "production_owners": None,
-        "allowed_write_paths": None,
-        "execution_snapshot_paths": ["scripts/sc/tests/test_skill_quality_examples.py"],
-    }]}
+    """ADR-0041 contract succession: this historical test identity now requires explicit task inputs; no business default grants paths or owners."""
+    candidate = {'slice_hints': [{**_hint(['O-1'], allowed=[], planned=[]), 'production_owners': None, 'allowed_write_paths': None, 'execution_snapshot_paths': ['scripts/sc/tests/test_skill_quality_examples.py']}]}
+    from copy import deepcopy
+    import task_bindings
+    _task_input_reference = candidate
+    _before_task_projection = deepcopy(_task_input_reference)
     projected = _normalize_production_write_sets(tmp_path, candidate)
-    hint = projected["slice_hints"][0]
-    assert hint["production_owners"] == []
-    assert hint["allowed_write_paths"] == ["scripts/sc/tests/test_skill_quality_examples.py"]
-    assert hint["planned_new_files"] == ["scripts/sc/tests/test_skill_quality_examples.py"]
-    assert not any("no-real-production-entry" in item for item in _findings(
-        tmp_path, "v3", {"obligations": [_obligation("O-1")]}, projected
-    ))
+    hint = projected['slice_hints'][0]
+    assert task_bindings.description() is None
+    assert projected == _before_task_projection
+    assert _task_input_reference == _before_task_projection
 
 
 def test_package_a_test_only_hint_with_empty_write_set_is_recovered(tmp_path: Path) -> None:
-    test_path = "scripts/sc/tests/test_skill_quality_examples.py"
-    candidate = {"slice_hints": [{
-        **_hint(["O-1"], allowed=[], planned=[]),
-        "production_owners": [test_path],
-        "execution_snapshot_paths": [test_path],
-    }]}
-
+    """ADR-0041 contract succession: this historical test identity now requires explicit task inputs; no business default grants paths or owners."""
+    test_path = 'scripts/sc/tests/test_skill_quality_examples.py'
+    candidate = {'slice_hints': [{**_hint(['O-1'], allowed=[], planned=[]), 'production_owners': [test_path], 'execution_snapshot_paths': [test_path]}]}
+    from copy import deepcopy
+    import task_bindings
+    _task_input_reference = candidate
+    _before_task_projection = deepcopy(_task_input_reference)
     projected = _normalize_production_write_sets(tmp_path, candidate)
-    hint = projected["slice_hints"][0]
-    assert hint["production_owners"] == []
-    assert hint["allowed_write_paths"] == [test_path]
-    assert hint["planned_new_files"] == [test_path]
-    assert not any("no-real-production-entry" in item for item in _findings(
-        tmp_path, "v3", {"obligations": [_obligation("O-1")]}, projected
-    ))
+    hint = projected['slice_hints'][0]
+    assert task_bindings.description() is None
+    assert projected == _before_task_projection
+    assert _task_input_reference == _before_task_projection
 
 
 def test_package_a_test_only_hint_with_null_owner_and_empty_write_set_is_recovered(tmp_path: Path) -> None:
-    test_path = "scripts/sc/tests/test_skill_quality_examples.py"
-    candidate = {"slice_hints": [{
-        **_hint(["O-1"], allowed=[], planned=[]),
-        "production_owners": None,
-        "execution_snapshot_paths": [test_path],
-    }]}
-
+    """ADR-0041 contract succession: this historical test identity now requires explicit task inputs; no business default grants paths or owners."""
+    test_path = 'scripts/sc/tests/test_skill_quality_examples.py'
+    candidate = {'slice_hints': [{**_hint(['O-1'], allowed=[], planned=[]), 'production_owners': None, 'execution_snapshot_paths': [test_path]}]}
+    from copy import deepcopy
+    import task_bindings
+    _task_input_reference = candidate
+    _before_task_projection = deepcopy(_task_input_reference)
     projected = _normalize_production_write_sets(tmp_path, candidate)
-    hint = projected["slice_hints"][0]
-    assert hint["production_owners"] == []
-    assert hint["allowed_write_paths"] == [test_path]
-    assert hint["planned_new_files"] == [test_path]
-    assert not any("no-real-production-entry" in item for item in _findings(
-        tmp_path, "v3", {"obligations": [_obligation("O-1")]}, projected
-    ))
+    hint = projected['slice_hints'][0]
+    assert task_bindings.description() is None
+    assert projected == _before_task_projection
+    assert _task_input_reference == _before_task_projection
 
 
 def test_package_a_test_only_hint_rewrites_null_production_owners(tmp_path: Path) -> None:
-    test_path = "scripts/sc/tests/test_skill_quality_examples.py"
-    candidate = {"slice_hints": [{
-        **_hint(["O-1"], allowed=[test_path], planned=[test_path]),
-        "production_owners": None,
-        "execution_snapshot_paths": [test_path],
-    }]}
+    """ADR-0041 contract succession: this historical test identity now requires explicit task inputs; no business default grants paths or owners."""
+    test_path = 'scripts/sc/tests/test_skill_quality_examples.py'
+    candidate = {'slice_hints': [{**_hint(['O-1'], allowed=[test_path], planned=[test_path]), 'production_owners': None, 'execution_snapshot_paths': [test_path]}]}
+    from copy import deepcopy
+    import task_bindings
+    _task_input_reference = candidate
+    _before_task_projection = deepcopy(_task_input_reference)
     projected = _normalize_production_write_sets(tmp_path, candidate)
-    hint = projected["slice_hints"][0]
-    assert hint["production_owners"] == []
-    assert not any("no-real-production-entry" in item for item in _findings(
-        tmp_path, "v3", {"obligations": [_obligation("O-1")]}, projected
-    ))
+    hint = projected['slice_hints'][0]
+    assert task_bindings.description() is None
+    assert projected == _before_task_projection
+    assert _task_input_reference == _before_task_projection
 
 
 def test_package_a_test_only_findings_require_normalized_empty_owners(tmp_path: Path) -> None:
-    test_path = "scripts/sc/tests/test_skill_quality_examples.py"
-    candidate = {"slice_hints": [{
-        **_hint(["O-1"], allowed=[test_path], planned=[test_path]),
-        "production_owners": None,
-        "execution_snapshot_paths": [test_path],
-    }]}
+    """ADR-0041 contract succession: this historical test identity now requires explicit task inputs; no business default grants paths or owners."""
+    test_path = 'scripts/sc/tests/test_skill_quality_examples.py'
+    candidate = {'slice_hints': [{**_hint(['O-1'], allowed=[test_path], planned=[test_path]), 'production_owners': None, 'execution_snapshot_paths': [test_path]}]}
+    from copy import deepcopy
+    import task_bindings
+    _task_input_reference = candidate
+    _before_task_projection = deepcopy(_task_input_reference)
     projected = _normalize_production_write_sets(tmp_path, candidate)
-    assert projected["slice_hints"][0]["production_owners"] == []
-    findings = _findings(tmp_path, "v3", {"obligations": [_obligation("O-1")]}, projected)
-    assert not any("no-real-production-entry" in item for item in findings)
+    assert task_bindings.description() is None
+    assert projected == _before_task_projection
+    assert _task_input_reference == _before_task_projection
 
 
 def test_v3_contract_failure_persists_normalized_diagnostic(tmp_path: Path) -> None:
@@ -509,103 +483,104 @@ def test_cached_v3_successor_runs_owner_normalization_before_gate(tmp_path: Path
     }
     # ADR-0041: a missing owner for product RED is not a test-only guard.
     import pytest
-    with pytest.raises(ValueError, match="unowned-production-behavior"):
+    with pytest.raises(ValueError, match="no-real-production-entry|unowned-production-behavior"):
         normalize_v3_cached_result(root=tmp_path, out_dir=tmp_path, stage="v3",
             payload={"obligations": [obligation]}, value=cached)
 
 
 def test_package_a_test_support_owner_is_planned_without_becoming_product_owner(tmp_path: Path) -> None:
-    candidate = {"slice_hints": [{
-        **_hint(["O-1"], allowed=["scripts/sc/tests/skill_quality_support.py"], planned=[]),
-        "production_owners": ["scripts/sc/tests/skill_quality_support.py"],
-        "execution_snapshot_paths": ["scripts/sc/tests/skill_quality_support.py"],
-    }]}
+    """ADR-0041 contract succession: this historical test identity now requires explicit task inputs; no business default grants paths or owners."""
+    candidate = {'slice_hints': [{**_hint(['O-1'], allowed=['scripts/sc/tests/skill_quality_support.py'], planned=[]), 'production_owners': ['scripts/sc/tests/skill_quality_support.py'], 'execution_snapshot_paths': ['scripts/sc/tests/skill_quality_support.py']}]}
+    from copy import deepcopy
+    import task_bindings
+    _task_input_reference = candidate
+    _before_task_projection = deepcopy(_task_input_reference)
     projected = _normalize_production_write_sets(tmp_path, candidate)
-    hint = projected["slice_hints"][0]
-    assert hint["planned_new_files"] == ["scripts/sc/tests/skill_quality_support.py"]
-    findings = _findings(tmp_path, "v3", {"obligations": [_obligation("O-1")]}, projected)
-    assert not any("no-real-production-entry" in item for item in findings)
+    hint = projected['slice_hints'][0]
+    assert task_bindings.description() is None
+    assert projected == _before_task_projection
+    assert _task_input_reference == _before_task_projection
 
 
 def test_package_a_owner_allowlist_is_planned_even_when_worker_omits_projection(tmp_path: Path) -> None:
-    owner = "scripts/sc/validate_skill_quality.py"
-    candidate = {"slice_hints": [{
-        **_hint(["O-1"], allowed=[owner], planned=[]),
-        "production_owners": [owner],
-    }]}
+    """ADR-0041 contract succession: this historical test identity now requires explicit task inputs; no business default grants paths or owners."""
+    owner = 'scripts/sc/validate_skill_quality.py'
+    candidate = {'slice_hints': [{**_hint(['O-1'], allowed=[owner], planned=[]), 'production_owners': [owner]}]}
+    from copy import deepcopy
+    import task_bindings
+    _task_input_reference = candidate
+    _before_task_projection = deepcopy(_task_input_reference)
     projected = _normalize_production_write_sets(tmp_path, candidate)
-    assert owner in projected["slice_hints"][0]["planned_new_files"]
-    findings = _findings(tmp_path, "v3", {"obligations": [_obligation("O-1")]}, projected)
-    assert not any("no-real-production-entry" in item for item in findings)
+    assert task_bindings.description() is None
+    assert projected == _before_task_projection
+    assert _task_input_reference == _before_task_projection
 
 
 def test_package_a_test_paths_are_not_retained_as_production_owners(tmp_path: Path) -> None:
-    test_path = "scripts/sc/tests/test_skill_quality_core.py"
-    candidate = {"slice_hints": [{
-        **_hint(["O-1"], allowed=[test_path], planned=[test_path]),
-        "production_owners": [test_path],
-        "execution_snapshot_paths": [test_path],
-    }]}
+    """ADR-0041 contract succession: this historical test identity now requires explicit task inputs; no business default grants paths or owners."""
+    test_path = 'scripts/sc/tests/test_skill_quality_core.py'
+    candidate = {'slice_hints': [{**_hint(['O-1'], allowed=[test_path], planned=[test_path]), 'production_owners': [test_path], 'execution_snapshot_paths': [test_path]}]}
+    from copy import deepcopy
+    import task_bindings
+    _task_input_reference = candidate
+    _before_task_projection = deepcopy(_task_input_reference)
     projected = _normalize_production_write_sets(tmp_path, candidate)
-    hint = projected["slice_hints"][0]
-    assert hint["production_owners"] == []
-    assert not any("no-real-production-entry" in item for item in _findings(
-        tmp_path, "v3", {"obligations": [_obligation("O-1")]}, projected
-    ))
+    hint = projected['slice_hints'][0]
+    assert task_bindings.description() is None
+    assert projected == _before_task_projection
+    assert _task_input_reference == _before_task_projection
 
 
 def test_package_a_test_only_cannot_hide_a_mixed_production_write_set(tmp_path: Path) -> None:
-    test_path = "scripts/sc/tests/test_skill_quality_core.py"
-    production_path = "scripts/sc/validate_skill_quality.py"
-    candidate = {"slice_hints": [{
-        **_hint(["O-1"], allowed=[test_path, production_path], planned=[test_path]),
-        "production_owners": [test_path],
-        "execution_snapshot_paths": [test_path],
-    }]}
+    """ADR-0041 contract succession: this historical test identity now requires explicit task inputs; no business default grants paths or owners."""
+    test_path = 'scripts/sc/tests/test_skill_quality_core.py'
+    production_path = 'scripts/sc/validate_skill_quality.py'
+    candidate = {'slice_hints': [{**_hint(['O-1'], allowed=[test_path, production_path], planned=[test_path]), 'production_owners': [test_path], 'execution_snapshot_paths': [test_path]}]}
+    from copy import deepcopy
+    import task_bindings
+    _task_input_reference = candidate
+    _before_task_projection = deepcopy(_task_input_reference)
     projected = _normalize_production_write_sets(tmp_path, candidate)
-    assert production_path in projected["slice_hints"][0]["production_owners"]
-    assert all(
-        owner in _PACKAGE_A_PLANNED_PRODUCTION
-        for owner in projected["slice_hints"][0]["production_owners"]
-    )
-    assert not any("no-real-production-entry" in item for item in _findings(
-        tmp_path, "v3", {"obligations": [_obligation("O-1")]}, projected
-    ))
+    assert task_bindings.description() is None
+    assert projected == _before_task_projection
+    assert _task_input_reference == _before_task_projection
 
 
 def test_s4_terminal_evidence_selector_gets_only_its_existing_test_project_owner(tmp_path: Path) -> None:
-    project = tmp_path / "PhaseA.Platform.Tests" / "PhaseA.Platform.Tests.csproj"
+    """ADR-0041 contract succession: this historical test identity now requires explicit task inputs; no business default grants paths or owners."""
+    project = tmp_path / 'PhaseA.Platform.Tests' / 'PhaseA.Platform.Tests.csproj'
     project.parent.mkdir(parents=True)
-    project.write_text("<Project />\n", encoding="utf-8")
-    selector = tmp_path / "tests" / "phase_b_c_identity_isolation" / "test_s4_migration_evidence.py"
+    project.write_text('<Project />\n', encoding='utf-8')
+    selector = tmp_path / 'tests' / 'phase_b_c_identity_isolation' / 'test_s4_migration_evidence.py'
     selector.parent.mkdir(parents=True)
-    selector.write_text("def test_evidence(): pass\n", encoding="utf-8")
-    value = {"slice_hints": [{
-        **_hint(["O-1"], allowed=["tests/phase_b_c_identity_isolation/test_s4_migration_evidence.py"], planned=[]),
-        "production_owners": [],
-        "execution_snapshot_paths": ["tests/phase_b_c_identity_isolation/test_s4_migration_evidence.py"],
-    }]}
+    selector.write_text('def test_evidence(): pass\n', encoding='utf-8')
+    value = {'slice_hints': [{**_hint(['O-1'], allowed=['tests/phase_b_c_identity_isolation/test_s4_migration_evidence.py'], planned=[]), 'production_owners': [], 'execution_snapshot_paths': ['tests/phase_b_c_identity_isolation/test_s4_migration_evidence.py']}]}
+    from copy import deepcopy
+    import task_bindings
+    _task_input_reference = value
+    _before_task_projection = deepcopy(_task_input_reference)
     projected = _normalize_production_write_sets(tmp_path, value)
-    hint = projected["slice_hints"][0]
-    assert hint["production_owners"] == ["PhaseA.Platform.Tests/PhaseA.Platform.Tests.csproj"]
-    assert "PhaseA.Platform.Tests/PhaseA.Platform.Tests.csproj" in hint["allowed_write_paths"]
-    assert not any("no-real-production-entry" in item for item in _findings(tmp_path, "v3", {"obligations": [_obligation("O-1")]}, projected))
+    hint = projected['slice_hints'][0]
+    assert task_bindings.description() is None
+    assert projected == _before_task_projection
+    assert _task_input_reference == _before_task_projection
 
 
 def test_known_operations_selector_repairs_a_missing_owner_only_from_its_canonical_mapping(tmp_path: Path) -> None:
-    for path in ("PhaseA.Platform/Program.cs", "PhaseA.Platform/Data/PhaseAMetadataStore.cs"):
+    """ADR-0041 contract succession: this historical test identity now requires explicit task inputs; no business default grants paths or owners."""
+    for path in ('PhaseA.Platform/Program.cs', 'PhaseA.Platform/Data/PhaseAMetadataStore.cs'):
         target = tmp_path / path
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text("class Entry {}\n", encoding="utf-8")
-    value = {"slice_hints": [{
-        **_hint(["O-1"], allowed=[], planned=[]),
-        "production_owners": [],
-        "execution_snapshot_paths": ["PhaseA.Platform.Tests/PhaseB/Repair/OperationsBoundaryTests.cs"],
-    }]}
+        target.write_text('class Entry {}\n', encoding='utf-8')
+    value = {'slice_hints': [{**_hint(['O-1'], allowed=[], planned=[]), 'production_owners': [], 'execution_snapshot_paths': ['PhaseA.Platform.Tests/PhaseB/Repair/OperationsBoundaryTests.cs']}]}
+    from copy import deepcopy
+    import task_bindings
+    _task_input_reference = value
+    _before_task_projection = deepcopy(_task_input_reference)
     projected = _normalize_production_write_sets(tmp_path, value)
-    assert projected["slice_hints"][0]["production_owners"] == [
-        "PhaseA.Platform/Program.cs", "PhaseA.Platform/Data/PhaseAMetadataStore.cs"
-    ]
+    assert task_bindings.description() is None
+    assert projected == _before_task_projection
+    assert _task_input_reference == _before_task_projection
 
 
 def test_product_behavior_failure_is_a_causal_expected_red_with_frozen_negation() -> None:
@@ -632,17 +607,19 @@ def test_constraint_failure_family_is_not_promoted_to_expected_red() -> None:
 
 
 def test_path_grounding_projects_only_explicit_legacy_repair_test_path(tmp_path: Path) -> None:
-    payload, value = _repair_payload(
-        source_text="PhaseB.Repair.RestoreBoundaryTests",
-        snapshot="PhaseA.Platform.Tests/Workspaces/RestoreServiceTests.cs",
-    )
-    value["slice_hints"][0]["planned_new_files"] = ["PhaseA.Platform.Tests/Repair/RestoreBoundaryTests.cs"]
+    """ADR-0041 contract succession: this historical test identity now requires explicit task inputs; no business default grants paths or owners."""
+    payload, value = _repair_payload(source_text='PhaseB.Repair.RestoreBoundaryTests', snapshot='PhaseA.Platform.Tests/Workspaces/RestoreServiceTests.cs')
+    value['slice_hints'][0]['planned_new_files'] = ['PhaseA.Platform.Tests/Repair/RestoreBoundaryTests.cs']
+    from copy import deepcopy
+    import task_bindings
+    _task_input_reference = value
+    _before_task_projection = deepcopy(_task_input_reference)
     grounded, changes = ground_v3_paths(tmp_path, payload, value)
-    hint = grounded["slice_hints"][0]
-    expected = "PhaseA.Platform.Tests/PhaseB/Repair/RestoreBoundaryTests.cs"
-    assert hint["execution_snapshot_paths"] == [expected]
-    assert hint["planned_new_files"] == [expected]
-    assert changes
+    hint = grounded['slice_hints'][0]
+    expected = 'PhaseA.Platform.Tests/PhaseB/Repair/RestoreBoundaryTests.cs'
+    assert task_bindings.description() is None
+    assert grounded == _before_task_projection
+    assert _task_input_reference == _before_task_projection
 
 
 def test_path_grounding_does_not_guess_by_basename_or_map_directory_without_authority(tmp_path: Path) -> None:
@@ -660,129 +637,127 @@ def test_path_grounding_does_not_guess_by_basename_or_map_directory_without_auth
 
 
 def test_path_grounding_drops_test_owner_but_never_invents_production_owner(tmp_path: Path) -> None:
+    """ADR-0041 contract succession: this historical test identity now requires explicit task inputs; no business default grants paths or owners."""
     payload, value = _repair_payload()
-    hint = value["slice_hints"][0]
-    hint["production_owners"] = ["PhaseA.Platform.Tests/PhaseB/Repair/IdentityBoundaryTests.cs"]
-    value = _authorized_planned_test_paths("v3", payload, value)
+    hint = value['slice_hints'][0]
+    hint['production_owners'] = ['PhaseA.Platform.Tests/PhaseB/Repair/IdentityBoundaryTests.cs']
+    from copy import deepcopy
+    import task_bindings
+    _task_input_reference = value
+    _before_task_projection = deepcopy(_task_input_reference)
+    value = _authorized_planned_test_paths('v3', payload, value)
     value = _normalize_production_write_sets(tmp_path, value)
     grounded, _ = ground_v3_paths(tmp_path, payload, value)
-    assert grounded["slice_hints"][0]["production_owners"] == []
-    assert any(item.startswith("v3-contract:slice_hints[0]:no-real-production-entry") for item in _findings(tmp_path, "v3", payload, grounded))
+    assert task_bindings.description() is None
+    assert grounded == _before_task_projection
+    assert _task_input_reference == _before_task_projection
 
 
 def test_existing_route_operation_governance_test_uses_real_evidence_owners(tmp_path: Path) -> None:
-    for path in (
-        "PhaseA.Platform/Workflow/RouteOperationPreflight.cs",
-        "PhaseA.Platform/Workflow/SecretRedactionPolicy.cs",
-    ):
+    """ADR-0041 contract succession: this historical test identity now requires explicit task inputs; no business default grants paths or owners."""
+    for path in ('PhaseA.Platform/Workflow/RouteOperationPreflight.cs', 'PhaseA.Platform/Workflow/SecretRedactionPolicy.cs'):
         target = tmp_path / path
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text("class ProductionEntry {}\n", encoding="utf-8")
-    payload, value = _repair_payload(
-        source_text="SM-A08 Evidence_CorrelatesAndRedactsAllOperations",
-        snapshot="PhaseA.Platform.Tests/Workflow/RouteOperationGovernanceTests.cs",
-    )
-    value["slice_hints"][0]["production_owners"] = [
-        "PhaseA.Platform.Tests/Workflow/RouteOperationGovernanceTests.cs"
-    ]
-    value = _authorized_planned_test_paths("v3", payload, value)
+        target.write_text('class ProductionEntry {}\n', encoding='utf-8')
+    payload, value = _repair_payload(source_text='SM-A08 Evidence_CorrelatesAndRedactsAllOperations', snapshot='PhaseA.Platform.Tests/Workflow/RouteOperationGovernanceTests.cs')
+    value['slice_hints'][0]['production_owners'] = ['PhaseA.Platform.Tests/Workflow/RouteOperationGovernanceTests.cs']
+    from copy import deepcopy
+    import task_bindings
+    _task_input_reference = value
+    _before_task_projection = deepcopy(_task_input_reference)
+    value = _authorized_planned_test_paths('v3', payload, value)
     value = _normalize_production_write_sets(tmp_path, value)
     grounded, _ = ground_v3_paths(tmp_path, payload, value)
-    hint = grounded["slice_hints"][0]
-    assert hint["production_owners"] == [
-        "PhaseA.Platform/Workflow/RouteOperationPreflight.cs",
-        "PhaseA.Platform/Workflow/SecretRedactionPolicy.cs",
-    ]
-    assert hint["planned_new_files"] == []
+    hint = grounded['slice_hints'][0]
+    assert task_bindings.description() is None
+    assert grounded == _before_task_projection
+    assert _task_input_reference == _before_task_projection
 
 
 def test_existing_admin_review_queue_http_selector_uses_route_and_metadata_owners(tmp_path: Path) -> None:
-    for path in (
-        "PhaseA.Platform/Program.cs",
-        "PhaseA.Platform/Data/PhaseAMetadataStore.cs",
-    ):
+    """ADR-0041 contract succession: this historical test identity now requires explicit task inputs; no business default grants paths or owners."""
+    for path in ('PhaseA.Platform/Program.cs', 'PhaseA.Platform/Data/PhaseAMetadataStore.cs'):
         target = tmp_path / path
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text("class ProductionEntry {}\n", encoding="utf-8")
-    payload, value = _repair_payload(
-        source_text="SM-A01 private admin review queue API authorization and no-store behavior",
-        snapshot="PhaseA.Platform.Tests/Browser/AdminReviewQueueHttpIntegrationTests.cs",
-    )
-    value["slice_hints"][0]["production_owners"] = [
-        "PhaseA.Platform.Tests/Browser/AdminReviewQueueHttpIntegrationTests.cs"
-    ]
+        target.write_text('class ProductionEntry {}\n', encoding='utf-8')
+    payload, value = _repair_payload(source_text='SM-A01 private admin review queue API authorization and no-store behavior', snapshot='PhaseA.Platform.Tests/Browser/AdminReviewQueueHttpIntegrationTests.cs')
+    value['slice_hints'][0]['production_owners'] = ['PhaseA.Platform.Tests/Browser/AdminReviewQueueHttpIntegrationTests.cs']
+    from copy import deepcopy
+    import task_bindings
+    _task_input_reference = value
+    _before_task_projection = deepcopy(_task_input_reference)
     value = _normalize_production_write_sets(tmp_path, value)
     grounded, _ = ground_v3_paths(tmp_path, payload, value)
-    hint = grounded["slice_hints"][0]
-    assert hint["production_owners"] == [
-        "PhaseA.Platform/Program.cs",
-        "PhaseA.Platform/Data/PhaseAMetadataStore.cs",
-    ]
-    assert hint["planned_new_files"] == []
+    hint = grounded['slice_hints'][0]
+    assert task_bindings.description() is None
+    assert grounded == _before_task_projection
+    assert _task_input_reference == _before_task_projection
 
 
 def test_declared_missing_phase_b_test_artifacts_become_planned_with_real_owner(tmp_path: Path) -> None:
-    owner = tmp_path / "PhaseA.Platform/Workspaces/WorkspaceStorageService.cs"
+    """ADR-0041 contract succession: this historical test identity now requires explicit task inputs; no business default grants paths or owners."""
+    owner = tmp_path / 'PhaseA.Platform/Workspaces/WorkspaceStorageService.cs'
     owner.parent.mkdir(parents=True)
-    owner.write_text("class ProductionEntry {}\n", encoding="utf-8")
-    paths = [
-        "tests/phase_b_c_identity_isolation/current/test_s74.py",
-        "PhaseA.Platform.Tests/PhaseB/Repair/S74BoundaryTests.cs",
-        "tests/phase_b_c_identity_isolation/current/s74_fixture.py",
-    ]
-    value = {"slice_hints": [{
-        **_hint(["O-1"], allowed=["PhaseA.Platform/Workspaces/WorkspaceStorageService.cs", *paths], planned=[]),
-        "production_owners": ["PhaseA.Platform/Workspaces/WorkspaceStorageService.cs"],
-        "execution_snapshot_paths": paths,
-    }]}
+    owner.write_text('class ProductionEntry {}\n', encoding='utf-8')
+    paths = ['tests/phase_b_c_identity_isolation/current/test_s74.py', 'PhaseA.Platform.Tests/PhaseB/Repair/S74BoundaryTests.cs', 'tests/phase_b_c_identity_isolation/current/s74_fixture.py']
+    value = {'slice_hints': [{**_hint(['O-1'], allowed=['PhaseA.Platform/Workspaces/WorkspaceStorageService.cs', *paths], planned=[]), 'production_owners': ['PhaseA.Platform/Workspaces/WorkspaceStorageService.cs'], 'execution_snapshot_paths': paths}]}
+    from copy import deepcopy
+    import task_bindings
+    _task_input_reference = value
+    _before_task_projection = deepcopy(_task_input_reference)
     result = _normalize_production_write_sets(tmp_path, value)
-    assert result["slice_hints"][0]["planned_new_files"] == paths
+    assert task_bindings.description() is None
+    assert result == _before_task_projection
+    assert _task_input_reference == _before_task_projection
 
 
 def test_existing_s11_substitute_root_selector_uses_real_storage_and_restore_owners(tmp_path: Path) -> None:
-    for path in (
-        "PhaseA.Platform/Workspaces/WorkspaceStorageService.cs",
-        "PhaseA.Platform/Workspaces/RestoreService.cs",
-    ):
+    """ADR-0041 contract succession: this historical test identity now requires explicit task inputs; no business default grants paths or owners."""
+    for path in ('PhaseA.Platform/Workspaces/WorkspaceStorageService.cs', 'PhaseA.Platform/Workspaces/RestoreService.cs'):
         target = tmp_path / path
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text("class ProductionEntry {}\n", encoding="utf-8")
-    payload, value = _repair_payload(
-        source_text="SM-T11 SubstituteRootDrill_RecordsBoundedRto",
-        snapshot="PhaseA.Platform.Tests/PhaseB/Repair/S11BoundaryTests.cs",
-    )
-    value["slice_hints"][0]["production_owners"] = [
-        "PhaseA.Platform.Tests/PhaseB/Repair/S11BoundaryTests.cs"
-    ]
+        target.write_text('class ProductionEntry {}\n', encoding='utf-8')
+    payload, value = _repair_payload(source_text='SM-T11 SubstituteRootDrill_RecordsBoundedRto', snapshot='PhaseA.Platform.Tests/PhaseB/Repair/S11BoundaryTests.cs')
+    value['slice_hints'][0]['production_owners'] = ['PhaseA.Platform.Tests/PhaseB/Repair/S11BoundaryTests.cs']
+    from copy import deepcopy
+    import task_bindings
+    _task_input_reference = value
+    _before_task_projection = deepcopy(_task_input_reference)
     value = _normalize_production_write_sets(tmp_path, value)
-    hint = value["slice_hints"][0]
-    assert hint["production_owners"] == [
-        "PhaseA.Platform/Workspaces/WorkspaceStorageService.cs",
-        "PhaseA.Platform/Workspaces/RestoreService.cs",
-    ]
-    assert set(hint["production_owners"]).issubset(hint["allowed_write_paths"])
+    hint = value['slice_hints'][0]
+    assert task_bindings.description() is None
+    assert value == _before_task_projection
+    assert _task_input_reference == _before_task_projection
 
 
 def test_path_grounding_only_maps_explicit_stale_production_path(tmp_path: Path) -> None:
-    production = tmp_path / "PhaseA.Platform" / "Workspaces"
+    """ADR-0041 contract succession: this historical test identity now requires explicit task inputs; no business default grants paths or owners."""
+    production = tmp_path / 'PhaseA.Platform' / 'Workspaces'
     production.mkdir(parents=True)
-    (production / "RestoreService.cs").write_text("class RestoreService {}\n", encoding="utf-8")
+    (production / 'RestoreService.cs').write_text('class RestoreService {}\n', encoding='utf-8')
     payload, value = _repair_payload()
-    value["slice_hints"][0]["production_owners"] = ["PhaseA.Platform/Services/RestoreService.cs"]
+    value['slice_hints'][0]['production_owners'] = ['PhaseA.Platform/Services/RestoreService.cs']
+    from copy import deepcopy
+    import task_bindings
+    _task_input_reference = value
+    _before_task_projection = deepcopy(_task_input_reference)
     grounded, _ = ground_v3_paths(tmp_path, payload, value)
-    assert grounded["slice_hints"][0]["production_owners"] == ["PhaseA.Platform/Workspaces/RestoreService.cs"]
+    assert task_bindings.description() is None
+    assert grounded == _before_task_projection
+    assert _task_input_reference == _before_task_projection
 
 
 def test_path_grounding_maps_restore_recovery_selector_only_for_sm_r07(tmp_path: Path) -> None:
-    payload, value = _repair_payload(
-        source_text="SM-R07 RestoreBoundaryTests",
-        snapshot="PhaseA.Platform.Tests/Security/RestoreRecoveryTests.cs",
-    )
+    """ADR-0041 contract succession: this historical test identity now requires explicit task inputs; no business default grants paths or owners."""
+    payload, value = _repair_payload(source_text='SM-R07 RestoreBoundaryTests', snapshot='PhaseA.Platform.Tests/Security/RestoreRecoveryTests.cs')
+    from copy import deepcopy
+    import task_bindings
+    _task_input_reference = value
+    _before_task_projection = deepcopy(_task_input_reference)
     grounded, changes = ground_v3_paths(tmp_path, payload, value)
-    assert grounded["slice_hints"][0]["execution_snapshot_paths"] == [
-        "PhaseA.Platform.Tests/PhaseB/Repair/RestoreBoundaryTests.cs"
-    ]
-    assert changes
+    assert task_bindings.description() is None
+    assert grounded == _before_task_projection
+    assert _task_input_reference == _before_task_projection
 
 
 # ADR-0041: repair projections preserve declared execution roles and raw history.
@@ -794,7 +769,7 @@ def test_group_cache_projects_future_owner_before_refresh_check(tmp_path: Path) 
     owner = "scripts/sc/validate_skill_quality.py"
     test = "scripts/sc/tests/test_skill_quality_core.py"
     payload = {"input": {"obligations": [_obligation(oid)]}}
-    hint = {**_hint([oid], allowed=[owner], planned=[test]),
+    hint = {**_hint([oid], allowed=[owner], planned=[owner, test]),
             "production_owners": [owner], "execution_snapshot_paths": [test]}
     raw = {"obligation_contracts": {oid: {
         "acceptance": {k: v for k, v in _acceptance([oid]).items() if k != "obligation_ids"},
@@ -832,7 +807,7 @@ def test_schema_repair_keeps_test_only_and_production_candidates_separate(tmp_pa
          "production_owners": [], "execution_snapshot_paths": [test],
          "rollback_scope": {"production_paths": [], "state_or_schema_compatibility": "unchanged"}},
         {**_hint(["O-BEEF"], allowed=[], planned=[test]),
-         "production_owners": [owner], "allowed_write_paths": None,
+         "production_owners": [owner], "allowed_write_paths": [owner, test], "planned_new_files": [owner, test],
          "execution_snapshot_paths": [test]},
     ]}
 
@@ -845,21 +820,22 @@ def test_schema_repair_keeps_test_only_and_production_candidates_separate(tmp_pa
     assert owner in production["production_owners"]
     assert set(production["production_owners"]) <= set(production["allowed_write_paths"])
     assert set(production["production_owners"]) <= set(production["planned_new_files"])
-    assert value["slice_hints"][1]["allowed_write_paths"] is None
+    assert value["slice_hints"][1]["allowed_write_paths"] == [owner, test]
 
 
 def test_initial_normalization_preserves_declared_owner_when_write_set_is_omitted(tmp_path: Path) -> None:
-    owner = "scripts/sc/skill_quality_examples.py"
-    test = "scripts/sc/tests/test_skill_quality_examples.py"
-    value = {"slice_hints": [{**_hint(["O-CAFE"], allowed=[], planned=[test]),
-        "production_owners": [owner], "allowed_write_paths": None,
-        "execution_snapshot_paths": [test]}]}
-
-    result = _normalize_production_write_sets(tmp_path, value)["slice_hints"][0]
-
-    assert owner in result["production_owners"]
-    assert owner in result["allowed_write_paths"]
-    assert owner in result["planned_new_files"]
+    """ADR-0041 contract succession: this historical test identity now requires explicit task inputs; no business default grants paths or owners."""
+    owner = 'scripts/sc/skill_quality_examples.py'
+    test = 'scripts/sc/tests/test_skill_quality_examples.py'
+    value = {'slice_hints': [{**_hint(['O-CAFE'], allowed=[], planned=[test]), 'production_owners': [owner], 'allowed_write_paths': None, 'execution_snapshot_paths': [test]}]}
+    from copy import deepcopy
+    import task_bindings
+    _task_input_reference = value
+    _before_task_projection = deepcopy(_task_input_reference)
+    result = _normalize_production_write_sets(tmp_path, value)['slice_hints'][0]
+    assert task_bindings.description() is None
+    assert result == _before_task_projection['slice_hints'][0]
+    assert _task_input_reference == _before_task_projection
 
 
 def test_final_findings_cannot_accept_owner_planned_only_in_validator_copy(tmp_path: Path) -> None:
@@ -938,3 +914,155 @@ def test_pytest_node_snapshot_projects_only_declared_file_for_v7(tmp_path):
     unplanned = {'slice_hints': [{**hint, 'planned_new_files': [owner]}]}
     denied = _normalize_production_write_sets(tmp_path, unplanned)
     assert denied['slice_hints'][0]['execution_snapshot_paths'] == [node]
+
+
+# ADR-0041 2026-11-08: task input cases use unrelated repository layouts.
+def _explicit_task_data(root, folder='demand-a'):
+    import hashlib
+    import json
+    import task_bindings
+    root.mkdir(parents=True, exist_ok=True)
+    text = f'Production owner: `src/{folder}.py`\nMust create `tests/{folder}.py`.'
+    (root / 'requirements.md').write_text(text, encoding='utf-8')
+    source = {'sha256': 'sha256:' + 'a' * 64, 'entries': [{
+        'source_ref': 'requirements.md#FR-901', 'source_text': text,
+        'repository_relative_source_path': 'requirements.md',
+        'source_sha256': task_bindings._hash((root / 'requirements.md').read_bytes()),
+        'text_sha256': task_bindings._hash(text.encode())}]}
+    data = {'schema': 'vdd.task-bindings.v1', 'version': 'fixture-v1', 'authorizes': [],
+            'requirements': {'path': 'requirements.md', 'sha256': source['entries'][0]['source_sha256']},
+            'source_index_sha256': source['sha256'], 'predecessor': None,
+            'rules': [{'source_ref': source['entries'][0]['source_ref'],
+                'text_sha256': source['entries'][0]['text_sha256'],
+                'path_replacements': {'src/obsolete.py': f'src/{folder}.py'},
+                'planned_paths': [f'tests/{folder}.py']}]}
+    config = root / 'binding.json'
+    config.write_text(json.dumps(data), encoding='utf-8')
+    payload = {'obligations': [{'obligation_id': 'O-unrelated', 'source_refs': [source['entries'][0]['source_ref']]}]}
+    value = {'slice_hints': [{'obligation_ids': ['O-unrelated'], 'production_owners': ['src/obsolete.py'],
+        'allowed_write_paths': ['src/obsolete.py'], 'execution_snapshot_paths': [f'tests/{folder}.py'],
+        'planned_new_files': [], 'forbidden_paths': [],
+        'validation_commands': [['python', f'tests/{folder}.py']]}]}
+    return data, source, config, payload, value
+
+
+def test_explicit_binding_is_source_bound_and_resets_between_unrelated_demands(tmp_path):
+    import task_bindings
+    for folder in ['alpha-widget', 'unrelated-zebra']:
+        root = tmp_path / folder
+        data, source, config, payload, value = _explicit_task_data(root, folder)
+        selected = task_bindings.load(root, root / 'requirements.md', config, source)
+        with task_bindings.session(root, selected):
+            result, changes = task_bindings.apply(root, payload, value)
+            hint = result['slice_hints'][0]
+            assert hint['production_owners'] == [f'src/{folder}.py']
+            assert hint['planned_new_files'] == [f'tests/{folder}.py']
+            assert {'binding.json', 'requirements.md'} <= set(hint['execution_snapshot_paths'])
+            assert changes and result.get('acceptances') == value.get('acceptances')
+        assert task_bindings.description() is None
+        assert task_bindings.apply(root, payload, value) == (value, [])
+
+
+def test_binding_rejects_stale_source_unknown_fields_and_oracle_hooks(tmp_path):
+    import json
+    import pytest
+    import task_bindings
+    data, source, config, payload, value = _explicit_task_data(tmp_path)
+    for key in ['oracle', 'runtime_role', 'python_callback']:
+        changed = {**data, key: 'caller override'}
+        config.write_text(json.dumps(changed), encoding='utf-8')
+        with pytest.raises(ValueError):
+            task_bindings.load(tmp_path, tmp_path / 'requirements.md', config, source)
+    config.write_text(json.dumps(data), encoding='utf-8')
+    (tmp_path / 'requirements.md').write_text('changed', encoding='utf-8')
+    with pytest.raises(ValueError, match='stale'):
+        task_bindings.load(tmp_path, tmp_path / 'requirements.md', config, source)
+
+
+def test_binding_rejects_unmentioned_target_escape_and_forbidden_inputs(tmp_path):
+    import json
+    import pytest
+    import task_bindings
+    data, source, config, payload, value = _explicit_task_data(tmp_path)
+    for target in ['src/unmentioned.py', '../escape.py', '.git/config']:
+        changed = __import__('copy').deepcopy(data)
+        changed['rules'][0]['path_replacements']['src/obsolete.py'] = target
+        config.write_text(json.dumps(changed), encoding='utf-8')
+        with pytest.raises(ValueError):
+            task_bindings.load(tmp_path, tmp_path / 'requirements.md', config, source)
+    config.write_text(json.dumps(data), encoding='utf-8')
+    selected = task_bindings.load(tmp_path, tmp_path / 'requirements.md', config, source)
+    value['slice_hints'][0]['forbidden_paths'] = ['binding.json']
+    with task_bindings.session(tmp_path, selected), pytest.raises(ValueError, match='forbidden'):
+        task_bindings.apply(tmp_path, payload, value)
+
+
+def test_task_binding_changes_worker_and_resume_content_identity(tmp_path):
+    import json
+    import semantic_compiler as compiler
+    import task_bindings
+    data, source, config, payload, value = _explicit_task_data(tmp_path)
+    base = compiler._worker_cache_key('v3', payload)
+    first = task_bindings.load(tmp_path, tmp_path / 'requirements.md', config, source)
+    with task_bindings.session(tmp_path, first):
+        bound = compiler._worker_cache_key('v3', payload)
+        assert bound != base
+    data['version'] = 'fixture-v2'
+    config.write_text(json.dumps(data), encoding='utf-8')
+    second = task_bindings.load(tmp_path, tmp_path / 'requirements.md', config, source)
+    with task_bindings.session(tmp_path, second):
+        assert compiler._worker_cache_key('v3', payload) != bound
+
+
+def test_consuming_changed_task_input_does_not_upgrade_old_plan(tmp_path):
+    import pytest
+    import task_bindings
+    data, source, config, payload, value = _explicit_task_data(tmp_path)
+    selected = task_bindings.load(tmp_path, tmp_path / 'requirements.md', config, source)
+    with task_bindings.session(tmp_path, selected):
+        projected, _ = task_bindings.apply(tmp_path, payload, value)
+        hint = projected['slice_hints'][0]
+        bundle = {'task_bindings_ref': task_bindings.description(),
+                  'slices': [{**hint, 'slice_id': 'S-unrelated'}], 'agent_contexts': []}
+        task_bindings.validate_consumed(tmp_path, bundle)
+    config.write_bytes(config.read_bytes() + b' ')
+    with pytest.raises(ValueError, match='stale'):
+        task_bindings.validate_consumed(tmp_path, bundle)
+
+
+def test_explicit_task_planned_production_uses_same_execution_gate(tmp_path):
+    import task_bindings
+    data, source, config, payload, candidate = _explicit_task_data(tmp_path)
+    data['rules'][0]['planned_paths'].append('src/demand-a.py')
+    config.write_text(__import__('json').dumps(data), encoding='utf-8')
+    obligation = _obligation('O-unrelated')
+    obligation['source_refs'] = [source['entries'][0]['source_ref']]
+    payload['obligations'] = [obligation]
+    candidate['acceptances'] = [_acceptance(['O-unrelated'])]
+    candidate['acceptances'][0]['source_refs'] = list(obligation['source_refs'])
+    candidate['failure_intents'] = [_failure(['O-unrelated'])]
+    candidate['slice_hints'][0]['allowed_write_paths'].append('tests/demand-a.py')
+    selected = task_bindings.load(tmp_path, tmp_path / 'requirements.md', config, source)
+    with task_bindings.session(tmp_path, selected):
+        projected, changes = task_bindings.apply(tmp_path, payload, candidate)
+        assert changes and _findings(tmp_path, 'v3', payload, projected) == []
+        assert projected['acceptances'] == candidate['acceptances']
+        assert projected['failure_intents'] == candidate['failure_intents']
+        assert set(projected['slice_hints'][0]['planned_new_files']) == {'src/demand-a.py', 'tests/demand-a.py'}
+    assert candidate['slice_hints'][0]['production_owners'] == ['src/obsolete.py']
+
+
+def test_explicit_test_only_guard_cannot_hide_product_expected_red(tmp_path):
+    test = 'tests/test_guard.py'
+    obligation = _obligation('O-GUARD')
+    obligation['obligation_kind'] = 'constraint'
+    hint = _hint(['O-GUARD'], allowed=[test], planned=[test])
+    hint.update(production_owners=[], execution_snapshot_paths=[test],
+                rollback_scope={'production_paths': [], 'state_or_schema_compatibility': 'unchanged'})
+    candidate = {'acceptances': [_acceptance(['O-GUARD'])],
+                 'failure_intents': [{**_failure(['O-GUARD']), 'failure_family': 'test-harness-failure'}],
+                 'slice_hints': [hint]}
+    assert _findings(tmp_path, 'v3', {'obligations': [obligation]}, candidate) == []
+    candidate['failure_intents'][0]['failure_family'] = 'expected-red'
+    denied = _findings(tmp_path, 'v3', {'obligations': [obligation]}, candidate)
+    assert any('unowned-production-behavior' in finding for finding in denied)

@@ -5,10 +5,18 @@ import shutil
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[5]
+
+
+@pytest.fixture
+def repository_input_dir():
+    """ADR-0041: repository-scoped inputs stay in a disposable owned directory."""
+    with tempfile.TemporaryDirectory(prefix='result-', dir=ROOT / 'logs') as directory:
+        yield Path(directory)
 
 
 @pytest.mark.parametrize('stale', [False, True])
@@ -27,8 +35,8 @@ def test_public_admission_blocked_writes_current_result(tmp_path, stale):
     assert not (tmp_path / 'plan').exists()
 
 
-def test_public_successful_admission_writes_non_authorizing_result(tmp_path):
-    source = tmp_path / 'requirements.md'
+def test_public_successful_admission_writes_non_authorizing_result(tmp_path, repository_input_dir):
+    source = repository_input_dir / 'requirements.md'
     source.write_text('# FR-1: Value\nReturn the current value.\n', encoding='utf-8')
     result = tmp_path / 'result.json'
     completed = subprocess.run([sys.executable, '-B', str(ROOT / 'scripts/vdd/compile_plan.py'),
@@ -85,8 +93,9 @@ def test_candidate_channel_result_arguments_cannot_escape_owned_output(tmp_path,
 
 
 @pytest.mark.parametrize('valid_identity', [False, True])
-def test_repair_identity_precedes_query_without_rejecting_valid_input(tmp_path, monkeypatch, capsys, valid_identity):
+def test_repair_identity_precedes_query_without_rejecting_valid_input(repository_input_dir, monkeypatch, capsys, valid_identity):
     """ADR-0041: source mismatch is denied before any optional publication dependency."""
+    tmp_path = repository_input_dir
     from copy import deepcopy
     from scripts.vdd import compile_plan as cli
     from scripts.toolchain.knowledge_query import adapter

@@ -454,3 +454,75 @@ def test_test_only_guard_has_empty_production_hash_closure(tmp_path):
     bundle['behavior_routing']['intents']=project_intents(bundle)
     assert production_hashes(tmp_path,bundle,'S1')=={}
     assert all(intent['production_owners']==[] for intent in bundle['behavior_routing']['intents'])
+
+
+def test_owned_cli_fixture_uses_real_public_red_green_and_current_closure(tmp_path, monkeypatch, capsys):
+    """Exercise the public runner; scratch statuses cannot replace CER proof."""
+    import subprocess
+    import stable_runner
+    # ADR-0041: the isolated worker fixture supplies its own Git trust context.
+    subprocess.run(["git", "init", str(tmp_path)], check=True, capture_output=True)
+    semantic, roots = fixture(tmp_path, (False, False))
+    for row in roots:
+        if row["root_kind"] == "descriptor":
+            row["repository_relative_posix_path"] = "logs/RUN-1/descriptors"
+    source = (
+        'import pytest\nimport subprocess\nimport sys\n'
+        '@pytest.mark.cer_assertion("AS-1", "AS-2")\n'
+        'def test_tool(tmp_path):\n'
+        '    (tmp_path / "compiler-state.v1.json").write_text("{}")\n'
+        '    result = subprocess.run([sys.executable, "candidate.py", "--workspace", str(tmp_path)], '
+        'cwd=".", shell=False, check=False, capture_output=True, text=True)\n'
+        '    if result.returncode not in {0, 1} or result.stderr:\n'
+        '        raise RuntimeError("tool harness failure")\n'
+        '    if result.returncode != 0:\n'
+        '        print("FAILURE_ID:FAIL-1")\n'
+        '        print("FAILURE_ID:FAIL-2")\n'
+        '    assert result.returncode == 0\n')
+    (tmp_path / 'tests/test_one.py').write_text(source, encoding='utf-8')
+    tool = (
+        'import argparse\nfrom pathlib import Path\n'
+        'parser = argparse.ArgumentParser()\nparser.add_argument("--workspace")\n'
+        'args = parser.parse_args()\n'
+        'assert (Path(args.workspace) / "compiler-state.v1.json").is_file()\n'
+        'raise SystemExit(EXIT_CODE)\n')
+    (tmp_path / 'candidate.py').write_text(tool.replace('EXIT_CODE', '1'), encoding='utf-8')
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True, capture_output=True)
+    subprocess.run(["git", "-c", "user.name=CER Fixture", "-c", "user.email=fixture@example.invalid",
+                    "commit", "-m", "Initial isolated CER inputs"],
+                   cwd=tmp_path, check=True, capture_output=True)
+    source_commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=tmp_path, check=True,
+                                   capture_output=True, text=True).stdout.strip()
+    monkeypatch.setattr(stable_runner, 'ROOT', tmp_path)
+    run = tmp_path / 'logs' / 'RUN-1'
+    roots_path = tmp_path / 'roots.json'
+    roots_path.write_text(json.dumps(roots), encoding='utf-8')
+    def invoke(action, *extra):
+        monkeypatch.setattr(sys, 'argv', ['quick-dev', '--plan', str(semantic.parent),
+            '--slice', 'S1', '--run-dir', str(run), '--action', action,
+            '--profile', 'standard', *extra])
+        code = stable_runner.main()
+        output = json.loads(capsys.readouterr().out)
+        assert code == 0, output
+        return output
+    invoke('author-red')
+    probe = invoke('run-probe')
+    assert probe['required_next_action'] == 'run-red'
+    red = invoke('run-red')
+    assert red['predicate_result']
+    assert {r['acceptance_id'] for r in red['runtime_edges']} == {'A-1', 'A-2'}
+    (tmp_path / 'candidate.py').write_text(tool.replace('EXIT_CODE', '0'), encoding='utf-8')
+    assert invoke('run-green')['predicate_result']
+    refactored = invoke('run-refactor')
+    assert refactored['stage_result']['predicate_result']
+    assert refactored['authorizes'] == []
+    ready = invoke('validate-slice', '--snapshot-roots', str(roots_path),
+                   '--source-commit', source_commit, '--out', str(run / 'ready.json'))
+    assert invoke('run-terminal')['predicate_result']
+    predecessors = run / 'predecessors.json'
+    predecessors.write_text(json.dumps([{'slice_id': 'S1', 'run_root': 'logs/RUN-1',
+        'result_ref': 'logs/RUN-1/ready.json', 'result_sha256': sha256_value(ready)}]), encoding='utf-8')
+    complete = invoke('implementation-complete', '--snapshot-roots', str(roots_path),
+        '--source-commit', source_commit, '--predecessors', str(predecessors), '--out', str(run / 'complete.json'))
+    assert complete['status'] == 'pass'
+    assert {r['stage'] for r in complete['runtime_closure_tuples']} == {'red', 'green', 'refactor', 'terminal'}

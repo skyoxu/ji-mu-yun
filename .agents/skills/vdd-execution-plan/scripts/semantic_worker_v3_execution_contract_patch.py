@@ -33,106 +33,6 @@ from semantic_worker_v3_path_grounding_patch import ground_v3_paths
 
 _BASE_TRANSPORT = gate._ORIGINAL_INVOKE_WORKER
 
-# The repair input names these five test classes as future Quick Dev work. They
-# are not current evidence, so the only deterministic help V3 may provide is
-# recording the exact authored path as planned. Authorization still comes from
-# the frozen source text for the current obligation; arbitrary test paths and
-# directories remain invalid.
-
-_CANONICAL_TEST_PRODUCTION = {
-    "IdentityBoundaryTests": ["PhaseA.Platform/Program.cs", "PhaseA.Platform/Data/PhaseAMetadataStore.cs"],
-    "RunnerBoundaryTests": ["PhaseA.Platform/Runs/HostedProcessRunner.cs", "PhaseA.Platform/Security/RunnerIsolationPolicy.cs"],
-    "SnapshotBoundaryTests": ["PhaseA.Platform/Workspaces/WorkspaceStorageService.cs", "PhaseA.Platform/Workspaces/SnapshotManifest.cs"],
-    "RestoreBoundaryTests": ["PhaseA.Platform/Workspaces/RestoreService.cs"],
-    # S11 is the existing bounded substitute-root drill selector.  It exercises
-    # both the snapshot storage and restore publication boundaries, so the
-    # selector is not itself a production owner.
-    "S11BoundaryTests": [
-        "PhaseA.Platform/Workspaces/WorkspaceStorageService.cs",
-        "PhaseA.Platform/Workspaces/RestoreService.cs",
-    ],
-    "OperationsBoundaryTests": ["PhaseA.Platform/Program.cs", "PhaseA.Platform/Data/PhaseAMetadataStore.cs"],
-    # Existing A08 evidence tests exercise the production evidence pipeline;
-    # they are selectors, not production write owners.
-    "RouteOperationGovernanceTests": [
-        "PhaseA.Platform/Workflow/RouteOperationPreflight.cs",
-        "PhaseA.Platform/Workflow/SecretRedactionPolicy.cs",
-    ],
-    # This existing HTTP integration selector exercises the mapped admin queue
-    # routes and their private-response headers.  The selector is not a
-    # production owner; the routes and their server-owned state live here.
-    "AdminReviewQueueHttpIntegrationTests": [
-        "PhaseA.Platform/Program.cs",
-        "PhaseA.Platform/Data/PhaseAMetadataStore.cs",
-    ],
-}
-
-_AUTHORIZED_REPAIR_TESTS = {
-    "IdentityBoundaryTests": "PhaseA.Platform.Tests/PhaseB/Repair/IdentityBoundaryTests.cs",
-    "RunnerBoundaryTests": "PhaseA.Platform.Tests/PhaseB/Repair/RunnerBoundaryTests.cs",
-    "SnapshotBoundaryTests": "PhaseA.Platform.Tests/PhaseB/Repair/SnapshotBoundaryTests.cs",
-    "RestoreBoundaryTests": "PhaseA.Platform.Tests/PhaseB/Repair/RestoreBoundaryTests.cs",
-    "S11BoundaryTests": "PhaseA.Platform.Tests/PhaseB/Repair/S11BoundaryTests.cs",
-    "OperationsBoundaryTests": "PhaseA.Platform.Tests/PhaseB/Repair/OperationsBoundaryTests.cs",
-    "RouteOperationGovernanceTests": "PhaseA.Platform.Tests/Workflow/RouteOperationGovernanceTests.cs",
-}
-
-_EXISTING_AUTHORIZED_TESTS = {
-    "PhaseA.Platform.Tests/Workflow/RouteOperationGovernanceTests.cs",
-    "PhaseA.Platform.Tests/Browser/AdminReviewQueueHttpIntegrationTests.cs",
-}
-
-# S4 is the current, repository-owned migration-evidence selector for the
-# terminal-category constraint.  That constraint changes verification
-# registration rather than a Phase production boundary, so its executable
-# owner is the existing test project.  Keep this projection exact: it is not a
-# filename heuristic and it does not authorize arbitrary test-only hints.
-_TERMINAL_EVIDENCE_TEST_OWNERS = {
-    "tests/phase_b_c_identity_isolation/test_s4_migration_evidence.py":
-        "PhaseA.Platform.Tests/PhaseA.Platform.Tests.csproj",
-}
-
-# Package A's requirements input explicitly assigns these production
-# deliverables to later Quick Dev slices. They are absent at VDD compile time by
-# design; only these exact paths may be projected as planned production owners.
-_PACKAGE_A_PLANNED_PRODUCTION = {
-    "docs/standards/skill-authoring-standard.md",
-    "docs/adr/ADR-0062-repository-skill-authoring-contract.md",
-    "docs/architecture/ADR_INDEX_PHASE.md",
-    "scripts/sc/config/skill-authoring-standard.v1.json",
-    "scripts/sc/schemas/skill-quality-contract.v1.schema.json",
-    "scripts/sc/schemas/skill-quality-result.v1.schema.json",
-    "scripts/sc/validate_skill_quality.py",
-    "scripts/sc/skill_quality_examples.py",
-}
-
-# Package A's Q2/terminal test surface is authored by later slices. These are
-# the only missing test/support paths that may be represented as planned
-# inputs; a missing arbitrary test path remains a contract error.
-_PACKAGE_A_PLANNED_TEST_PATHS = {
-    "scripts/sc/tests/test_skill_quality_core.py",
-    "scripts/sc/tests/test_skill_quality_examples.py",
-    "scripts/sc/tests/test_skill_quality_capabilities.py",
-    "scripts/sc/tests/test_skill_quality_migration.py",
-    "scripts/sc/tests/test_skill_replay_runtime.py",
-    "scripts/sc/tests/skill_quality_support.py",
-    "scripts/sc/tests/fixtures/skill-quality",
-    "scripts/sc/tests/test_validate_skill_quality.py",
-    ".agents/skills/vdd-execution-plan/tests/validators/scope_boundary_negative.py",
-    ".agents/skills/vdd-execution-plan/scripts/tests/test_published_v3_compiler_integration.py",
-}
-
-# A small number of Package A governance obligations intentionally reuse the
-# repository's existing VDD validator test.  Keep this binding exact: the
-# selector is evidence, while the validator implementation remains the real
-# production owner.  This is deliberately a map rather than a directory or
-# basename rule so unrelated historical selectors remain fail-closed.
-_PACKAGE_A_EXISTING_TEST_OWNERS = {
-    ".agents/skills/vdd-execution-plan/scripts/tests/test_validate_skill_contract.py":
-        [".agents/skills/vdd-execution-plan/scripts/validate_skill_contract.py"],
-}
-
-
 def _input_payload(stage: str, payload: Mapping[str, Any]) -> Mapping[str, Any]:
     if stage.startswith("v3-schema-repair"):
         value = payload.get("input")
@@ -303,120 +203,9 @@ def _selector_file_path(path: str) -> str:
     return selector_file_path(path)
 
 
-def _is_package_a_test_path(path: str) -> bool:
-    return (
-        path in _PACKAGE_A_PLANNED_TEST_PATHS
-        or path.startswith("scripts/sc/tests/fixtures/skill-quality/")
-    )
-
-
-def _package_a_production_for_snapshots(snapshots: Sequence[str]) -> list[str]:
-    """Return the finite Package A production owners for known Q2 selectors."""
-    selectors = {_selector_file_path(path) for path in snapshots}
-    if not selectors or not all(_is_package_a_test_path(path) for path in selectors):
-        return []
-    owners = {"scripts/sc/validate_skill_quality.py"}
-    if "scripts/sc/tests/test_skill_quality_examples.py" in selectors:
-        owners.add("scripts/sc/skill_quality_examples.py")
-    if any(
-        path in selectors
-        for path in (
-            "scripts/sc/tests/test_skill_quality_core.py",
-            "scripts/sc/tests/test_skill_quality_capabilities.py",
-            "scripts/sc/tests/test_skill_quality_migration.py",
-            "scripts/sc/tests/test_validate_skill_quality.py",
-        )
-    ):
-        owners.update(
-            {
-                "scripts/sc/config/skill-authoring-standard.v1.json",
-                "scripts/sc/schemas/skill-quality-contract.v1.schema.json",
-                "scripts/sc/schemas/skill-quality-result.v1.schema.json",
-            }
-        )
-    return sorted(path for path in _PACKAGE_A_PLANNED_PRODUCTION if path in owners)
-
-
-def _existing_production_for_snapshots(snapshots: Sequence[str]) -> list[str]:
-    """Return only exact repository-owned production bindings for known tests."""
-    selectors = {_selector_file_path(path) for path in snapshots}
-    if not selectors or not selectors.issubset(_PACKAGE_A_EXISTING_TEST_OWNERS):
-        return []
-    owners = {
-        owner
-        for selector in selectors
-        for owner in _PACKAGE_A_EXISTING_TEST_OWNERS[selector]
-    }
-    return sorted(owners)
-
-
-def _authorized_planned_test_paths(stage: str, payload: Mapping[str, Any], value: Mapping[str, Any]) -> Mapping[str, Any]:
-    """Bind missing future test files to explicit frozen lane-class authority.
-
-    This is deliberately narrow: it only fills ``planned_new_files`` for an
-    exact path already emitted by the worker, and only when the source contract
-    for the same obligation explicitly names that lane class. It never creates
-    an execution snapshot, treats a future file as runnable, or repairs an
-    unrelated path/owner defect.
-    """
-    if stage != "v3" and not stage.startswith("v3-schema-repair"):
-        return value
-    source = _input_payload(stage, payload)
-    contracts = source.get("source_contracts")
-    obligations = source.get("obligations")
-    hints = value.get("slice_hints")
-    if not isinstance(contracts, list) or not isinstance(obligations, list) or not isinstance(hints, list):
-        return value
-    texts = {
-        str(item.get("source_ref")): str(item.get("source_text"))
-        for item in contracts
-        if isinstance(item, Mapping)
-        and isinstance(item.get("source_ref"), str)
-        and isinstance(item.get("source_text"), str)
-    }
-    refs_by_id = {
-        str(item.get("obligation_id")): set(item.get("source_refs", []))
-        for item in obligations
-        if isinstance(item, Mapping)
-        and isinstance(item.get("obligation_id"), str)
-        and isinstance(item.get("source_refs"), list)
-    }
-    normalized = [dict(item) if isinstance(item, Mapping) else item for item in hints]
-    changed = False
-    for hint in normalized:
-        if not isinstance(hint, dict):
-            continue
-        ids = _string_list(hint.get("obligation_ids"), nonempty=True)
-        snapshots = _string_list(hint.get("execution_snapshot_paths"), nonempty=True)
-        planned = _string_list(hint.get("planned_new_files"))
-        if ids is None or snapshots is None or planned is None:
-            continue
-        legacy_selector_paths = {
-            "PhaseA.Platform.Tests/Security/RequestContextTests.cs",
-            "Tests.Godot/tests/Integration/Security/test_security_http_client.gd",
-        }
-        if any(path in legacy_selector_paths for path in snapshots):
-            snapshots = [_AUTHORIZED_REPAIR_TESTS["IdentityBoundaryTests"]]
-            hint["execution_snapshot_paths"] = snapshots
-        if len(snapshots) != 1:
-            continue
-        source_text = "\n".join(
-            texts.get(ref, "")
-            for oid in ids
-            for ref in refs_by_id.get(oid, set())
-        )
-        if not source_text:
-            continue
-        authorized = {
-            path for class_name, path in _AUTHORIZED_REPAIR_TESTS.items()
-            if class_name in source_text
-        }
-        snapshot = snapshots[0]
-        if snapshot in authorized and snapshot not in planned:
-            hint["planned_new_files"] = [*planned, snapshot]
-            changed = True
-    return {**value, "slice_hints": normalized} if changed else value
-
+def _authorized_planned_test_paths(stage, payload, value):
+    """Planned files must be explicit in the contract or caller task input."""
+    return value
 
 
 def _pytest_snapshot_files(root: Path, hint: Mapping[str, Any], snapshots: list[str]) -> list[str]:
@@ -434,321 +223,30 @@ def _pytest_snapshot_files(root: Path, hint: Mapping[str, Any], snapshots: list[
     return list(dict.fromkeys(canonical))
 
 
-def _normalize_production_write_sets(
-    root: Path,
-    value: Mapping[str, Any],
-    *,
-    promote_package_a_selectors: bool = False,
-) -> Mapping[str, Any]:
-    """Normalize only explicit repair test selectors and their production owners."""
-    hints = value.get("slice_hints")
+def _normalize_production_write_sets(root, value):
+    """Retain declared owners/writes; normalize only pytest file identities.
+
+    Business mappings require explicit task bindings.
+    """
+    hints = value.get('slice_hints')
     if not isinstance(hints, list):
         return value
-    # ADR-0041/0043: the selected exact caller route owns path declarations.
-    # Recheck its raw dependencies and project only redundant read metadata;
-    # legacy repair aliases cannot infer different writes or discard inputs.
     selected = phase_scope.current(root)
-    if selected is not None:
-        dependencies = [path for path, _digest in selected.dependencies]
-        normalized = []
-        for raw in hints:
-            if isinstance(raw, Mapping) and _string_list(raw.get("execution_snapshot_paths")) is not None:
-                normalized.append({**raw, "execution_snapshot_paths": list(dict.fromkeys([
-                    *_pytest_snapshot_files(root, raw, raw["execution_snapshot_paths"]),
-                    *dependencies]))})
-            else:
-                normalized.append(raw)
-        return {**value, "slice_hints": normalized}
     normalized = []
-    changed = False
     for raw in hints:
         if not isinstance(raw, Mapping):
             normalized.append(raw)
             continue
         hint = dict(raw)
-        owners = _string_list(hint.get("production_owners"))
-        allowed = _string_list(hint.get("allowed_write_paths"))
-        snapshots = _string_list(hint.get("execution_snapshot_paths"))
-        # ADR-0041: a pytest node is a selector, not a filesystem snapshot.
-        # V3 already checks its file portion; retain that exact identity for
-        # V6/V7 and Quick Dev. Never infer a new planned file from a node.
-        if snapshots:
-            canonical = _pytest_snapshot_files(root, hint, snapshots)
-            if canonical != snapshots:
-                snapshots = canonical
-                hint["execution_snapshot_paths"] = snapshots
-                changed = True
-        if allowed is None or (
-            allowed == []
-            and snapshots
-            and all(_is_package_a_test_path(_selector_file_path(path)) for path in snapshots)
-        ):
-            # Some bounded V3 repair responses carry only their exact future
-            # pytest selectors.  For the Package A test surface, those
-            # selectors are an explicit test-only write set; project them into
-            # the missing envelope fields so the strict contract can still
-            # validate planned targets.  An arbitrary selector remains invalid.
-            selector_paths = [
-                _selector_file_path(path)
-                for path in (snapshots or [])
-            ]
-            if (
-                selector_paths
-                and all(_is_package_a_test_path(path) for path in selector_paths)
-            ):
-                # ADR-0041: a missing write projection cannot erase a
-                # separately declared production identity. Only an all-test
-                # envelope can be recovered as test-only.
-                declared_production = [
-                    owner for owner in (owners or [])
-                    if not _is_test_path(owner) and not _is_package_a_test_path(owner)
-                ]
-                allowed = [] if declared_production else list(dict.fromkeys(selector_paths))
-                hint["allowed_write_paths"] = allowed
-                if not declared_production:
-                    hint["production_owners"] = []
-                    owners = []
-                changed = True
-            else:
-                normalized.append(hint)
-                continue
-        # A missing worker owner remains invalid unless the exact selector has
-        # an existing, repository-owned canonical owner below.  Represent it
-        # as empty here so the finite selector mappings can repair it; an
-        # unrecognized selector still reaches `_findings` as a hard failure.
-        if owners is None:
-            owners = []
-            hint["production_owners"] = []
-            changed = True
-        # Older cache successors sometimes carried only the Q2 selector and
-        # test write set. Package A's requirements explicitly bind those
-        # selectors to this finite production surface; restore that binding
-        # before the strict owner check. Unknown selectors remain untouched.
-        exact_existing_selector = (
-            bool(snapshots)
-            and {_selector_file_path(path) for path in snapshots}.issubset(_PACKAGE_A_EXISTING_TEST_OWNERS)
-        )
-        # A pure test-only envelope remains test-only.  Promote a selector to
-        # Package A production owners only when the candidate already declares
-        # at least one finite production path (or it is the exact existing
-        # validator binding above).  This preserves the distinction between a
-        # planned test artifact and the implementation it will exercise.
-        has_declared_package_a_production = any(
-            path in _PACKAGE_A_PLANNED_PRODUCTION
-            for path in [*(owners or []), *(allowed or [])]
-        )
-        package_a_test_only = (
-            not owners
-            and bool(allowed)
-            and all(_is_package_a_test_path(path) for path in allowed)
-            and bool(snapshots)
-            and all(_is_package_a_test_path(_selector_file_path(path)) for path in snapshots)
-        )
-        if snapshots and (
-            has_declared_package_a_production
-            or exact_existing_selector
-            or (promote_package_a_selectors and not package_a_test_only)
-        ):
-            mapped_owners = _package_a_production_for_snapshots(snapshots)
-            if not mapped_owners:
-                mapped_owners = _existing_production_for_snapshots(snapshots)
-            # Preserve exact, source-authorized Package A production owners
-            # already declared by the candidate.  Selector projection is a
-            # minimum binding, not a replacement for an explicitly declared
-            # future owner (for example skill_quality_examples.py is shared by
-            # the capability lane even when its selector is capabilities-only).
-            declared_package_a_owners = [
-                path for path in [*(owners or []), *(allowed or [])]
-                if path in _PACKAGE_A_PLANNED_PRODUCTION
-            ]
-            if declared_package_a_owners:
-                mapped_owners = list(dict.fromkeys([
-                    *(mapped_owners or []), *declared_package_a_owners
-                ]))
-            if mapped_owners:
-                owners = mapped_owners
-                hint["production_owners"] = owners
-                allowed = list(dict.fromkeys([*(allowed or []), *owners]))
-                hint["allowed_write_paths"] = allowed
-                planned = _string_list(hint.get("planned_new_files")) or []
-                missing = [owner for owner in owners if not (root / owner).is_file()]
-                if missing:
-                    hint["planned_new_files"] = list(dict.fromkeys([*planned, *missing]))
-                changed = True
-        package_a_owners = [path for path in allowed if path in _PACKAGE_A_PLANNED_PRODUCTION]
-        package_a_test_only_candidate = (
-            bool(owners)
-            and all(_is_package_a_test_path(owner) for owner in owners)
-            and all(_is_package_a_test_path(path) for path in allowed)
-            and bool(snapshots)
-            and all(_is_package_a_test_path(_selector_file_path(path)) for path in snapshots)
-        )
-        if package_a_test_only_candidate:
-            hint["production_owners"] = []
-            owners = []
-            changed = True
-        elif package_a_owners and all(_is_test_path(owner) for owner in owners):
-            owners = package_a_owners
-            hint["production_owners"] = owners
-            allowed = list(dict.fromkeys([*allowed, *owners]))
-            hint["allowed_write_paths"] = allowed
-            changed = True
-        if not owners:
-            if package_a_owners:
-                owners = package_a_owners
-                hint["production_owners"] = owners
-                allowed = list(dict.fromkeys([*allowed, *owners]))
-                hint["allowed_write_paths"] = allowed
-                changed = True
-        # Some earlier v6 cache entries retained an exact Package A future
-        # production owner while projecting only the accompanying test paths
-        # into ``allowed_write_paths``.  Repair that finite, source-authorized
-        # omission before the strict contract gate; arbitrary owners remain
-        # fail-closed below.
-        if owners:
-            allowed = _string_list(hint.get("allowed_write_paths")) or []
-            planned = _string_list(hint.get("planned_new_files")) or []
-            missing_future_owners = [
-                owner for owner in owners
-                if owner in _PACKAGE_A_PLANNED_PRODUCTION
-                and owner not in allowed
-            ]
-            if missing_future_owners:
-                next_allowed = list(dict.fromkeys([*allowed, *missing_future_owners]))
-                next_planned = list(dict.fromkeys([*planned, *missing_future_owners]))
-                hint["allowed_write_paths"] = next_allowed
-                hint["planned_new_files"] = next_planned
-                allowed = next_allowed
-                planned = next_planned
-                changed = True
-        if not owners and snapshots is not None and len(snapshots) == 1:
-            terminal_owner = _TERMINAL_EVIDENCE_TEST_OWNERS.get(snapshots[0])
-            if terminal_owner is not None and (root / terminal_owner).is_file() and not (root / terminal_owner).is_symlink():
-                owners = [terminal_owner]
-                hint["production_owners"] = owners
-                changed = True
-        command_text = json.dumps(hint.get("validation_commands", []), ensure_ascii=False)
-        test_class = next((name for name, path in _AUTHORIZED_REPAIR_TESTS.items()
-                           if name in command_text or (snapshots and path in snapshots)), None)
-        if test_class is None and snapshots:
-            legacy_snapshot_classes = {
-                "PhaseA.Platform.Tests/Security/RequestContextTests.cs": "IdentityBoundaryTests",
-                "Tests.Godot/tests/Integration/Security/test_security_http_client.gd": "IdentityBoundaryTests",
-                "PhaseA.Platform.Tests/Workflow/RouteOperationGovernanceTests.cs": "RouteOperationGovernanceTests",
-            }
-            legacy = {legacy_snapshot_classes.get(snapshot) for snapshot in snapshots}
-            legacy.discard(None)
-            if len(legacy) == 1:
-                test_class = legacy.pop()
-        if test_class is None and snapshots:
-            # Legacy worker selectors predate the explicit Phase B repair
-            # classes. These names are finite aliases, not filename matching.
-            legacy_classes = {
-                "PhaseA.Platform.Tests/Security/RequestContextTests.cs": "IdentityBoundaryTests",
-                "Tests.Godot/tests/Integration/Security/test_security_http_client.gd": "IdentityBoundaryTests",
-            }
-            candidates = {legacy_classes.get(snapshot) for snapshot in snapshots}
-            candidates.discard(None)
-            if len(candidates) == 1:
-                test_class = candidates.pop()
-        if test_class is None and snapshots:
-            existing_selector_classes = {
-                "PhaseA.Platform.Tests/Browser/AdminReviewQueueHttpIntegrationTests.cs": "AdminReviewQueueHttpIntegrationTests",
-            }
-            candidates = {existing_selector_classes.get(snapshot) for snapshot in snapshots}
-            candidates.discard(None)
-            if len(candidates) == 1:
-                test_class = candidates.pop()
-        # A worker may emit either a stale test file or a truncated test
-        # directory.  Once the frozen source names exactly one repair class,
-        # the canonical selector is an explicitly authorized planned file.
-        if snapshots and test_class in _AUTHORIZED_REPAIR_TESTS and any(
-            s == "PhaseA.Platform.Tests/" or s.startswith("PhaseA.Platform.Tests/")
-            for s in snapshots
-        ):
-            canonical_test = _AUTHORIZED_REPAIR_TESTS[test_class]
-            hint["execution_snapshot_paths"] = [canonical_test]
-            planned = _string_list(hint.get("planned_new_files")) or []
-            if canonical_test not in planned and canonical_test not in _EXISTING_AUTHORIZED_TESTS:
-                hint["planned_new_files"] = [*planned, canonical_test]
-            changed = True
-        missing_worker_owners = bool(owners) and all(
-            not (root / owner).is_file() or (root / owner).is_symlink()
-            for owner in owners
-        )
-        if test_class and (
-            not owners or all(owner.startswith("PhaseA.Platform.Tests/") for owner in owners)
-            or missing_worker_owners
-        ):
-            candidates = [p for p in _CANONICAL_TEST_PRODUCTION[test_class]
-                          if (root / p).is_file() and not (root / p).is_symlink()]
-            if candidates:
-                hint["production_owners"] = candidates
-                owners = candidates
-                changed = True
-        real_owners = [owner for owner in owners
-                       if (root / owner).is_file() and not (root / owner).is_symlink()]
-        # Grouped inline and already-projected cache forms must agree.
-        # An explicitly planned, contained non-test owner needs the same write
-        # projection as an existing owner; an arbitrary missing file does not.
-        planned = _string_list(hint.get("planned_new_files")) or []
-        planned_owners = [
-            owner for owner in owners
-            if owner in planned and not _is_test_path(owner)
-            and not _is_package_a_test_path(owner)
-            and _safe_path(root, owner) is not None
-        ]
-        expanded = list(dict.fromkeys([*allowed, *real_owners, *planned_owners]))
-        if expanded != allowed:
-            hint["allowed_write_paths"] = expanded
-            changed = True
-        # A V3 worker can correctly declare a future Q2 selector, boundary case
-        # and fixture in both the frozen snapshot and write set while omitting
-        # the redundant planned-file projection.  Once a real owner exists,
-        # promote only those exact, already-declared Phase B/C test artifacts.
-        # This never turns an arbitrary missing source file into a test target.
-        planned = _string_list(hint.get("planned_new_files")) or []
-        declared_future_owners = [
-            owner for owner in owners
-            if owner in _PACKAGE_A_PLANNED_PRODUCTION
-            and owner in allowed
-            and not (root / owner).is_file()
-            and not (root / owner).is_symlink()
-        ]
-        if declared_future_owners:
-            next_planned = list(dict.fromkeys([*planned, *declared_future_owners]))
-            if next_planned != planned:
-                hint["planned_new_files"] = next_planned
-                planned = next_planned
-                changed = True
-        declared_future_tests = [
-            _selector_file_path(snapshot) for snapshot in (snapshots or [])
-            if _is_package_a_test_path(_selector_file_path(snapshot))
-            and not (root / _selector_file_path(snapshot)).is_file()
-            and _selector_file_path(snapshot) not in planned
-        ]
-        if declared_future_tests:
-            next_planned = list(dict.fromkeys([*planned, *declared_future_tests]))
-            if next_planned != planned:
-                hint["planned_new_files"] = next_planned
-                planned = next_planned
-                changed = True
-        future_test_artifacts = [
-            snapshot for snapshot in (snapshots or [])
-            if _selector_file_path(snapshot) in expanded
-            and not (root / _selector_file_path(snapshot)).is_file()
-            and (
-                _selector_file_path(snapshot).startswith("tests/phase_b_c_identity_isolation/current/")
-                or _selector_file_path(snapshot).startswith("PhaseA.Platform.Tests/PhaseB/Repair/")
-            )
-        ]
-        if real_owners and future_test_artifacts:
-            next_planned = list(dict.fromkeys([*planned, *future_test_artifacts]))
-            if next_planned != planned:
-                hint["planned_new_files"] = next_planned
-                changed = True
+        snapshots = _string_list(hint.get('execution_snapshot_paths'))
+        if snapshots is not None:
+            snapshots = _pytest_snapshot_files(root, hint, snapshots)
+            if selected is not None:
+                snapshots = list(dict.fromkeys([*snapshots, *(p for p, _ in selected.dependencies)]))
+            hint['execution_snapshot_paths'] = snapshots
         normalized.append(hint)
-    return {**value, "slice_hints": normalized} if changed else value
+    return {**value, 'slice_hints': normalized}
+
 
 
 def _findings(
@@ -882,12 +380,7 @@ def _findings(
                         for snapshot in snapshots
                     )
                 )
-                package_a_test_only = (
-                    all(_is_package_a_test_path(owner) for owner in owners)
-                    and all(_is_package_a_test_path(path) for path in allowed)
-                    and all(_is_package_a_test_path(_selector_file_path(snapshot)) for snapshot in snapshots)
-                )
-                if not test_only and not package_a_test_only:
+                if not test_only:
                     findings.append(f"v3-contract:slice_hints[{index}]:no-real-production-entry:obligations={raw.get('obligation_ids', [])}:owners={owners}:allowed={allowed}:snapshots={snapshots}")
             for snapshot in snapshots:
                 file_path = _selector_file_path(snapshot)
@@ -950,7 +443,6 @@ def normalize_v3_cached_result(
         value = _normalize_harness_lanes(stage, payload, value)
         value = _normalize_production_write_sets(
             Path(root), value,
-            promote_package_a_selectors=stage.startswith("v3-schema-repair"),
         )
         before_grounding = value
         value, grounding_changes = ground_v3_paths(Path(root), _input_payload(stage, payload), value)
@@ -971,7 +463,6 @@ def normalize_v3_cached_result(
         value = _authorized_planned_test_paths(stage, payload, value)
         value = _normalize_production_write_sets(
             Path(root), value,
-            promote_package_a_selectors=stage.startswith("v3-schema-repair"),
         )
     findings = _findings(Path(root), stage, payload, value, diagnostic_dir=Path(out_dir))
     if findings:

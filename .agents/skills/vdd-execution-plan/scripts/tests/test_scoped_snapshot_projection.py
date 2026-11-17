@@ -97,15 +97,16 @@ def test_no_caller_scope_cannot_project_metadata_or_grant_phase(tmp_path, routed
 
 
 def test_default_legacy_path_and_selector_mapping_stays_compatible(tmp_path):
+    """ADR-0041 successor: a legacy selector alone cannot select task authority."""
     value = candidate(tmp_path)
     value['slice_hints'][0]['execution_snapshot_paths'] = ['PhaseA.Platform.Tests/Security/SnapshotTests.cs']
+    before = deepcopy(value)
     with scope.session(tmp_path, None):
         result, changes = ground_v3_paths(tmp_path, {}, value)
-        assert changes
-        canonical = 'PhaseA.Platform.Tests/PhaseB/Repair/SnapshotBoundaryTests.cs'
-        assert result['slice_hints'][0]['execution_snapshot_paths'] == [canonical]
-        result = _normalize_production_write_sets(tmp_path, result)
-        assert canonical in result['slice_hints'][0]['planned_new_files']
+        assert changes == [] and result == before
+        assert _normalize_production_write_sets(tmp_path, result) == before
+        assert any('phase-protected-path:' in f for f in _findings(tmp_path, 'v3', {'obligations': [_obligation('O-1')]}, result))
+    assert value == before
 
 
 def node_contract(tmp_path, approved, state):

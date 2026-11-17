@@ -116,6 +116,9 @@ def run(command: list[str], timeout: int) -> dict[str, Any]:
         "exit_code": completed.returncode,
         "stdout_sha256": "sha256:" + hashlib.sha256(completed.stdout.encode("utf-8")).hexdigest(),
         "output_tail": completed.stdout[-2000:] if completed.returncode else "",
+        # ADR-0058: preserve bounded native failure diagnostics, not only stdout.
+        "stderr_sha256": "sha256:" + hashlib.sha256(completed.stderr.encode("utf-8")).hexdigest(),
+        "stderr_tail": completed.stderr[-2000:] if completed.returncode else "",
     }
 
 
@@ -592,6 +595,8 @@ def main() -> int:
     for item in results:
         if item["exit_code"] != 0 or item.get("receipt_match") is False:
             errors.append(f"registered command failed: {' '.join(item['command'])}")
+            if item.get("stderr_tail"):
+                errors.append("registered command stderr: " + item["stderr_tail"])
     full = args.slice is None
     payload = {
         "schema_version": "jimuyun.tc-d1-implementation-validation.v1",

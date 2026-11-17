@@ -162,3 +162,46 @@ def test_timeout_has_zero_cases(tmp_path: Path) -> None:
     assert receipt["cases"] == 0
     assert result["predicate_result"] is False
     assert result["failure_family"] == "timeout-no-observation"
+
+
+def test_immutable_evidence_long_path_keeps_exact_bytes_idempotence_and_conflicts(tmp_path):
+    import runtime_evidence as evidence
+    logical = tmp_path
+    while len(str(logical)) < 310:
+        logical /= "bounded-component"
+    logical /= "request.json"
+    physical = evidence.artifact_filesystem_path(logical)
+    value = {"authorizes": [], "identity": "exact UTF-8 bytes"}
+    assert evidence.create_json(logical, value) == logical
+    assert evidence.load_json(logical) == value
+    assert physical.read_bytes() == evidence.canonical_bytes(value)
+    assert evidence.create_json(logical, value) == logical
+    with pytest.raises(ValueError, match="immutable artifact conflict"):
+        evidence.create_json(logical, {"identity": "changed"})
+    assert physical.read_bytes() == evidence.canonical_bytes(value)
+    assert list(physical.parent.iterdir()) == [physical]
+
+
+def test_immutable_evidence_does_not_remove_an_unowned_staging_collision(tmp_path, monkeypatch):
+    import runtime_evidence as evidence
+    monkeypatch.setattr(evidence.secrets, "token_hex", lambda length: "a" * (length * 2))
+    logical = tmp_path / "request.json"
+    collision = tmp_path / (".re-" + "a" * 16)
+    collision.write_bytes(b"another owner's private staging file")
+    with pytest.raises(FileExistsError):
+        evidence.create_immutable(logical, b"new bytes")
+    assert collision.read_bytes() == b"another owner's private staging file"
+    assert not logical.exists()
+
+
+def test_immutable_evidence_preserves_a_conflicting_raced_destination(tmp_path, monkeypatch):
+    import runtime_evidence as evidence
+    logical = tmp_path / "request.json"
+    def conflicting_link(source, destination):
+        destination.write_bytes(b"concurrent immutable bytes")
+        raise FileExistsError("controlled publication race")
+    monkeypatch.setattr(evidence.os, "link", conflicting_link)
+    with pytest.raises(ValueError, match="immutable artifact raced"):
+        evidence.create_immutable(logical, b"new bytes")
+    assert logical.read_bytes() == b"concurrent immutable bytes"
+    assert list(tmp_path.iterdir()) == [logical]

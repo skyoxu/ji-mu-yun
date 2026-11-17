@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -13,7 +14,7 @@ import uuid
 import sys
 from typing import Any, Mapping
 
-from runtime_evidence import create_immutable, create_json, hash_refs, sha256_bytes, sha256_value, validate_descriptor
+from runtime_evidence import create_immutable, create_json, hash_refs, sha256_bytes, sha256_value, validate_descriptor, safe_relative, _scoped_untracked_paths
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
 from workflow_unit_budget import unit, progress, event, terminate_tree
 from execution_environment import execution_environment
@@ -25,17 +26,31 @@ OUTPUT_LIMIT_BYTES = 1024 * 1024
 
 
 def _status_paths(root: Path) -> set[str]:
+    """Tracked-index changes plus nonderived source noise, without global status.
+
+    Git diff visits tracked index entries only; it cannot descend into unrelated
+    untracked evidence/cache directories. Untracked source discovery receives
+    explicit literal top-level paths and cache exclusions before traversal.
+    Target/fixture hashes and the native declared-root predicates remain separate.
+    """
     if not (root / ".git").exists():
         return set()
-    proc = subprocess.run(["git", "status", "--porcelain=v1", "--untracked-files=all"], cwd=root, shell=False, capture_output=True, text=True, check=False)
-    if proc.returncode != 0:
-        raise ValueError("git status probe failed")
     result: set[str] = set()
-    for line in proc.stdout.splitlines():
-        raw = line[3:] if len(line) >= 4 else ""
-        raw = raw.split(" -> ", 1)[-1].replace("\\", "/").strip()
-        if raw:
-            result.add(raw)
+    for staged in (False, True):
+        argv = ["git", "--no-optional-locks", "diff", "--name-only", "--no-renames", "-z"]
+        if staged:
+            argv.append("--cached")
+        proc = subprocess.run([*argv, "--"], cwd=root, shell=False, capture_output=True,
+                              check=False, timeout=30)
+        if proc.returncode != 0 or proc.stderr or (proc.stdout and not proc.stdout.endswith(b"\0")):
+            raise ValueError("git tracked noise probe failed")
+        result.update(safe_relative(raw) for raw in proc.stdout.decode("utf-8").split("\0") if raw)
+    excluded = {".git", "logs", "execution-plans", "__pycache__", ".pytest_cache", ".venv", "venv"}
+    with os.scandir(root) as entries:
+        prefixes = sorted(entry.name for entry in entries if entry.name not in excluded)
+    if prefixes:
+        result.update(_scoped_untracked_paths(root, prefixes,
+            excluded_directories=["__pycache__", ".pytest_cache", ".venv", "venv"]))
     return result
 
 
@@ -248,6 +263,7 @@ def execute_process(workspace: Path, run_dir: Path, stage: str, descriptor: Mapp
         "stdout_sha256":sha256_bytes(stdout),"stderr_sha256":sha256_bytes(stderr),"candidate_hash":descriptor["candidate_hash"],
         "target_hashes":target_hashes,"fixture_hashes":fixture_hashes,"observed_failure_ids":sorted(set(FAILURE_RE.findall(output))),
         "observed_assertion_ids":sorted(set(ASSERTION_RE.findall(output))),"repo_noise_paths":repo_noise_paths,
+        "repo_noise_scope":"tracked-index-and-nonderived-source-v1",
         "profile_identity":profile_identity,"executor_identity":"quick-dev-process-executor.v2","pre_execution_error_code":None,
         "elapsed_seconds":elapsed_seconds,"timeout_seconds":descriptor["timeout_seconds"],
         "output_limit_bytes":OUTPUT_LIMIT_BYTES,"output_budget_exhausted":output_budget_exhausted,

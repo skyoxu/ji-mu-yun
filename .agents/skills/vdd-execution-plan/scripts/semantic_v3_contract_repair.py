@@ -20,6 +20,8 @@ _BASE_INVOKE_WORKER = group.sc.invoke_worker
 def reset_published_overlays() -> None:
     """Remove process-local published-repair overlays before ordinary compiles."""
     global _ACTIVE_PATH_REPAIR
+    import published_runtime_roles
+    published_runtime_roles.clear()
     _ACTIVE_PATH_REPAIR = None
     group.sc.compile_obligations = _BASE_COMPILE_OBLIGATIONS
     group.sc.partition_slices = _BASE_PARTITION_SLICES
@@ -29,6 +31,9 @@ def reset_published_overlays() -> None:
 def load_published_predecessor(predecessor: Path, successor: Path,
                                requirements: Path, root: Path) -> dict[str, Any]:
     """ADR-0041: admit only an immutable, source-bound published predecessor."""
+    import published_runtime_roles as provenance
+    provenance.clear()
+    read_inputs = {}
     root = root.resolve()
     predecessor, successor, requirements = (path.resolve() for path in
                                             (predecessor, successor, requirements))
@@ -36,10 +41,10 @@ def load_published_predecessor(predecessor: Path, successor: Path,
         path.relative_to(root)
     if (predecessor == successor or predecessor in successor.parents
             or successor.parent != predecessor.parent
-            or (successor.exists() and any(successor.iterdir()))):
+            or (group.sc._artifact_io_path(successor).exists() and any(successor.iterdir()))):
         raise ValueError("published V3 repair requires a distinct empty successor sibling")
-    bundle = json.loads((predecessor / "semantic-plan-bundle.v1.json").read_text(encoding="utf-8"))
-    state = json.loads((predecessor / "compiler-state.v1.json").read_text(encoding="utf-8"))
+    bundle = provenance.capture_json(root, predecessor / "semantic-plan-bundle.v1.json", read_inputs)
+    state = provenance.capture_json(root, predecessor / "compiler-state.v1.json", read_inputs)
     if (not isinstance(bundle, dict) or not isinstance(state, dict)
             or state.get("state") != "plan-ready"
             or state.get("semantic_plan_sha256") != group.sc.sha256_value(bundle)):
@@ -53,13 +58,14 @@ def load_published_predecessor(predecessor: Path, successor: Path,
         raise ValueError("published V3 predecessor semantic contract is invalid") from exc
     if not valid or not chained:
         raise ValueError("published V3 predecessor semantic contract is invalid")
-    alignment = json.loads((predecessor / "semantic-alignment.v1.json").read_text(encoding="utf-8"))
-    recall = json.loads(group.sc.published_recall_path(predecessor).read_text(encoding="utf-8"))
+    alignment = provenance.capture_json(root, predecessor / "semantic-alignment.v1.json", read_inputs)
+    recall_path = provenance.published_recall_path(root, predecessor, read_inputs)
+    recall = provenance.capture_json(root, recall_path, read_inputs)
     active = {item["obligation_id"] for item in bundle["obligations"] if item.get("status") == "active"}
     if (alignment.get("valid") is not True or recall.get("valid") is not True
             or set(recall.get("worker", {}).get("supported_obligation_ids", [])) != active):
         raise ValueError("published V3 predecessor lacks independent V4 review")
-    source = json.loads((predecessor / "source-index.v1.json").read_text(encoding="utf-8"))
+    source = provenance.capture_json(root, predecessor / "source-index.v1.json", read_inputs)
     entries = source.get("entries") if isinstance(source, dict) else None
     if (not isinstance(entries, list) or not entries
             or source.get("sha256") != group.sc.sha256_value(
@@ -67,16 +73,18 @@ def load_published_predecessor(predecessor: Path, successor: Path,
                 if "companions" in source else entries)):
         raise ValueError("published V3 predecessor source index is invalid")
     matched = False
+    requirements_text = provenance.capture_bytes(root, requirements, read_inputs).decode("utf-8")
+    requirements_text = requirements_text.replace("\r\n", "\n").replace("\r", "\n")
     current_sections = {
         f"{requirements.relative_to(root).as_posix()}#{requirement_id}": source_text
-        for requirement_id, source_text, _line in group.sc._sections(requirements.read_text(encoding="utf-8"))
+        for requirement_id, source_text, _line in group.sc._sections(requirements_text)
     }
     for entry in entries:
         if not isinstance(entry, dict):
             raise ValueError("published V3 predecessor source entry is invalid")
         path = (root / entry["repository_relative_source_path"]).resolve()
         path.relative_to(root)
-        actual_source_hash = group.sc.sha256_bytes(path.read_bytes())
+        actual_source_hash = group.sc.sha256_bytes(provenance.capture_bytes(root, path, read_inputs))
         if actual_source_hash != entry.get("source_sha256"):
             # Older published indexes recorded the normalized source-text
             # digest in source_sha256.  Do not silently waive identity: prove
@@ -89,6 +97,10 @@ def load_published_predecessor(predecessor: Path, successor: Path,
         matched |= path == requirements
     if not matched:
         raise ValueError("published V3 predecessor does not bind requirements")
+    import task_bindings
+    if bundle.get('task_bindings_ref') is not None:
+        task_bindings.validate_consumed(root, bundle)
+    provenance.activate(root, predecessor, bundle, validated_inputs=read_inputs)
     return {"bundle": bundle, "state": state, "source_index": source, "_path": predecessor}
 
 
@@ -154,30 +166,10 @@ def validate_published_v3_projection(raw: Mapping[str, Any],
         raise ValueError("published V3 projection is invalid: " + "; ".join(findings))
 
 
-def _normalize_known_planned_files(raw: Mapping[str, Any]) -> dict[str, Any]:
-    """Treat only the two reviewed Quick Dev authorable selectors as planned.
+def _normalize_known_planned_files(raw):
+    """Preserve explicit authorable files; no implicit business selector list."""
+    return deepcopy(dict(raw))
 
-    Published predecessors may carry these selectors before Quick Dev creates
-    the tests.  This narrow normalization does not make arbitrary missing
-    snapshots valid.
-    """
-    value = deepcopy(dict(raw))
-    allowed = {
-        "scripts/sc/tests/tc_d1_cer/test_s42.py",
-        "scripts/sc/tests/tc_d1_cer/test_s43.py",
-        "scripts/sc/tests/tc_d1_cer/test_s44.py",
-    }
-    for hint in value.get("slice_hints", []):
-        if not isinstance(hint, dict):
-            continue
-        commands = {part for argv in hint.get("validation_commands", [])
-                    if isinstance(argv, list) for part in argv if isinstance(part, str)}
-        planned = set(hint.get("planned_new_files") or [])
-        for snapshot in hint.get("execution_snapshot_paths") or []:
-            if snapshot in allowed and snapshot in commands:
-                planned.add(snapshot)
-        hint["planned_new_files"] = sorted(planned)
-    return value
 
 
 def install_published_v3_reuse(raw: Mapping[str, Any]) -> None:
@@ -201,7 +193,7 @@ def install_published_v4_reuse(predecessor: Mapping[str, Any], additions: set[st
     and semantic identities are validated by ``load_published_predecessor``;
     the only new IDs admitted here are the explicitly reviewed V1 additions.
     """
-    recall = json.loads(group.sc.published_recall_path(Path(predecessor["_path"])).read_text(encoding="utf-8"))
+    recall = json.loads(group.sc._artifact_io_path(group.sc.published_recall_path(Path(predecessor["_path"]))).read_text(encoding="utf-8"))
     prior_supported = set(recall.get("worker", {}).get("supported_obligation_ids", []))
     prior_supported.update(recall.get("supported_obligation_ids", []))
     if not prior_supported:
@@ -457,8 +449,8 @@ def install_published_v1_target_floor(predecessor: Mapping[str, Any], target_ids
 
 def load_gap_extension(path: Path, requirements: Path, source_index: Mapping[str, Any],
                        predecessor: Mapping[str, Any]) -> dict[str, Any]:
-    """Validate a separately authored, source-bound two-obligation FR-4 extension."""
-    value = json.loads(path.read_text(encoding="utf-8"))
+    """Validate a separately authored, source-bound nonempty gap extension."""
+    value = json.loads(group.sc._artifact_io_path(path).read_text(encoding="utf-8"))
     if not isinstance(value, dict) or set(value) != {
         "schema", "requirements_sha256", "authorizes", "source_ref",
         "obligations", "obligation_contracts",
@@ -466,21 +458,23 @@ def load_gap_extension(path: Path, requirements: Path, source_index: Mapping[str
         raise ValueError("published V1 gap extension fields are invalid")
     if value["schema"] != "vdd.published-v1-gap-extension.v1" or value["authorizes"] != []:
         raise ValueError("published V1 gap extension is non-authorizing input only")
-    digest = "sha256:" + hashlib.sha256(requirements.read_bytes()).hexdigest()
+    digest = "sha256:" + hashlib.sha256(group.sc._artifact_io_path(requirements).read_bytes()).hexdigest()
     if value["requirements_sha256"] != digest:
         raise ValueError("published V1 gap extension requirements identity is stale")
     entries = [item for item in source_index["entries"] if item.get("source_ref") == value["source_ref"]]
-    if len(entries) != 1 or entries[0].get("requirement_id") != "FR-4":
-        raise ValueError("published V1 gap extension must bind the current FR-4 source")
+    if len(entries) != 1:
+        raise ValueError("published V1 gap extension must bind one current source")
     raw_items = value["obligations"]
-    if not isinstance(raw_items, list) or len(raw_items) != 2:
-        raise ValueError("published V1 gap extension requires exactly two obligations")
+    if (not isinstance(raw_items, list) or not raw_items or any(
+            not isinstance(raw, Mapping) or raw.get('source_refs') != [value['source_ref']]
+            for raw in raw_items)):
+        raise ValueError('published V1 gap extension requires explicit source-bound obligations')
     normalized = [group.sc._normalize_obligation(entries[0], raw) for raw in raw_items]
     ids = {item["obligation_id"] for item in normalized}
     old_ids = {item["obligation_id"] for item in predecessor["obligations"]}
-    if (len(ids) != 2 or ids & old_ids or any(item["status"] != "active" for item in normalized)
+    if (len(ids) != len(normalized) or ids & old_ids or any(item["status"] != "active" for item in normalized)
             or any(item["depends_on"] for item in normalized)):
-        raise ValueError("published V1 gap extension is not two new active obligations")
+        raise ValueError("published V1 gap extension requires distinct new active obligations")
     contracts = value["obligation_contracts"]
     if not isinstance(contracts, dict) or set(contracts) != ids:
         raise ValueError("published V1 gap extension V3 domain differs from V1 additions")
@@ -493,7 +487,7 @@ def load_gap_extension(path: Path, requirements: Path, source_index: Mapping[str
 
 
 def install_gap_extension(extension: Mapping[str, Any]) -> None:
-    """Append only reviewed FR-4 additions; never call a V1/V3 worker for peers."""
+    """Append only reviewed source-bound additions; never call a V1/V3 worker for peers."""
     # The ordinary V1 wrapper performs its own V4 feedback and can request a
     # new V1 worker. Published, reviewed extensions instead reach V4 once in
     # the canonical authority stage after the two additions are composed.
@@ -529,28 +523,27 @@ def install_gap_extension(extension: Mapping[str, Any]) -> None:
 
 def load_v1_replacement(path: Path, requirements: Path, source_index: Mapping[str, Any],
                         predecessor: Mapping[str, Any]) -> dict[str, Any]:
-    """Validate an explicit source-bound replacement of exactly two FR-10 V1 records."""
-    value = json.loads(path.read_text(encoding="utf-8"))
+    """Validate an explicit source-bound active replacement set of any size."""
+    value = json.loads(group.sc._artifact_io_path(path).read_text(encoding="utf-8"))
     required = {"schema", "requirements_sha256", "authorizes", "source_ref", "replacements", "v3_contracts"}
     if not isinstance(value, dict) or set(value) != required:
         raise ValueError("published V1 replacement fields are invalid")
     if value["schema"] != "vdd.published-v1-repair.v1" or value["authorizes"] != []:
         raise ValueError("published V1 replacement is non-authorizing input only")
-    digest = "sha256:" + hashlib.sha256(requirements.read_bytes()).hexdigest()
+    digest = "sha256:" + hashlib.sha256(group.sc._artifact_io_path(requirements).read_bytes()).hexdigest()
     if value["requirements_sha256"] != digest:
         raise ValueError("published V1 replacement requirements identity is stale")
     entries = [item for item in source_index["entries"]
                if item.get("source_ref") == value["source_ref"]]
-    if len(entries) != 1 or entries[0].get("requirement_id") != "FR-10":
-        raise ValueError("published V1 replacement must bind the current FR-10 source")
+    if len(entries) != 1:
+        raise ValueError("published V1 replacement must bind one current source")
     replacements = value["replacements"]
-    if not isinstance(replacements, dict) or set(replacements) != {
-        "O-AF55FF781031", "O-B5F365100D81"
-    }:
-        raise ValueError("published V1 replacement requires exactly the two FR-10 obligations")
-    old_ids = {item["obligation_id"] for item in predecessor["obligations"]}
-    if not set(replacements) <= old_ids:
-        raise ValueError("published V1 replacement targets an unknown obligation")
+    if not isinstance(replacements, dict) or not replacements:
+        raise ValueError('published V1 replacement requires explicit targets')
+    old = {item['obligation_id']: item for item in predecessor['obligations']}
+    if any(oid not in old or old[oid].get('status') != 'active'
+           or old[oid].get('source_refs') != [value['source_ref']] for oid in replacements):
+        raise ValueError('published V1 replacement targets must be active and source-bound')
     normalized = {}
     for oid, raw in replacements.items():
         if not isinstance(raw, Mapping) or raw.get("source_refs") != [value["source_ref"]]:
@@ -563,18 +556,13 @@ def load_v1_replacement(path: Path, requirements: Path, source_index: Mapping[st
     if not isinstance(contracts, dict) or set(contracts) != set(normalized.values() and
                                                                [item["obligation_id"] for item in normalized.values()]):
         raise ValueError("published V1 replacement requires complete V3 contracts for new obligation IDs")
-    # Runtime transition contracts must retain an immutable test/fixture path;
-    # bind the declared S44 selector as the execution snapshot when the
-    # authoring input leaves it empty.
+    new_ids = [item['obligation_id'] for item in normalized.values()]
+    if len(set(new_ids)) != len(new_ids) or set(new_ids) & (set(old) - set(replacements)):
+        raise ValueError('published V1 replacement creates duplicate or colliding identities')
     for contract in contracts.values():
-        hint = contract.get("slice_hint") if isinstance(contract, Mapping) else None
-        if isinstance(hint, dict) and not hint.get("execution_snapshot_paths"):
-            # Replacement obligations still need a concrete Quick Dev entry
-            # for V6 partitioning.  Keep it authorable (not an existing
-            # snapshot) and bind the same reviewed selector explicitly.
-            selector = "scripts/sc/tests/tc_d1_cer/test_s44.py"
-            hint["execution_snapshot_paths"] = [selector]
-            hint["planned_new_files"] = [selector]
+        hint = contract.get('slice_hint') if isinstance(contract, Mapping) else None
+        if not isinstance(hint, dict) or not hint.get('execution_snapshot_paths'):
+            raise ValueError('published V1 replacement requires explicit execution snapshots')
     projected = group._project_current_output({"obligation_contracts": contracts},
                                                {item["obligation_id"]: item["source_refs"]
                                                 for item in normalized.values()})
@@ -584,13 +572,13 @@ def load_v1_replacement(path: Path, requirements: Path, source_index: Mapping[st
 def load_v1_split(path: Path, requirements: Path, source_index: Mapping[str, Any],
                   predecessor: Mapping[str, Any]) -> dict[str, Any]:
     """Validate a reviewed split of one exact source-bound active obligation."""
-    value = json.loads(path.read_text(encoding="utf-8"))
+    value = json.loads(group.sc._artifact_io_path(path).read_text(encoding="utf-8"))
     required = {"schema", "requirements_sha256", "authorizes", "source_ref", "replaced_obligation_id", "obligations", "v3_contracts"}
     if not isinstance(value, dict) or set(value) != required:
         raise ValueError("published V1 split fields are invalid")
     if value["schema"] != "vdd.published-v1-split.v1" or value["authorizes"] != []:
         raise ValueError("published V1 split is non-authorizing input only")
-    digest = "sha256:" + hashlib.sha256(requirements.read_bytes()).hexdigest()
+    digest = "sha256:" + hashlib.sha256(group.sc._artifact_io_path(requirements).read_bytes()).hexdigest()
     if value["requirements_sha256"] != digest:
         raise ValueError("published V1 split requirements identity is stale")
     entries = [item for item in source_index["entries"] if item.get("source_ref") == value["source_ref"]]
@@ -734,6 +722,13 @@ def check_unaffected_published_semantics(predecessor: Mapping[str, Any],
     if predecessor["slices"] or successor["slices"]:
         old_hints = {item["obligation_ids"][0]: item for item in
                      project_published_v3(predecessor)["slice_hints"] if item["obligation_ids"][0] not in excluded_obligations}
+        import task_bindings
+        binding = task_bindings.description()
+        if binding is not None:
+            dependencies = [binding['path'], *(row['path'] for row in binding['inputs'])]
+            for item in old_hints.values():
+                item['execution_snapshot_paths'] = list(dict.fromkeys([
+                    *item['execution_snapshot_paths'], *dependencies]))
         new_hints = {item["obligation_ids"][0]: item for item in
                      project_published_v3(successor)["slice_hints"] if item["obligation_ids"][0] not in excluded_obligations}
         if old_hints != {oid: item for oid, item in new_hints.items() if oid not in additions}:
@@ -741,7 +736,7 @@ def check_unaffected_published_semantics(predecessor: Mapping[str, Any],
 
 
 def load_repair(path: Path, requirements: Path) -> dict[str, Any]:
-    value = json.loads(path.read_text(encoding="utf-8"))
+    value = json.loads(group.sc._artifact_io_path(path).read_text(encoding="utf-8"))
     fields = set(value) - {"dependency_revision"} if isinstance(value, dict) else set()
     if not isinstance(value, dict) or fields not in (
         {"schema", "requirements_sha256", "authorizes", "obligation_contracts"},
@@ -751,7 +746,7 @@ def load_repair(path: Path, requirements: Path) -> dict[str, Any]:
         raise ValueError("V3 candidate repair fields are invalid")
     if value["schema"] != "vdd.v3-candidate-repair.v1" or value["authorizes"] != []:
         raise ValueError("V3 candidate repair is non-authorizing input only")
-    digest = "sha256:" + hashlib.sha256(requirements.read_bytes()).hexdigest()
+    digest = "sha256:" + hashlib.sha256(group.sc._artifact_io_path(requirements).read_bytes()).hexdigest()
     if value["requirements_sha256"] != digest:
         raise ValueError("V3 candidate repair requirements identity is stale")
     if "source_index_sha256" in value:
@@ -771,26 +766,6 @@ def load_repair(path: Path, requirements: Path) -> dict[str, Any]:
     contracts = value["obligation_contracts"]
     if not isinstance(contracts, dict) or not contracts:
         raise ValueError("V3 candidate repair has no contracts")
-    # Explicitly allow only the two known Quick Dev authorable test paths that
-    # are planned by the current FR-8/FR-13 slices. Other missing snapshots
-    # remain invalid and cannot be smuggled in through a repair input.
-    allowed_planned = {
-        "scripts/sc/tests/tc_d1_cer/test_s42.py",
-        "scripts/sc/tests/tc_d1_cer/test_s43.py",
-        "scripts/sc/tests/tc_d1_cer/test_s44.py",
-    }
-    for contract in contracts.values():
-        hint = contract.get("slice_hint") if isinstance(contract, Mapping) else None
-        if not isinstance(hint, dict):
-            continue
-        commands = {part for argv in hint.get("validation_commands", []) if isinstance(argv, list)
-                    for part in argv if isinstance(part, str)}
-        planned = set(hint.get("planned_new_files") or [])
-        for snapshot in hint.get("execution_snapshot_paths") or []:
-            if (isinstance(snapshot, str) and snapshot in allowed_planned
-                    and snapshot in commands and snapshot not in planned):
-                planned.add(snapshot)
-        hint["planned_new_files"] = sorted(planned)
     # Validate the existing inline contract shape after the narrowly scoped
     # planned-file normalization; no alternate compiler schema is accepted.
     group._project_current_output({"obligation_contracts": contracts}, {
@@ -866,8 +841,8 @@ def install(repair: Mapping[str, Any]) -> None:
         }
         digest = group.sc.sha256_value(receipt).removeprefix("sha256:")
         target = Path(out_dir) / ".compiler-work" / "candidate-repairs" / (digest + ".json")
-        if target.exists():
-            if json.loads(target.read_text(encoding="utf-8")) != receipt:
+        if group.sc._artifact_io_path(target).exists():
+            if json.loads(group.sc._artifact_io_path(target).read_text(encoding="utf-8")) != receipt:
                 raise ValueError("V3 candidate repair projection is not append-only")
         else:
             group.sc.atomic_json(target, receipt)
@@ -896,7 +871,7 @@ def validate_active_input(source_index, *, root=None, companions=()):
         for companion in companions:
             path = Path(companion).resolve()
             identity = (path.relative_to(Path(root).resolve()).as_posix(),
-                        group.sc.sha256_bytes(path.read_bytes()))
+                        group.sc.sha256_bytes(group.sc._artifact_io_path(path).read_bytes()))
             if identity not in bound:
                 raise ValueError("V3 repair source-index does not bind complete companion bytes")
     if (_ACTIVE_PATH_REPAIR is not None
@@ -961,8 +936,8 @@ def apply_early_test_paths(root, out_dir, stage, payload, value):
                "output_sha256": group.sc.sha256_value(result),
                "applied_obligation_ids": sorted(targets)}
     target = Path(out_dir) / ".compiler-work/test-path-repairs" / (group.sc.sha256_value(receipt)[7:] + ".json")
-    if target.exists():
-        if json.loads(target.read_text(encoding="utf-8")) != receipt:
+    if group.sc._artifact_io_path(target).exists():
+        if json.loads(group.sc._artifact_io_path(target).read_text(encoding="utf-8")) != receipt:
             raise ValueError("V3 test path repair receipt is not append-only")
     else:
         group.sc.atomic_json(target, receipt)

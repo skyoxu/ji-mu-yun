@@ -36,12 +36,15 @@ class _Q7OriginalChecks:
         self.jobs = {}
         self.gates = set()
         self.seals = {}
+        self.ancestor_identity_only = set()
         self.inventory_watched = False
 
     def _watch(self, path):
         path = Path(os.path.abspath(path))
         if path not in self.seals:
             self.seals[path] = self._stamp(path)
+        # An explicitly consumed path always retains its full original seal.
+        self.ancestor_identity_only.discard(path)
         # Directory seals detect additions/removals/replacements as well as
         # edits to existing inputs. Do not watch unrelated /tmp or / globally.
         if path == self.workspace:
@@ -50,6 +53,15 @@ class _Q7OriginalChecks:
         while parent != parent.parent and str(parent) not in {"/tmp", "/workspace"}:
             if parent not in self.seals:
                 self.seals[parent] = self._stamp(parent)
+                if not parent.is_relative_to(self.workspace) and parent != path.parent:
+                    # Higher external ancestors are replacement boundaries, not
+                    # input inventories. Their unrelated siblings may change.
+                    self.ancestor_identity_only.add(parent)
+            if parent == path.parent:
+                # An actual input's directory remains an inventory boundary for
+                # late dependency additions. Promote a previously seen ancestor
+                # without refreshing its original seal or hiding an earlier change.
+                self.ancestor_identity_only.discard(parent)
             if parent == self.workspace:
                 break
             parent = parent.parent
@@ -132,8 +144,17 @@ class _Q7OriginalChecks:
             self.completed("original:" + key)
         if sha256_value(execution_environment()) != self.environment:
             raise ValueError(f"{self.label} environment changed during validation")
-        if any(self._stamp(path) != stamp for path, stamp in self.seals.items()):
-            raise ValueError(f"{self.label} original/input changed during validation")
+        for path, before in self.seals.items():
+            after = self._stamp(path)
+            changed = after != before
+            if path in self.ancestor_identity_only and before is not None and after is not None:
+                # Keep device, object identity and type/mode, including replacement
+                # or reparse changes. Explicit files and workspace inventories keep
+                # all size/time seals and their ordinary content revalidation.
+                changed = after[:3] != before[:3]
+            if changed:
+                raise ValueError(f"{self.label} original/input changed during validation: "
+                                 f"{path} (before={before!r}, after={after!r})")
 
 
 def _git_changed_paths(workspace: Path, source_commit: str, root_path: str, *, exclude_transport: bool = True) -> set[str]:

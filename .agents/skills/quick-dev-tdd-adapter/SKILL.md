@@ -40,9 +40,7 @@ The stable CLI defaults to deterministic Q1 preflight. `--recommendation-only` i
 
 ## Evidence Ownership
 
-The public entry checks content-bound regression admission before Q0/Q1 or any
-worker. Unadmitted, changed or corrupt Skill/code/schema/shared-dependency
-inputs fail closed. Use [baseline maintenance](../../../docs/workflows/toolchain-skill-baseline.md)
+Skill admission binds this package’s own instructions, built-in references, schemas, assets and runtime helpers (excluding test modules). External runners, requirements, task extensions and Knowledge have separate validation and freshness checks; changes to those components never expire this Skill admission or require its fingerprint publication. A component failure blocks the affected execution with its own diagnostic. Repository workflow links describe external interfaces, not additional Skill-owned bytes. Use [baseline maintenance](../../../docs/workflows/toolchain-skill-baseline.md)
 to test a candidate; that authenticated fixture-only route cannot authorize a
 formal task or bypass RED, Q4, Q7, Q8 or Acceptance.
 
@@ -152,3 +150,67 @@ Quality metadata is [non-authorizing](skill-quality.v1.json); it preserves every
 ```
 
 The sidecar contains exactly three primary route examples, explicit public-entry setup and typed results. Static pass grants no execution or completion authority.
+
+## Controlled owned-tool fixtures
+
+The RED entry guard supports one bounded Python CLI fixture form: a direct literal `subprocess.run([sys.executable, <declared owner>, <literal options and str(tmp_path / ...) paths>], cwd=".", shell=False, check=False, capture_output=True, text=True)` call in an ordinary pytest test using its built-in fresh `tmp_path`. Freeze the owner and complete supported local import closure. Custom fixture overrides, dynamic loading, escaping/symbolic paths and unsupported bindings reject. Immediately after the call, `if result.returncode not in {0, 1} or result.stderr: raise RuntimeError(...)` separates harness errors from the CLI contract's behavioral 0/1 results. Only contained fixture filenames/data and direct assertions about the current child output may mention plan/status bytes; reading real completion evidence still rejects. CER markers and a real outer product AssertionError remain necessary for RED. Static binding, a child result or fixture status never grants completion; existing Q6/Q7/Q8 and execution-sharing rules retain authority.
+
+## Task extensions and evidence ledger
+
+Keep task-specific order, capability witnesses, exact paths/selectors, fixtures
+and evidence links in versioned task data. Use the existing source-scope,
+handoff, contract repair and controlled argv inputs first. An extension grants
+no permission, runtime-role, oracle, RED, Q7/Q8, terminal or Acceptance override.
+Freeze actual transitive code/tool/configuration/data/environment inputs using
+the existing execution owner. Incomplete closure grants no reuse conclusion.
+
+Use the task's append-only auxiliary ledger to bind plan/slice bytes, source
+revision/dirty inputs, tool admission and environment. Keep source facts,
+historical originals, current native validation and unknown blockers separate.
+Record execution order with its version/rationale separately from formal
+dependencies. Never infer a hard dependency from shared writes, an earlier Q7
+or a provider candidate. Preserve missing original receipts as missing. The
+ledger cannot publish native status; reconcile status from its owning receipt.
+
+Knowledge data maintenance belongs to `scripts/knowledge_binding.py`, not this
+Skill. Its `check`/`update` commands verify/bind already valid native publication
+without Skill regression or admission. Native publication retains its existing
+maintainer authorization. Stale or corrupt publication is not fixed by a hash
+edit. Only consumed changed read-set inputs invalidate dependent execution
+evidence; checker/policy/eligibility/selection changes retain their owning gates.
+
+The shared diagnostic owner is `scripts/task_ledger.py`. Read the explicitly
+selected store before choosing work, then append observations after recording
+the original source/evidence. This does not run the plan or validate native status:
+
+```text
+python -B scripts/task_ledger.py show --ledger <logs/task/ledger.v1.json> --slice <slice-id>
+python -B scripts/task_ledger.py record --ledger <logs/task/ledger.v1.json> --slice <slice-id> --observation <task-data/observation.json>
+```
+
+The task importer initializes a complete plan-bound snapshot. `show` checks the
+plan, slice/order coverage, imported inputs and immutable event chain; evidence
+freshness is a byte observation. `record` accepts source changes, located
+evidence, blockers, decisions and next actions, preserving hash-linked originals.
+Do not turn proposal rank, a same-bytes receipt or a ledger observation into a
+formal dependency, execution result or completion gate. A changed plan requires
+a new task import/store; retain the old store. See
+[the ledger and extension contract](../../../docs/workflows/task-ledger-and-extensions.md).
+
+For task artifacts beyond exact path rules, `vdd.task-bindings.v2` references a
+versioned `toolchain.task-extension.v1` manifest. Its explicit code/tool/config/data
+files become frozen read-only dependencies consumed by VDD and Quick Dev. The
+manifest is declarative: it imports no external code, grants no execution or
+reuse authority, and cannot change oracles, roles or forbidden paths. Supported
+platform/Python constraints are checked again on consumption. The actual execution
+owner must still prove runtime closure before reusing any execution.
+
+
+The literal owned-tool fixture route may coexist with a frozen, bounded
+skip-only `conftest.py` collection hook. Every ancestor configuration must be
+an explicit snapshot input and its raw bytes become binding inputs. The
+recognizer reads syntax without importing configuration: fixture/plugin hooks,
+case replacement, xfail and outcome overrides remain unsupported. Local import
+shadowing is rejected. A skipped case still cannot supply native successful
+execution, outer RED or product acceptance. This does not broaden other
+fixture routes or authorize external plugins/environment reuse.

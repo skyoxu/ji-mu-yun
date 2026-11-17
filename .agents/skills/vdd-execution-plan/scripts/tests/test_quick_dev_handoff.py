@@ -28,7 +28,7 @@ TEST_ROOT = 'scripts/sc/tests/tc_d1_cer'
 
 
 def original():
-    return json.loads((ROOT / PRIOR / 'semantic-plan-bundle.v1.json').read_text(encoding='utf-8'))
+    return json.loads(sc._artifact_io_path(ROOT / PRIOR / 'semantic-plan-bundle.v1.json').read_text(encoding='utf-8'))
 
 
 def repaired():
@@ -154,7 +154,7 @@ def test_gate_rejects_reintroduced_defects(mutation, expected):
 def cli_root(tmp_path_factory):
     root = tmp_path_factory.mktemp('r')
     for directory in ['.agents/skills/vdd-execution-plan/scripts', 'scripts/vdd']:
-        shutil.copytree(ROOT / directory, root / directory, ignore=shutil.ignore_patterns('__pycache__', 'tests'))
+        shutil.copytree(sc._artifact_io_path(ROOT / directory), sc._artifact_io_path(root / directory), ignore=shutil.ignore_patterns('__pycache__', 'tests'))
     files = ['AGENTS.md', 'scripts/workflow_unit_budget.py', str(SCOPE / 'assembled-requirements.md')]
     files += [str(PRIOR / name) for name in ['source-index.v1.json', 'compiler-state.v1.json',
         'semantic-plan-bundle.v1.json', 'semantic-alignment.v1.json', 'atomic-recall-alignment.v1.json']]
@@ -162,19 +162,21 @@ def cli_root(tmp_path_factory):
         files += item['production_owners'] + item['execution_snapshot_paths']
     for name in set(files):
         src, dst = ROOT / name, root / name
-        if src.is_file():
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(src, dst)
+        if sc._artifact_io_path(src).is_file():
+            sc._artifact_io_path(dst).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(sc._artifact_io_path(src), sc._artifact_io_path(dst))
     return root
 
 
-def invoke(root):
+def invoke(root, test_root=TEST_ROOT):
     out = PRIOR.parent / 'test-successor/current-plan'
-    result = subprocess.run([sys.executable, 'scripts/vdd/compile_plan.py', '--requirements',
+    argv = [sys.executable, 'scripts/vdd/compile_plan.py', '--requirements',
         str(SCOPE / 'assembled-requirements.md'), '--out-dir', str(out),
-        '--profile', 'self-hosted', '--repair-quick-dev-handoff-from', str(PRIOR)],
-        cwd=root, capture_output=True, encoding='utf-8', timeout=30)
-    return result, root / out
+        '--profile', 'self-hosted', '--repair-quick-dev-handoff-from', str(PRIOR)]
+    if test_root is not None:
+        argv += ['--handoff-test-root', test_root]
+    result = subprocess.run(argv, cwd=root, capture_output=True, encoding='utf-8', timeout=30)
+    return result, sc._artifact_io_path(root / out)
 
 
 def test_public_cli_publishes_checked_successor_without_worker(cli_root):
@@ -196,11 +198,12 @@ def test_public_cli_publishes_checked_successor_without_worker(cli_root):
 @pytest.mark.parametrize('fault', ['source-drift', 'state-hash', 'review'])
 def test_cli_refuses_drift_or_missing_review_without_publishing(cli_root, fault):
     if fault == 'source-drift':
-        path = cli_root / SCOPE / 'assembled-requirements.md'
+        # ADR-0041: mutate the owned fixture through the same physical I/O as its copy.
+        path = sc._artifact_io_path(cli_root / SCOPE / 'assembled-requirements.md')
         path.write_text(path.read_text(encoding='utf-8') + '\nUnreviewed requirement change.\n', encoding='utf-8')
     else:
         name = 'compiler-state.v1.json' if fault == 'state-hash' else 'semantic-alignment.v1.json'
-        path = cli_root / PRIOR / name
+        path = sc._artifact_io_path(cli_root / PRIOR / name)
         value = json.loads(path.read_text(encoding='utf-8'))
         if fault == 'state-hash':
             value['semantic_plan_sha256'] = 'sha256:' + '0' * 64
@@ -260,3 +263,14 @@ def test_vdd_handoff_keeps_explicit_trx_fixture_and_ignores_generated_coverage(t
     after_fixture = shared_execution.input_manifest(tmp_path, bundle, descriptor)
     assert shared_execution.invalidation_reason(before, after_fixture) == (
         'reuse-dependency-content-changed:consumer/TestResults/expected.trx')
+
+
+def test_public_cli_requires_explicit_root_for_ambiguous_predecessor_tests(cli_root):
+    """ADR-0041: no implicit business-directory default or publication grant."""
+    result, out = invoke(cli_root, test_root=None)
+    assert result.returncode != 0
+    observed = json.loads(result.stdout.splitlines()[-1])
+    assert observed['status'] == 'repair-vdd'
+    assert 'unique declared test or explicit task test root required' in observed['reason']
+    assert not (out / 'compiler-state.v1.json').exists()
+    assert not (out / 'semantic-plan-bundle.v1.json').exists()

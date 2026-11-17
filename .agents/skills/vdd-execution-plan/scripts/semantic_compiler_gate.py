@@ -174,7 +174,7 @@ def _write_worker_receipt(
     path = out_dir / ".compiler-work" / "worker-receipts" / (
         f"{stage}-{input_sha[7:19]}-{prompt_sha[7:19]}.json"
     )
-    if not path.exists():
+    if not sc._artifact_io_path(path).exists():
         sc.atomic_json(path, receipt)
 
 
@@ -215,7 +215,7 @@ def normative_invoke_worker(
                     planned = set(hint.get("planned_new_files", []) if isinstance(hint, Mapping) else [])
                     allowed = set(hint.get("allowed_write_paths", []) if isinstance(hint, Mapping) else [])
                     for owner in (hint.get("production_owners", []) if isinstance(hint, Mapping) else []):
-                        if (isinstance(owner, str) and not (root / owner).is_file()
+                        if (isinstance(owner, str) and not (sc._artifact_io_path(root / owner)).is_file()
                                 and not (
                                     owner in _PACKAGE_A_PLANNED_PRODUCTION
                                     or owner in _PACKAGE_A_PLANNED_TEST_PATHS
@@ -501,6 +501,8 @@ def partition_slices_with_preflight(
 def validate_semantic_bundle_with_preflight(bundle: Mapping[str, Any]) -> tuple[bool, list[str]]:
     from semantic_phase_source_scope import validate_active_bundle
     validate_active_bundle(bundle)
+    import task_bindings
+    task_bindings.validate_bundle(None, bundle)
     valid, findings = _ORIGINAL_VALIDATE_SEMANTIC_BUNDLE(bundle)
     findings = list(findings)
     for label in ("acceptances", "slices"):
@@ -552,11 +554,11 @@ def _resolved_atomic_recall_worker(*, root, out_dir, payload, prompt, worker_cac
                 "input_sha256": sc.sha256_value(payload), "prompt_sha256": sc.sha256_value(prompt)}
     path = Path(out_dir) / ".compiler-work" / "resolved-atomic-recall" / (sc.sha256_value(identity).split(":")[-1] + ".json")
     repair_path = path.with_name(path.stem + "-schema-repair" + path.suffix)
-    cached = path.is_file()
+    cached = sc._artifact_io_path(path).is_file()
     selected_path = path
     repair_required = False
     if cached:
-        receipt = json.loads(path.read_text(encoding="utf-8"))
+        receipt = json.loads(sc._artifact_io_path(path).read_text(encoding="utf-8"))
         if not isinstance(receipt, Mapping) or any(receipt.get(k) != v for k, v in identity.items()):
             raise ValueError("resolved atomic recall identity mismatch")
         raw = receipt.get("result")
@@ -571,10 +573,10 @@ def _resolved_atomic_recall_worker(*, root, out_dir, payload, prompt, worker_cac
             path = path.parent / (sc.sha256_value(identity).split(":")[-1] + ".json")
             selected_path = path
             repair_path = path.with_name(path.stem + "-schema-repair" + path.suffix)
-            cached = path.is_file()
+            cached = sc._artifact_io_path(path).is_file()
             raw = None
             if cached:
-                receipt = json.loads(path.read_text(encoding="utf-8"))
+                receipt = json.loads(sc._artifact_io_path(path).read_text(encoding="utf-8"))
                 if not isinstance(receipt, Mapping) or any(receipt.get(k) != v for k, v in identity.items()):
                     raise ValueError("resolved atomic recall retry identity mismatch")
                 raw = receipt.get("result")
@@ -588,8 +590,8 @@ def _resolved_atomic_recall_worker(*, root, out_dir, payload, prompt, worker_cac
             cached = False
             repair_required = True
             selected_path = repair_path
-            if repair_path.is_file():
-                receipt = json.loads(repair_path.read_text(encoding="utf-8"))
+            if sc._artifact_io_path(repair_path).is_file():
+                receipt = json.loads(sc._artifact_io_path(repair_path).read_text(encoding="utf-8"))
                 if not isinstance(receipt, Mapping) or any(receipt.get(k) != v for k, v in identity.items()):
                     raise ValueError("resolved atomic recall repair identity mismatch")
                 raw = receipt.get("result")
@@ -794,23 +796,23 @@ def _completed_resume(
 ) -> dict[str, Any] | None:
     state_path = out_dir / "compiler-state.v1.json"
     bundle_path = out_dir / "semantic-plan-bundle.v1.json"
-    if not state_path.is_file() or not bundle_path.is_file():
+    if not sc._artifact_io_path(state_path).is_file() or not sc._artifact_io_path(bundle_path).is_file():
         return None
-    state = json.loads(state_path.read_text(encoding="utf-8"))
+    state = json.loads(sc._artifact_io_path(state_path).read_text(encoding="utf-8"))
     if not isinstance(state, Mapping) or state.get("state") != "plan-ready":
         return None
-    bundle = json.loads(bundle_path.read_text(encoding="utf-8"))
+    bundle = json.loads(sc._artifact_io_path(bundle_path).read_text(encoding="utf-8"))
     if not isinstance(bundle, Mapping):
         return None
     source_index_path = out_dir / "source-index.v1.json"
-    if not source_index_path.is_file():
+    if not sc._artifact_io_path(source_index_path).is_file():
         return {
             "status": "repair-vdd",
             "stage": "resume-context",
             "reason": "completed plan is missing its bound source index",
             "resume_strategy": "context-mismatch",
         }
-    prior_source_index = json.loads(source_index_path.read_text(encoding="utf-8"))
+    prior_source_index = json.loads(sc._artifact_io_path(source_index_path).read_text(encoding="utf-8"))
     if not isinstance(prior_source_index, Mapping):
         raise ValueError("resume found malformed source index")
     if prior_source_index.get("sha256") != source_index_sha256:
@@ -832,6 +834,8 @@ def _completed_resume(
         raise ValueError("resume found semantic bundle hash drift")
     from semantic_phase_source_scope import validate_active_bundle
     validate_active_bundle(bundle)
+    import task_bindings
+    task_bindings.validate_bundle(None, bundle)
     valid, findings = validate_semantic_bundle_with_preflight(bundle)
     if not valid:
         raise ValueError("resume found invalid completed bundle: " + ",".join(findings))

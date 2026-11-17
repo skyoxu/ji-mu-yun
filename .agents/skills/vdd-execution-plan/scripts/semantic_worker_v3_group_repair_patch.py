@@ -799,7 +799,10 @@ def _project_current_output(value: Mapping[str, Any], refs_by_oid: Mapping[str, 
     # Preserve that deterministic internal form; legacy group wire remains
     # rejected below and worker/cache boundaries still require inline keys.
     if set(value) == {"acceptances", "failure_intents", "slice_hints"}:
-        return dict(value)
+        # ADR-0041: identical generic owner/write projection for the internal
+        # and inline forms. Existing source-scope prohibitions remain intact.
+        from semantic_worker_v3_write_set_projection_patch import normalize_projected_owner_write_sets
+        return normalize_projected_owner_write_sets(dict(value))
     if set(value) != {"obligation_contracts"}:
         raise ValueError("V3 current repair output requires inline obligation_contracts")
     # Keep the installed owner/write-set projection wrapper on the live path.

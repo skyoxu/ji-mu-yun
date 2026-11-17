@@ -21,15 +21,23 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[4]
 sys.path[:0] = [str(ROOT), str(ROOT / 'scripts/python')]
+from scripts.skill_baseline import _cleanup_io_path
 import _knowledge_locator_core as core
 import knowledge_locator as cli
 from scripts.toolchain.knowledge_query import adapter
 
 
+def _read_fixture_bytes(path):
+    # ADR-0041/0048: change physical IO spelling only; retain the logical source.
+    return _cleanup_io_path(path, force=True).read_bytes()
+
+
 def _put(root, relative, payload):
     target = root / relative
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_bytes(payload)
+    # ADR-0048/0041: retain the logical return value and every original byte.
+    physical = _cleanup_io_path(target, force=True)
+    physical.parent.mkdir(parents=True, exist_ok=True)
+    physical.write_bytes(payload)
     return target
 
 
@@ -159,6 +167,9 @@ def test_contract_ca335d988af5(tmp_path, monkeypatch, capsys, scenario, status, 
 
 def _copy_published_fixture(source, destination, **kwargs):
     """Share only the fixture index; Git writers replace it via index.lock."""
+    logical_destination = destination
+    source = _cleanup_io_path(source, force=True)
+    destination = _cleanup_io_path(destination, force=True)
     index = Path(source) / '.git/index'
     def copy_file(src, dst):
         if Path(src) == index and not Path(src).is_symlink():
@@ -168,7 +179,8 @@ def _copy_published_fixture(source, destination, **kwargs):
             except OSError:
                 pass
         return shutil.copy2(src, dst)
-    return shutil.copytree(source, destination, copy_function=copy_file, **kwargs)
+    shutil.copytree(source, destination, copy_function=copy_file, **kwargs)
+    return logical_destination
 
 
 _PUBLISHED_FIXTURE_MAIN = '25580d700da91d2702fd234a024a616d55419f90'
@@ -4229,7 +4241,7 @@ def test_planning_fixture_materialization_keeps_all_committed_sources(published_
             eligible_module_ids=core._projection_for(request,catalog,policy,projection))['candidates']
         needed.update(row['path'] for row in rows)
     originals = {name:subprocess.check_output(['git','-C',str(ROOT),'cat-file','blob',commit+':'+name]) for name in needed}
-    assert originals and all((root/name).read_bytes()==raw for name,raw in originals.items())
+    assert originals and all(_read_fixture_bytes(root/name)==raw for name,raw in originals.items())
     launches=[];original=subprocess.Popen
     def launch(argv,*args,**kwargs):
         launches.append(argv);return original(argv,*args,**kwargs)
@@ -4237,7 +4249,7 @@ def test_planning_fixture_materialization_keeps_all_committed_sources(published_
     destination=tmp_path/'transport-parity'
     _materialize_planning_sources(ROOT,destination,commit,needed)
     assert launches==[['git','-C',str(ROOT),'cat-file','--batch']]
-    assert {name:(destination/name).read_bytes() for name in needed}==originals
+    assert {name:_read_fixture_bytes(destination/name) for name in needed}==originals
 
 
 @pytest.mark.parametrize('wire', [b'bad header\n', b'a'*40+b' missing\n',
@@ -4261,3 +4273,164 @@ def test_planning_materialization_keeps_original_timeout(tmp_path, monkeypatch):
     with pytest.raises(subprocess.TimeoutExpired):
         _materialize_planning_sources(ROOT,destination,'a'*40,['source.md'])
     assert not destination.exists()
+
+
+@pytest.mark.parametrize('relative', ['short.md', '/'.join(['x' * 80] * 4 + ['source.md'])])
+def test_fixture_physical_io_preserves_logical_path_and_exact_bytes(tmp_path, relative):
+    """ADR-0041/0048: both ordinary and long paths retain every source byte."""
+    expected = b'\x00source bytes\r\n\xff'
+    actual = _put(tmp_path, relative, expected)
+    assert actual == tmp_path / relative
+    assert not str(actual).startswith('\\\\?\\')
+    assert _read_fixture_bytes(actual) == expected
+
+
+@pytest.mark.parametrize('long_path', [False, True])
+@pytest.mark.parametrize('hardlink_unavailable', [False, True])
+def test_published_fixture_copy_preserves_long_physical_io(tmp_path, monkeypatch,
+                                                         long_path, hardlink_unavailable):
+    """ADR-0041/0048: physical path spelling keeps byte and isolation guards."""
+    source, destination = tmp_path / 'base', tmp_path / 'copy'
+    relative = '/'.join(['x' * 80] * 4 + ['source.bin']) if long_path else 'source.bin'
+    expected = b'\x00complete source bytes\r\n\xff'
+    _put(source, relative, expected)
+    _put(source, '.git/index', b'Complete independent fixture index')
+    if hardlink_unavailable:
+        def no_link(*args, **kwargs):
+            raise OSError('Hardlinks unavailable on fixture filesystem')
+        monkeypatch.setattr(os, 'link', no_link)
+    result = _copy_published_fixture(source, destination)
+    assert result == destination
+    assert not str(result).startswith('\\\\?\\')
+    assert _read_fixture_bytes(destination / relative) == expected
+    assert _read_fixture_bytes(destination / '.git/index') == _read_fixture_bytes(source / '.git/index')
+    assert not os.path.samefile(_cleanup_io_path(source / relative, force=True),
+                                _cleanup_io_path(destination / relative, force=True))
+    _put(destination, relative, b'Changed isolated source')
+    assert _read_fixture_bytes(source / relative) == expected
+    if hardlink_unavailable:
+        assert not os.path.samefile(source / '.git/index', destination / '.git/index')
+        _put(destination, '.git/index', b'Changed isolated index')
+        assert _read_fixture_bytes(source / '.git/index') == b'Complete independent fixture index'
+
+
+@pytest.mark.parametrize('fault', ['none', 'missing', 'nonblob', 'truncated', 'separator', 'extra', 'exit'])
+def test_source_hash_transport_is_bounded_complete_and_fail_closed(monkeypatch, tmp_path, fault):
+    """ADR-0044: all actual bytes are hashed; bad transport never yields partial trust."""
+    sources = [b'x' * (65536 * 3 + 7), b'']
+    wire = b''.join(b'a' * 40 + b' blob ' + str(len(blob)).encode() + b'\n' + blob + b'\n' for blob in sources)
+    if fault == 'missing': wire = b'file missing\n'
+    elif fault == 'nonblob': wire = wire.replace(b' blob ', b' tree ', 1)
+    elif fault == 'truncated': wire = wire[:60]
+    elif fault == 'separator': wire = wire[:-1] + b'x'
+    elif fault == 'extra': wire += b'unexpected'
+
+    class Reader(io.BytesIO):
+        def read(self, size=-1):
+            assert 0 < size <= 65536, 'Whole snapshot/blob reads are forbidden'
+            return super().read(size)
+
+    class Child:
+        def __init__(self):
+            self.stdin = io.BytesIO()
+            self.stdout = Reader(wire)
+            self.code = None
+            self.killed = False
+        def wait(self, timeout):
+            assert timeout == 10
+            self.code = 1 if fault == 'exit' or self.killed else 0
+            return self.code
+        def poll(self): return self.code
+        def kill(self): self.killed = True; self.code = -1
+
+    child = Child()
+    monkeypatch.setattr(core.subprocess, 'Popen', lambda *a, **k: child)
+    monkeypatch.setattr(core.subprocess, 'run', lambda *a, **k: type('Result', (), {'returncode': 0})())
+    catalog = {'source_snapshot': {'ref': 'refs/heads/main', 'commit': 'b' * 40,
+        'sources': [{'path': 'docs/one.md', 'sha256': '0' * 64}, {'path': 'docs/two.md', 'sha256': '0' * 64}]}}
+    result = core._main_source_hashes(tmp_path, catalog, 'b' * 40)
+    expected = {'docs/one.md': hashlib.sha256(sources[0]).hexdigest(), 'docs/two.md': hashlib.sha256(sources[1]).hexdigest()}
+    assert result == (expected if fault == 'none' else {})
+    assert child.stdin.closed and child.stdout.closed
+    assert child.poll() is not None
+
+
+def test_evaluation_case_reuses_only_immutable_bytes_and_checks_each_claim(monkeypatch, tmp_path):
+    """ADR-0044: transport reuse cannot hide a conflicting row's hash claim."""
+    import evaluate_knowledge_queries as evaluation
+    payload = b'# Title\n\n\nActual semantic evidence\n'
+    calls = []
+    class Batch:
+        def __init__(self, root, commit): assert root == tmp_path and commit == 'b' * 40
+        def __enter__(self): return self
+        def __exit__(self, *args): pass
+        def read(self, path): calls.append(path); return payload
+    monkeypatch.setattr(evaluation, 'CommittedBlobBatch', Batch)
+    candidates = [{'module_id': 'expected', 'path': 'docs/source.md', 'read_set': [
+        {'path': 'docs/source.md', 'source_sha256': hashlib.sha256(payload).hexdigest(), 'role': 'primary'},
+        {'path': 'docs/source.md', 'source_sha256': '0' * 64, 'role': 'resource'}]}]
+    for _ in range(2):
+        failures, verified, evidence = evaluation._check_hashes_and_terms(tmp_path, 'b' * 40, candidates, 'expected', ['semantic'])
+        assert failures == ['source hash mismatch: docs/source.md']
+        assert verified == 1
+        assert evidence['semantic']
+    assert calls == ['docs/source.md', 'docs/source.md'], 'One read per case, no cross-case cache'
+
+
+@pytest.mark.parametrize('fault', ['write-broken-pipe','close-broken-pipe','cleanup-close-broken-pipe','wait-timeout'])
+def test_interrupted_source_transport_blocks_and_closes_both_pipes(monkeypatch,tmp_path,fault):
+    class Input(io.BytesIO):
+        def write(self, data):
+            if fault=='write-broken-pipe':raise BrokenPipeError('Controlled source transport interruption')
+            return super().write(data)
+        def close(self):
+            was_closed=self.closed
+            super().close()
+            if fault in {'close-broken-pipe','cleanup-close-broken-pipe'} and not was_closed:
+                raise BrokenPipeError('Controlled flush failure while closing stdin')
+    class Child:
+        def __init__(self):
+            self.stdin=Input();self.stdout=io.BytesIO(b'invalid\n' if fault=='cleanup-close-broken-pipe' else b'a'*40+b' blob 1\nx\n');self.code=None;self.killed=False;self.waits=0
+        def poll(self):return self.code
+        def kill(self):self.killed=True;self.code=-1
+        def wait(self,timeout):
+            self.waits+=1
+            if fault=='wait-timeout' and self.waits==1:raise core.subprocess.TimeoutExpired('git',timeout)
+            self.code=-1 if self.killed else 0
+            return self.code
+    child=Child()
+    monkeypatch.setattr(core.subprocess,'Popen',lambda *a,**k:child)
+    monkeypatch.setattr(core.subprocess,'run',lambda *a,**k:type('Result',(),{'returncode':0})())
+    catalog={'source_snapshot':{'ref':'refs/heads/main','commit':'b'*40,
+        'sources':[{'path':'docs/source.md','sha256':'0'*64}]}}
+    try:
+        result=core._main_source_hashes(tmp_path,catalog,'b'*40)
+    finally:
+        assert child.stdin.closed and child.stdout.closed,'A broken stdin close cannot leak the read pipe'
+        assert child.poll() is not None,'The actual child outcome must be observed or killed'
+    assert result=={},'Interrupted source reads cannot authorize freshness'
+
+@pytest.mark.parametrize('path',['line\nbreak.md','carriage\rreturn.md','nul\0path.md'])
+def test_source_path_outside_batch_protocol_is_rejected_before_launch(monkeypatch,tmp_path,path):
+    monkeypatch.setattr(core.subprocess,'run',lambda *a,**k:type('Result',(),{'returncode':0})())
+    def forbidden(*args,**kwargs):raise AssertionError('Ambiguous source names must not launch Git batch')
+    monkeypatch.setattr(core.subprocess,'Popen',forbidden)
+    catalog={'source_snapshot':{'ref':'refs/heads/main','commit':'b'*40,'sources':[{'path':path,'sha256':'0'*64}]}}
+    assert core._main_source_hashes(tmp_path,catalog,'b'*40)=={}
+
+def test_real_early_git_transport_exit_blocks_without_leaking_handles(monkeypatch,tmp_path):
+    """ADR-0044: an actual exited process cannot produce a valid source map."""
+    actual_popen=core.subprocess.Popen
+    children=[]
+    def exited(*args,**kwargs):
+        child=actual_popen([sys.executable,'-B','-c','import sys;sys.exit(9)'],**kwargs)
+        children.append(child)
+        return child
+    monkeypatch.setattr(core.subprocess,'Popen',exited)
+    monkeypatch.setattr(core.subprocess,'run',lambda *a,**k:type('Result',(),{'returncode':0})())
+    catalog={'source_snapshot':{'ref':'refs/heads/main','commit':'b'*40,
+        'sources':[{'path':'docs/'+'x'*100000+'.md','sha256':'0'*64}]}}
+    assert core._main_source_hashes(tmp_path,catalog,'b'*40)=={}
+    assert len(children)==1
+    assert children[0].poll() is not None and children[0].returncode!=0
+    assert children[0].stdin.closed and children[0].stdout.closed

@@ -57,9 +57,95 @@ def test_global_timeout_stops_child_and_descendant_and_keeps_checkpoint(tmp_path
 
 
 
+def _fixture_creation_time(handle):
+    """Bind a genuine retained Windows process handle to its creation time."""
+    import ctypes
+    api = ctypes.WinDLL('kernel32', use_last_error=True)
+    api.GetProcessTimes.argtypes = [ctypes.c_void_p] + [ctypes.POINTER(ctypes.c_ulonglong)] * 4
+    api.GetProcessTimes.restype = ctypes.c_int
+    values = [ctypes.c_ulonglong() for _ in range(4)]
+    if not api.GetProcessTimes(int(handle), *(ctypes.byref(value) for value in values)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    return values[0].value
+
+
+def _cleanup_owned_fixture_child(identity):
+    """Never signal a recycled PID or suppress an unconfirmed Windows exit."""
+    if os.name != 'nt':
+        import signal
+        try:
+            os.kill(identity['pid'], signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+        return
+    import ctypes
+    api = ctypes.WinDLL('kernel32', use_last_error=True)
+    api.OpenProcess.argtypes = [ctypes.c_uint32, ctypes.c_int, ctypes.c_uint32]
+    api.OpenProcess.restype = ctypes.c_void_p
+    api.CloseHandle.argtypes = [ctypes.c_void_p]
+    api.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+    api.WaitForSingleObject.restype = ctypes.c_uint32
+    api.TerminateProcess.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+    api.TerminateProcess.restype = ctypes.c_int
+    handle = api.OpenProcess(0x100000 | 0x1000, False, identity['pid'])
+    if not handle:
+        error = ctypes.get_last_error()
+        if error == 87:
+            return
+        raise ctypes.WinError(error)
+    terminate = None
+    try:
+        if _fixture_creation_time(handle) != identity['creation']:
+            raise RuntimeError('Fixture PID identity changed; refusing cleanup')
+        if api.WaitForSingleObject(handle, 0) == 0:
+            return
+        terminate = api.OpenProcess(0x1 | 0x100000 | 0x1000, False, identity['pid'])
+        if not terminate:
+            error = ctypes.get_last_error()
+            if api.WaitForSingleObject(handle, 5000) == 0:
+                return
+            raise ctypes.WinError(error)
+        if _fixture_creation_time(terminate) != identity['creation']:
+            raise RuntimeError('Fixture PID identity changed; refusing termination')
+        if not api.TerminateProcess(terminate, 1):
+            error = ctypes.get_last_error()
+            if api.WaitForSingleObject(handle, 5000) != 0:
+                raise ctypes.WinError(error)
+        if api.WaitForSingleObject(handle, 5000) != 0:
+            raise RuntimeError('Fixture cleanup remains unconfirmed')
+    finally:
+        if terminate:
+            api.CloseHandle(terminate)
+        api.CloseHandle(handle)
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='Windows process identity handles')
+@pytest.mark.parametrize('state', ['live', 'exited', 'wrong-creation'])
+def test_fixture_child_cleanup_binds_creation_and_confirms_exit(state):
+    process = watchdog.subprocess.Popen([sys.executable, '-c', 'import time;time.sleep(30)'],
+                                       stdout=watchdog.subprocess.DEVNULL,
+                                       stderr=watchdog.subprocess.DEVNULL)
+    identity = {'pid': process.pid, 'creation': _fixture_creation_time(process._handle)}
+    try:
+        if state == 'wrong-creation':
+            with pytest.raises(RuntimeError, match='identity changed'):
+                _cleanup_owned_fixture_child(dict(identity, creation=identity['creation'] + 1))
+            assert process.poll() is None
+        else:
+            if state == 'exited':
+                process.terminate()
+                process.wait(timeout=5)
+            _cleanup_owned_fixture_child(identity)
+            assert process.wait(timeout=5) is not None
+    finally:
+        if process.poll() is None:
+            process.terminate()
+            process.wait(timeout=5)
+
+
 def test_timeout_stops_separate_session_descendant_and_preserves_unrelated_process(tmp_path):
     """ADR-0041: a supervisor's independent child is still part of its owned tree."""
-    import signal
+    import inspect
     heartbeat = tmp_path / "owned-heartbeat"
     unrelated_heartbeat = tmp_path / "unrelated-heartbeat"
     pid_file = tmp_path / "owned-child.pid"
@@ -68,11 +154,11 @@ def test_timeout_stops_separate_session_descendant_and_preserves_unrelated_proce
     unrelated = watchdog.subprocess.Popen([sys.executable, "-c", writer, str(unrelated_heartbeat)],
                                          cwd=tmp_path, stdout=watchdog.subprocess.DEVNULL,
                                          stderr=watchdog.subprocess.DEVNULL)
-    command = ("import os,pathlib,subprocess,sys,time; "
+    command = (inspect.getsource(_fixture_creation_time) + "\nimport json; " + "import os,pathlib,subprocess,sys,time; "
                "opts={'start_new_session':True} if os.name!='nt' else "
                "{'creationflags':subprocess.CREATE_NEW_PROCESS_GROUP}; "
                f"p=subprocess.Popen([sys.executable,'-c',{writer!r},{str(heartbeat)!r}],**opts); "
-               f"pathlib.Path({str(pid_file)!r}).write_text(str(p.pid)); time.sleep(30)")
+               f"pathlib.Path({str(pid_file)!r}).write_text(json.dumps(dict(pid=p.pid, creation=_fixture_creation_time(p._handle) if os.name=='nt' else None))); time.sleep(30)")
     try:
         result = watchdog.run_compiler([sys.executable, "-c", command], cwd=tmp_path,
                                        run_dir=tmp_path, timeout_seconds=1)
@@ -90,13 +176,7 @@ def test_timeout_stops_separate_session_descendant_and_preserves_unrelated_proce
         # cleanup when exercising the old failing implementation.
         try:
             if pid_file.exists():
-                try:
-                    os.kill(int(pid_file.read_text()), signal.SIGTERM)
-                except ProcessLookupError:
-                    pass
-                except OSError as exc:
-                    if os.name != 'nt' or getattr(exc, 'winerror', None) != 87:
-                        raise
+                _cleanup_owned_fixture_child(json.loads(pid_file.read_text()))
         finally:
             unrelated.terminate()
             unrelated.wait(timeout=5)
@@ -111,12 +191,15 @@ def test_normal_completion_is_not_timeout_and_logs_are_utf8_bytes(tmp_path):
 
 def test_public_cli_writes_structured_result_and_progress_without_backend(tmp_path):
     from test_ch456_compiler_closure import _cache, _repo
+    from test_v3_candidate_contract_repair import _public_cli_fixture
     root, requirements, owner, selector = _repo(tmp_path)
+    # ADR-0041: the real public entry and budget scope belong to this private repo.
+    entry = _public_cli_fixture(root)
     cache = root / "worker-cache.json"
     cache.write_text(json.dumps(_cache(owner, selector)), encoding="utf-8")
     output = root / "compiler-result.json"
     result = watchdog.run_compiler(
-        [sys.executable, str(ROOT / "scripts/vdd/compile_plan.py"),
+        [sys.executable, str(entry),
          "--requirements", str(requirements), "--out-dir", str(root / "plan"),
          "--worker-cache", str(cache), "--result-json", str(output),
          "--repair-timeout-seconds", "900"], cwd=root, run_dir=root, timeout_seconds=10)

@@ -796,3 +796,58 @@ def test_a06_p2_invalid_schema_regex_result(tmp_path, schema_kind, mode):
              and result['authorizes']==[] and result['diagnostics'] and cli==result
              and process.returncode==2 and not process.stderr and str(root) not in process.stdout)
     require(valid, 'F-A9A489B8935D')
+
+
+# ADR-0062 / ADR-0041: the resolved ASCII diagram, not surrounding prose, owns A08.
+def _a08_selected_diagram(tmp_path, reference):
+    root, package, value = dependency_package(tmp_path)
+    value['capabilities']['routing'] = True
+    value['routing'] = {'kind': 'conditional', 'entry': 'input',
+                        'branches': ['typical', 'boundary', 'error'],
+                        'diagram': {'ref': reference}}
+    body = ('## Routes\n\n```text\n[input] -> [typical]\n'
+            '[input] -> [boundary]\n[input] -> [error]\n```\n')
+    target = package / reference.split('#', 1)[0]
+    original = target.read_text(encoding='utf-8') if target.exists() else '# Routing source\n'
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(original + '\n' + body + '\n## Unrelated prose\n', encoding='utf-8')
+    write_contract(package, value)
+    return root, package, target, value
+
+
+@pytest.mark.parametrize('reference', ['SKILL.md#routes', 'references/routing.md#routes'])
+@pytest.mark.parametrize('position', ['before', 'after'])
+def test_a08_unicode_prose_outside_selected_ascii_diagram_is_valid(tmp_path, reference, position):
+    root, package, target, value = _a08_selected_diagram(tmp_path, reference)
+    source = target.read_text(encoding='utf-8')
+    prose = 'The caller\u2019s independent prose remains UTF-8.\n'
+    if position == 'before':
+        source = source.replace('## Routes\n', prose + '\n## Routes\n', 1)
+    else:
+        source += prose
+    target.write_text(source, encoding='utf-8')
+    args, kwargs = invocation_args(validate_package, root, package)
+    result = validate_package(*args, **kwargs)
+    assert result['status'] == 'pass' and result['exit_code'] == 0
+    assert result['authorizes'] == [] and result['diagnostics'] == []
+
+
+@pytest.mark.parametrize('defect', ['non-ascii-diagram', 'unreachable-branch', 'unknown-branch', 'missing-fragment'])
+def test_a08_selected_diagram_retains_ascii_and_branch_rejection(tmp_path, defect):
+    root, package, target, value = _a08_selected_diagram(tmp_path, 'SKILL.md#routes')
+    source = target.read_text(encoding='utf-8')
+    if defect == 'non-ascii-diagram':
+        source = source.replace('```text\n', '```text\n# non-ASCII diagram \u2019\n', 1)
+    elif defect == 'unreachable-branch':
+        source = source.replace('[input] -> [error]\n', '')
+    elif defect == 'unknown-branch':
+        source = source.replace('[input] -> [error]', '[input] -> [undeclared]')
+    else:
+        value['routing']['diagram']['ref'] = 'SKILL.md#absent'
+        write_contract(package, value)
+    target.write_text(source, encoding='utf-8')
+    args, kwargs = invocation_args(validate_package, root, package)
+    result = validate_package(*args, **kwargs)
+    assert result['status'] == 'fail' and result['exit_code'] == 1 and result['authorizes'] == []
+    assert any(item['rule'] == 'A08' and item['code'] == 'INVALID_ROUTING_DIAGRAM'
+               for item in result['diagnostics'])

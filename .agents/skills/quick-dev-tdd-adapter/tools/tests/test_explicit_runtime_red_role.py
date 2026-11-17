@@ -12,7 +12,8 @@ from semantic_behavior_contract import project_intents
 from semantic_chain_audit import audit_bundle
 from semantic_plan_contract import validate_semantic_bundle
 from case_evidence import contract_for
-PLAN = ROOT / 'execution-plans/2026-08-05-toolchain-core-skill-replay-portability-and-evaluation-seed/repair/round-7/recompilation-4/cer-repair-1/quick-dev-ready/current-plan/semantic-plan-bundle.v1.json'
+from runtime_evidence import artifact_filesystem_path
+PLAN = artifact_filesystem_path(ROOT / 'execution-plans/2026-08-05-toolchain-core-skill-replay-portability-and-evaluation-seed/repair/round-7/recompilation-4/cer-repair-1/quick-dev-ready/current-plan/semantic-plan-bundle.v1.json')
 
 
 def test_real_s1_preserves_other_slices_and_binds_original_marker():
