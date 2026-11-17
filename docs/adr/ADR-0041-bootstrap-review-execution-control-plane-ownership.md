@@ -1774,3 +1774,12 @@ admission remain outside this recovery authority.
 The successor freshness check covers this owner's skill-baseline budget namespace,
 regression cycles and lineages. Other committed historical workflow budget domains
 are retained candidate bytes and are not imported as regression test evidence.
+
+### Frozen budget links in reuse planning (2026-11-17)
+
+Registered frozen-owner links predate the v3 convenience failure/owner flags.
+Their actual current budget and budget lease remain authoritative during reuse
+planning. A missing bank, active reservation, held lease or unresolved failure
+blocks the related selector even when those convenience flags are absent.
+Only the existing original owner's authenticated confirmations and review may
+resolve that failure. Planning never changes these original records or costs.

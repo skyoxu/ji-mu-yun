@@ -641,3 +641,54 @@ def test_readonly_partial_source_catalog_does_not_block_another_original(tmp_pat
     assert len(plan['reusable_claims'])==4
     assert all(a['action']=='reuse' for a in plan['actions'].values())
     assert all(s=={'total':2,'reusable':2,'not_reusable':0,'pending':0} for s in plan['reuse_summary'].values())
+
+
+@pytest.mark.parametrize('fault',['none','failure','reservation','owner','missing','resolved'])
+def test_cli_reuse_plan_preserves_original_frozen_budget_guards(tmp_path,fault):
+    """ADR-0041: old owner bank facts do not need v3 convenience flags."""
+    from contextlib import nullcontext
+    from scripts.tests.test_skill_baseline_continuation import _root,_run,_bank,_session
+    from skill_baseline_scheduler import budget_lease
+    root,candidate,enrolled=_root(tmp_path/'producer',permanent=fault=='failure',flaky=fault=='resolved')
+    result=_run(root,candidate,'original')
+    assert result.returncode==(1 if fault in {'failure','resolved'} else 0),result.stdout+result.stderr
+    if fault=='resolved':
+        import skill_baseline_continuation as continuation
+        previous='original'
+        for name in ['confirmation-one','confirmation-two']:
+            confirmed=_run(root,candidate,name,'--resume-from','logs/'+previous+'/session.json',
+                '--retry-target','tests/test_feature.py')
+            assert confirmed.returncode==1,confirmed.stdout+confirmed.stderr
+            previous=name
+        session=_session(root,previous)
+        protection=put(root,'logs/impact.json','{"kind":"controlled original-owner closure"}')
+        review={'schema':continuation.REVIEW,'candidate_sha256':session['candidate_sha256'],
+            'context_sha256':session['context_sha256'],'authorizes':[],
+            'units':{'quick-dev:0':{'attempts_sha256':api.digest(api.wire(session['units']['quick-dev:0']['attempts'])),
+                'decision':'accept-recorded-intermittency','impact_assessment':'Two real original-owner confirmations retain the intentional fixture failure.',
+                'protection_evidence':[{'path':'logs/impact.json','sha256':api.digest(protection.read_bytes())}]}}}
+        put(root,'logs/review.json',json.dumps(review))
+        accepted=_run(root,candidate,'reviewed','--resume-from','logs/'+previous+'/session.json',
+            '--retry-review','logs/review.json')
+        assert accepted.returncode==0,accepted.stdout+accepted.stderr
+    put(root,'scripts/skill_regression_orchestrator.py',Path(orchestrator.__file__).read_text())
+    put(root,'.gitignore','logs/\n__pycache__/\n.pytest_cache/\n')
+    git(root,'init');git(root,'add','.')
+    git(root,'-c','user.name=Regression Fixture','-c','user.email=fixture@example.invalid',
+        'commit','-m','retained original owner fixture')
+    bank=_bank(root,enrolled)
+    if fault=='reservation':
+        session=_session(root,'original');unit=session['units']['quick-dev:0']['attempts'][0]
+        start=api.read_json(root/unit['artifacts']['budget-start.json']['path'])
+        value=api.read_json(bank);value['active_attempt']=start['active_attempt']
+        bank.write_bytes(api.wire(value))
+    elif fault=='missing':bank.unlink()
+    retained={p.relative_to(root).as_posix():p.read_bytes() for p in (root/'logs').rglob('*') if p.is_file()}
+    owned=budget_lease(api,root,bank.stem,'logs/held-owner') if fault=='owner' else nullcontext()
+    with owned:
+        planned=invoke(root,'orchestrate-plan','--mode','reuse','--target','tests/test_feature.py')
+    value=json.loads(planned.stdout)
+    allowed=fault in {'none','resolved'}
+    assert planned.returncode==(0 if allowed else 1),value.get('actions',value.get('reason'))
+    assert all(a['action']==('execute' if allowed else 'blocked') for a in value['actions'].values())
+    assert {p.relative_to(root).as_posix():p.read_bytes() for p in (root/'logs').rglob('*') if p.is_file()}==retained

@@ -47,6 +47,18 @@ def guard_reuse_history(api,root,obligation,*,executing_cycle=False):
     for row in known_banks(api,root,selector,tid):
         if row.get('read_only_failure') or row.get('applicable_failure') or row.get('owner_held'):
             api.fail('regression-related-original-failure-or-owner')
+        # Frozen owner links predate v3 status flags. Read their actual bank and
+        # lease instead of treating missing convenience fields as settlement.
+        from skill_baseline_continuation import _bank_path
+        bank=_bank_path(api,root,row['bank_key'])
+        if not bank.exists():api.fail('regression-related-original-bank-unavailable')
+        value=api.read_json(bank)
+        lease=bank.parent/'.leases'/(row['bank_key']+'.json')
+        if lease.exists() and api.read_json(lease) not in LEASES.get():
+            api.fail('regression-related-original-owner-held')
+        if 'active_attempt' in value:api.fail('regression-related-original-unsettled')
+        if value.get('failures') and not row.get('resolved_by_original_owner'):
+            api.fail('regression-related-original-failure-needs-original-owner')
 
 
 def _source_references(api,root,locations,cycle,target_ids,*,target_selectors=None):
