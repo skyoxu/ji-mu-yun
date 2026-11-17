@@ -293,7 +293,7 @@ def capture_process(command: list[str], root: Path, timeout: float, *,
     if not isinstance(output_limit, int) or isinstance(output_limit, bool) or not 0 < output_limit <= OUTPUT_LIMIT:
         raise ValueError("execution output budget is outside the bounded adapter")
     timeout = remaining_timeout(timeout, "process-start")
-    with tempfile.TemporaryDirectory(prefix="tc-d1-output-") as directory:
+    with _replay_temporary_directory(prefix="tc-d1-output-") as directory:
         out, err = Path(directory) / "stdout", Path(directory) / "stderr"
         source = Path(directory) / "stdin"
         if input_data is not None and (not isinstance(input_data, bytes) or len(input_data) > OUTPUT_LIMIT):
@@ -307,17 +307,30 @@ def capture_process(command: list[str], root: Path, timeout: float, *,
             try:
                 process_trace(process, command, root, timeout, "started")
                 while process.poll() is None:
+                    job = getattr(process, "_tc_d1_job", None)
+                    if job is not None:
+                        job.observe()
                     if out.stat().st_size + err.stat().st_size > output_limit:
                         raise ValueError("aggregate output budget exhausted")
                     remaining = remaining_timeout(timeout - (time.monotonic() - started), "process-wait")
                     if remaining <= 0:
                         raise subprocess.TimeoutExpired(command, timeout)
                     try:
-                        process.wait(timeout=min(0.05, remaining))
+                        # Pin Windows creation notices before short-lived
+                        # children exit and their PIDs can be reused. Missing
+                        # identities still fail the lifetime coverage check.
+                        process.wait(timeout=min(0.005 if job is not None else 0.05, remaining))
                     except subprocess.TimeoutExpired:
                         pass
             except BaseException as exc:
                 _terminate_owned(process)
+                if isinstance(exc, subprocess.TimeoutExpired):
+                    # Diagnostic bytes remain a failed timeout, never a result.
+                    # Respect the existing aggregate output ceiling.
+                    with out.open("rb") as captured:
+                        exc.output = captured.read(output_limit)
+                    with err.open("rb") as captured:
+                        exc.stderr = captured.read(max(0, output_limit - len(exc.output)))
                 process_trace(process, command, root, timeout, "unsuccessful", diagnostic=str(exc)[:8192], exception=type(exc).__name__)
                 raise
             finally:
@@ -664,7 +677,7 @@ def trusted_validator(root: Path, capability_path: str):
             or frozen.get("allowed_root") != PACKAGE_ROOTS[0]
             or frozen.get("authorizes") != []):
         raise ValueError("historical capability scope changed; independent Trust Approval (C3) is required")
-    with tempfile.TemporaryDirectory(prefix="tc-d1-trusted-validator-") as directory:
+    with _replay_temporary_directory(prefix="tc-d1-trusted-validator-") as directory:
         historical = Path(directory) / "source"
         # Materialize only the closure that the frozen validator actually
         # declares.  SOURCE_ROOTS is the repository-wide consumer closure and
@@ -706,7 +719,7 @@ def isolated_observer_python() -> str:
 
 
 def observed_validator(root: Path, validator: Path, value: dict, target: Path, timeout_ms=None):
-    with tempfile.TemporaryDirectory(prefix="tc-d1-observer-") as directory:
+    with _replay_temporary_directory(prefix="tc-d1-observer-") as directory:
         output, nonce = Path(directory) / "reads.json", secrets.token_hex(24)
         observer = Path(__file__).with_name("skill_replay_observer.py")
         command = [isolated_observer_python(), "-X", "utf8", "-I", "-S", "-B", str(observer), str(validator), str(target), str(output), nonce, *[str(target) if item == "{target}" else item for item in value["probe_args"]]]
@@ -862,7 +875,30 @@ def snapshot(root: Path, target: str, capability_path: str, validator: Path, sch
     return {"schema": schema, "sha256": canonical({"roots": roots, "inputs": inputs}), "roots": roots, "inputs": inputs, "complete": bool(inputs.get("git_baseline") and inputs.get("trust_baseline"))}
 
 
-def materialize_git(root: Path, commit: str, destination: Path, paths) -> None:
+def _replay_filesystem_path(path: Path) -> Path:
+    """Use Win32 extended spelling for physical I/O, without changing identities."""
+    if os.name != "nt":
+        return path
+    absolute = str(path.resolve())
+    if absolute.startswith("\\\\?\\"):
+        return Path(absolute)
+    if absolute.startswith("\\\\"):
+        return Path("\\\\?\\UNC\\" + absolute[2:])
+    return Path("\\\\?\\" + absolute)
+
+
+@contextmanager
+def _replay_temporary_directory(*, prefix):
+    # Own exactly this freshly created directory. Keep its extended spelling
+    # through both materialization/consumption and cleanup on Windows.
+    directory = _replay_filesystem_path(Path(tempfile.mkdtemp(prefix=prefix)))
+    try:
+        yield directory
+    finally:
+        shutil.rmtree(directory)
+
+
+def materialize_git(root: Path, commit: str, destination: Path, paths) -> Path:
     """Reconstruct immutable bytes, independently of checkout/archive filters.
 
     Accepted ADR-0058: Prior Route and fresh replay identities bind Git objects,
@@ -885,6 +921,7 @@ def materialize_git(root: Path, commit: str, destination: Path, paths) -> None:
         if size < 0 or size > 64 * 1024 * 1024 - 1024:
             raise ValueError("immutable Git blob exceeds the bounded adapter")
         entries.append((name, fields[2], size, fields[0]))
+    destination = _replay_filesystem_path(destination)
     destination.mkdir(parents=True, exist_ok=False)
     while entries:
         batch, total = [], 0
@@ -917,6 +954,7 @@ def materialize_git(root: Path, commit: str, destination: Path, paths) -> None:
             offset = content_end + 1
         if offset != len(data):
             raise ValueError("immutable Git object batch contains unbound data")
+    return destination
 
 
 def command(consumer: str, target: str) -> list[str]:
@@ -938,7 +976,7 @@ def route_transitions(root: Path, requested_target: str, frozen: dict, capabilit
     commit = trust_commit(root)
     declaration = json.loads(relative(root, capability_path).read_text(encoding="utf-8"))
     acceptance_oracle = negative_oracle(declaration)
-    with tempfile.TemporaryDirectory(prefix="tc-d1-prior-route-") as directory:
+    with _replay_temporary_directory(prefix="tc-d1-prior-route-") as directory:
         prior = Path(directory) / "prior"
         archive_paths = [name for name in (*SOURCE_ROOTS, requested_target) if relative(root, name).exists()]
         materialize_git(root, commit, prior, archive_paths)
@@ -1220,7 +1258,7 @@ def _replay_matrix(root: Path, matrix: dict, trust_stack: ExitStack) -> tuple[di
         current = subject_bindings(root, target)
         if candidate.get("bindings") != current:
             raise ValueError("Candidate identity is stale")
-        with tempfile.TemporaryDirectory(prefix="tc-d1-matrix-") as directory:
+        with _replay_temporary_directory(prefix="tc-d1-matrix-") as directory:
             frozen = Path(directory) / "stable"
             existing = [name for name in (*SOURCE_ROOTS, target, cap_path, value["allowed_root"], value["validator_source"], "execution-plans/2026-08-01-refactor-acceptance-toolchain-compact-vdd") if relative(root, name).exists()]
             materialize_git(root, stable["commit"], frozen, existing)
@@ -1306,7 +1344,7 @@ def prepare_matrix(root: Path, target: str, cap_path: str, stable_commit: str, o
     if destination.exists():
         raise ValueError("Matrix preparation is append-only")
     historical = "execution-plans/2026-08-01-refactor-acceptance-toolchain-compact-vdd"
-    with tempfile.TemporaryDirectory(prefix="tc-d1-stable-freeze-") as directory:
+    with _replay_temporary_directory(prefix="tc-d1-stable-freeze-") as directory:
         frozen = Path(directory) / "stable"
         value = json.loads(relative(root, cap_path).read_text(encoding="utf-8"))
         existing = [name for name in (*SOURCE_ROOTS, target, cap_path, value["allowed_root"], value["validator_source"], historical) if relative(root, name).exists()]

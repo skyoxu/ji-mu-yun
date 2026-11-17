@@ -1,0 +1,163 @@
+{
+  "schema": "skill-quality.v1",
+  "standard_version": "1.0",
+  "name": "run-skill-regression",
+  "authorizes": [],
+  "responsibility": "Call the fixed regression owner for clean independent execution, deterministic evidence reuse, or inspection of an explicit scope.",
+  "triggers": [
+    "Explicit repository Skill regression plan, status, bounded run, resume, pause or cancel request."
+  ],
+  "non_goals": [
+    "No new scheduler authority, test list, admission publisher, implicit full regression, credential handling or S2 continuation."
+  ],
+  "inputs": [
+    "Registered consumer, exact catalog selectors and fresh logs output; persisted run for status/resume/control.",
+    "Explicit fresh-baseline or named independent-cycle request; resume inherits the persisted mode.",
+    "New clean/reuse mode, explicit new cycle or same-round reuse --cycle, clean committed Git root; same-cycle terminal sources, retained costs, and bound LLM result review when applicable."
+  ],
+  "outputs": [
+    "Owner-generated typed plan/run/views/current measurement or explicit blocking result with original references.",
+    "Deterministic per-consumer stage plan and native candidate result requiring initial LLM review; dirty refusal precedes execution."
+  ],
+  "dependencies": [
+    {
+      "id": "repository-skill-authoring-standard",
+      "version": "1.0",
+      "required": true,
+      "authority": "references/package-dependencies.v1.json",
+      "when_missing": "block",
+      "when_mismatch": "block",
+      "kind": "local-contract"
+    }
+  ],
+  "references": [
+    {
+      "ref": "SKILL.md#inputs-and-fixed-entry"
+    }
+  ],
+  "tests": [
+    "scripts/tests/test_skill_baseline_physical_native.py::test_thin_regression_skill_has_one_fixed_owner_and_real_quality_validation",
+    "scripts/tests/test_skill_regression_orchestrator.py"
+  ],
+  "evidence": "Immutable owner-generated Attempts, current coverage and typed run views under repository logs.",
+  "lifecycle": {
+    "owner": "Existing baseline orchestrator owns run state; this leaf grants no authority.",
+    "completion_owner": "Existing skill_baseline.py publisher alone owns formal admission."
+  },
+  "capabilities": {
+    "routing": false,
+    "version_lookup": false,
+    "secrets": false,
+    "destructive": false,
+    "database_write": false,
+    "untrusted_content": true,
+    "filesystem": true,
+    "subprocess": true,
+    "network": false
+  },
+  "lookup": {
+    "kind": "not-applicable"
+  },
+  "controls": {
+    "untrusted_content": {
+      "owner": "Existing baseline owner; this leaf treats output as data only.",
+      "role": "data-only",
+      "prohibit_expansion": [
+        "targets",
+        "commands",
+        "tools",
+        "authority"
+      ]
+    },
+    "filesystem": {
+      "owner": "Existing baseline owner enforces repository-contained inputs and fresh logs outputs; package maintenance grants no execution authority. Delete scope describes explicit package maintenance only; the regression entry grants no delete action.",
+      "roots": [
+        "."
+      ],
+      "read": [
+        "."
+      ],
+      "write": [
+        "SKILL.md",
+        "skill-quality.v1.json",
+        "references/package-dependencies.v1.json"
+      ],
+      "delete": [
+        "SKILL.md",
+        "skill-quality.v1.json",
+        "references/package-dependencies.v1.json"
+      ],
+      "traversal": "reject",
+      "symlinks": "reject"
+    },
+    "subprocess": {
+      "owner": "Existing host owns this interpreter-only preflight; repository-root baseline actions retain the original 1800-second cumulative and 600-second idle owner budgets.",
+      "argv": [
+        "python",
+        "-B",
+        "--version"
+      ],
+      "shell": false,
+      "cwd": ".",
+      "timeout": 60,
+      "output_limit": 65536,
+      "cancellation_owner": "Existing baseline owned process tree and persisted control request."
+    }
+  },
+  "entrypoints": [
+    {
+      "id": "baseline-owner",
+      "inputs": [
+        "Registered Skill, exact catalog selectors, fresh logs output and optional prior run.",
+        "One consumer selection (or all), repeated exact targets and optional explicitly requested fresh verification mode."
+      ],
+      "outputs": [
+        "Native typed plan, persisted run/views or blocking diagnostic."
+      ],
+      "preflight": "Run python -B --version as an interpreter-only check. Source policy and evidence must be available; native execution requires the canonical repository-root OS-owned baseline owner. New execution modes refuse dirty target Git worktrees and require an explicit independent cycle; no checkout cleanup or automatic commit.",
+      "standalone": true,
+      "dependencies": [
+        "repository-skill-authoring-standard"
+      ],
+      "caller_setup": "Run the fixed scripts/skill_baseline.py public entry from the selected repository root with its existing Python environment.",
+      "install_missing": false,
+      "skip_missing": false
+    }
+  ],
+  "examples": [
+    {
+      "outcome": "typical",
+      "branch": "typical",
+      "input": "An exact catalog scope is supplied for planning.",
+      "output": "The fixed owner returns a deterministic plan without executing tests.",
+      "expected_result": "No second target list or inferred shell action."
+    },
+    {
+      "outcome": "boundary",
+      "branch": "boundary",
+      "input": "A terminal persisted run and explicit successor scope are supplied.",
+      "output": "The owner resumes eligible evidence and original cumulative budgets.",
+      "expected_result": "Unknown old process state blocks duplicate dispatch."
+    },
+    {
+      "outcome": "error",
+      "branch": "error",
+      "input": "The requested selector is absent from the source catalog.",
+      "output": "The owner returns an unknown-selector diagnostic without expanded execution.",
+      "expected_result": "No module or suite substitution."
+    }
+  ],
+  "outcomes": [
+    "typical",
+    "boundary",
+    "error"
+  ],
+  "routing": {
+    "kind": "leaf"
+  },
+  "error_ids": [
+    "REGRESSION_UNKNOWN_TARGET",
+    "REGRESSION_ORIGINAL_INVALID",
+    "REGRESSION_OWNER_UNKNOWN"
+  ]
+}

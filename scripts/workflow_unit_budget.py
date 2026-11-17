@@ -58,11 +58,24 @@ def worker_input(prompt, fallback):
     return stable(payload)
 
 
+def _filesystem_path(path):
+    """ADR-0041: lexical physical spelling preserves final ledger link semantics."""
+    path = Path(path)
+    if os.name != "nt":
+        return path
+    absolute = os.path.abspath(path)
+    if absolute.startswith("\\\\?\\"):
+        return Path(absolute)
+    if absolute.startswith("\\\\"):
+        return Path("\\\\?\\UNC\\" + absolute[2:])
+    return Path("\\\\?\\" + absolute)
+
+
 def event(kind, **fields):
     path = os.environ.get(EVENT_ENV)
     if path:
         record = {"event": kind, "at": time.monotonic(), **fields}
-        with _lock, open(path, "a", encoding="utf-8") as stream:
+        with _lock, _filesystem_path(path).open("a", encoding="utf-8") as stream:
             stream.write(json.dumps(record, sort_keys=True) + "\n")
             stream.flush()
 
@@ -239,14 +252,15 @@ def terminate_tree(process):
 def supervise(argv, *, cwd, directory, total=1800, idle=600, cancel=None, env=None):
     """Run one native entry, retaining per-unit costs across explicit resumes."""
     directory = Path(directory)
-    directory.mkdir(parents=True, exist_ok=True)
-    ledger = directory / "budget-ledger.json"
+    _filesystem_path(directory).mkdir(parents=True, exist_ok=True)
+    ledger = _filesystem_path(directory / "budget-ledger.json")
     spent = json.loads(ledger.read_text())["spent"] if ledger.exists() else {}
     if not isinstance(spent, dict) or any(type(v) not in (int, float) or not math.isfinite(v) or v < 0 for v in spent.values()):
         raise ValueError("invalid unit-budget ledger")
     attempt = uuid.uuid4().hex
     events = directory / (attempt + ".events.jsonl")
-    events.touch(exist_ok=False)
+    physical_events = _filesystem_path(events)
+    physical_events.touch(exist_ok=False)
     child_env = dict(os.environ if env is None else env)
     child_env.update({EVENT_ENV: str(events.resolve()), TOTAL_ENV: str(total), IDLE_ENV: str(idle)})
     started = time.monotonic()
@@ -273,7 +287,7 @@ def supervise(argv, *, cwd, directory, total=1800, idle=600, cancel=None, env=No
         temp.write_text(json.dumps({"spent": budget.spent}, sort_keys=True) + "\n", encoding="utf-8")
         temp.replace(ledger)
     try:
-        with events.open(encoding="utf-8") as stream:
+        with physical_events.open(encoding="utf-8") as stream:
             while True:
                 # Only complete records count. Polling/mtime changes are not progress.
                 while True:
@@ -315,7 +329,7 @@ def supervise(argv, *, cwd, directory, total=1800, idle=600, cancel=None, env=No
               "exit_code": code, "reason": reason, "elapsed_seconds": time.monotonic() - started,
               "unit_seconds": total, "idle_seconds": idle, "spent": budget.spent,
               "active_at_stop": [{k: v for k, v in c.items() if k != "seen"} for c in budget.calls.values()]}
-    (directory / (attempt + ".json")).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    _filesystem_path(directory / (attempt + ".json")).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     return code
 
 

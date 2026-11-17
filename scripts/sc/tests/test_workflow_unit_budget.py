@@ -352,14 +352,91 @@ class ProcessTests(unittest.TestCase):
                         finally:
                             guard.close()
 
+    def _run_ready_subunits(self, units=3, duration=.08, launch_delay=0):
+        # ADR-0041: actual child, actual events and unchanged production clock.
+        # Warm imports before testing unit independence. A separate case below
+        # verifies that entry/handoff time is still charged by the supervisor.
+        root = Path(tempfile.mkdtemp(prefix="owned-ready-units-"))
+        leaf = Path(getattr(sys, "_base_executable", sys.executable)).resolve()
+        if os.name == "nt":
+            self.assertEqual(Path(sys.base_prefix).resolve(), leaf.parent)
+        self.assertTrue(leaf.is_file())
+        ready = root / 'ready'
+        env = dict(os.environ, JIMUYUN_TEST_READY_PATH=str(ready))
+        for key in (wb.EVENT_ENV, wb.TOTAL_ENV, wb.IDLE_ENV):
+            env.pop(key, None)
+        source = ("import os,json,sys,time;from pathlib import Path;"
+                  f"sys.path.insert(0,{str(SCRIPTS)!r});from workflow_unit_budget import unit;"
+                  "p=Path(os.environ['JIMUYUN_TEST_READY_PATH']);q=p.with_suffix('.tmp');"
+                  "q.write_text('ready');q.replace(p);"
+                  "os.environ.update(json.loads(sys.stdin.buffer.readline()))\n"
+                  f"for i in range({units}):\n with unit(i,str(i)):time.sleep({duration!r})\n")
+        argv = [str(leaf), '-I', '-S', '-B', '-c', source]
+        calls = []
+        with (root/'stdout.log').open('wb') as out, (root/'stderr.log').open('wb') as err:
+            worker = subprocess.Popen(argv, cwd=root, env=env, stdin=subprocess.PIPE,
+                stdout=out, stderr=err, start_new_session=os.name != 'nt',
+                creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
+            try:
+                deadline = time.monotonic() + 5
+                while not ready.exists() and worker.poll() is None and time.monotonic() < deadline:
+                    time.sleep(.005)
+                self.assertTrue(ready.exists(), f"fixture did not become ready; retained: {root}")
+                def release(command, **kwargs):
+                    self.assertEqual(argv, command)
+                    self.assertEqual(root, kwargs['cwd'])
+                    self.assertFalse(kwargs['shell'])
+                    calls.append(True)
+                    time.sleep(launch_delay)
+                    payload = {key: kwargs['env'][key] for key in
+                        (wb.EVENT_ENV, wb.TOTAL_ENV, wb.IDLE_ENV)}
+                    worker.stdin.write((json.dumps(payload) + '\n').encode())
+                    worker.stdin.flush()
+                    return worker
+                class PopenView:
+                    def __getattr__(self, name):
+                        return getattr(subprocess, name)
+                    Popen = staticmethod(release)
+                # Only hand off this real, ready Popen. Other operations,
+                # including actual timeout cleanup, use the original module.
+                with patch.object(wb, 'subprocess', PopenView()):
+                    code = wb.supervise(argv, cwd=root, directory=root/'budget',
+                                        total=.15, idle=.12, env=env)
+                self.assertEqual([True], calls)
+            finally:
+                if worker.poll() is None:
+                    worker.kill()  # This exact owned Popen handle only.
+                worker.wait(timeout=5)
+                worker.stdin.close()
+        reports = [p for p in (root/'budget').glob('*.json') if p.name != 'budget-ledger.json']
+        self.assertEqual(1, len(reports))
+        report = json.loads(reports[0].read_text())
+        files = list((root/'budget').glob('*.events.jsonl'))
+        self.assertEqual(1, len(files))
+        events = [json.loads(line) for line in files[0].read_text().splitlines()]
+        return root, code, report, events
+
     def test_real_subunit_events_prevent_round_deadline(self):
-        with tempfile.TemporaryDirectory() as raw:
-            root = Path(raw)
-            source = (f"import sys,time;sys.path.insert(0,{str(SCRIPTS)!r});"
-                      "from workflow_unit_budget import unit\n"
-                      "for i in range(3):\n with unit(i,str(i)):time.sleep(.08)\n")
-            self.assertEqual(wb.supervise([sys.executable, '-c', source], cwd=root,
-                             directory=root/'budget', total=.15, idle=.12), 0)
+        root, code, report, events = self._run_ready_subunits()
+        self.assertEqual(code, 0, f"retained native diagnostics: {root}")
+        self.assertIsNone(report['reason'])
+        self.assertGreater(report['elapsed_seconds'], .15)
+        self.assertEqual(['start', 'end'] * 3, [row['event'] for row in events])
+        self.assertEqual(3, len({row['key'] for row in events if row['event'] == 'start'}))
+        self.assertEqual(3, len({row['call'] for row in events if row['event'] == 'end'}))
+
+    def test_ready_fixture_still_charges_entry_handoff_delay(self):
+        root, code, report, _ = self._run_ready_subunits(launch_delay=.2)
+        self.assertEqual(124, code, f"retained native diagnostics: {root}")
+        self.assertEqual('entry overhead', report['reason']['label'])
+        self.assertEqual(.15, report['unit_seconds'])
+        self.assertEqual(.12, report['idle_seconds'])
+
+    def test_ready_fixture_still_terminates_overlong_real_unit(self):
+        root, code, report, _ = self._run_ready_subunits(units=1, duration=.3)
+        self.assertEqual(124, code, f"retained native diagnostics: {root}")
+        self.assertEqual('0', report['reason']['label'])
+        self.assertIn(report['reason']['reason'], {'unit-idle', 'unit-total'})
 
 
 if __name__ == '__main__':

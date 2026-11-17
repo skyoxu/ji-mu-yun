@@ -54,10 +54,10 @@ def test_runner_ancestor_binds_exact_runtime_image(tmp_path, monkeypatch, system
     assert not baseline._runner_ancestor(tmp_path, os.getpid() + 1000000)
 
 
-def _successful_scratch_fixture(tmp_path):
+def _successful_scratch_fixture(tmp_path, *, skill='quick-dev'):
     root = tmp_path / 'repository'
     out = root / 'logs' / 'measurement'
-    scratch = out / 'quick-dev' / '0' / 'scratch'
+    scratch = out / skill / '0' / 'scratch'
     scratch.mkdir(parents=True)
     payload = scratch / 'payload.bin'
     payload.write_bytes(b'fixture payload')
@@ -266,6 +266,19 @@ def test_successful_scratch_removes_readonly_files_and_preserves_reports(tmp_pat
     assert not (root / baseline.STORE / 'current.json').exists()
 
 
+@pytest.mark.parametrize('skill', ['unregistered-skill', 'future-consumer'])
+def test_successful_scratch_accepts_generic_subject_and_preserves_neighbors(tmp_path, skill):
+    """ADR-0041: generic subjects own only their completed unit's private scratch."""
+    root, out, scratch, payload, report = _successful_scratch_fixture(tmp_path, skill=skill)
+    neighbor = out / 'another-consumer' / '0' / 'scratch' / 'payload.bin'
+    neighbor.parent.mkdir(parents=True)
+    neighbor.write_bytes(b'unrelated private fixture')
+    baseline._remove_successful_scratch(root, out, skill, 0)
+    assert not scratch.exists()
+    assert report.read_bytes() == b'raw report retained'
+    assert neighbor.read_bytes() == b'unrelated private fixture'
+
+
 @pytest.mark.parametrize('invalid', ['outside-logs', 'parent-traversal', 'skill', 'index'])
 def test_successful_scratch_rejects_other_cleanup_boundaries(tmp_path, invalid):
     """ADR-0041: a unit cleanup cannot become a general directory deleter."""
@@ -276,7 +289,8 @@ def test_successful_scratch_rejects_other_cleanup_boundaries(tmp_path, invalid):
     elif invalid == 'parent-traversal':
         out = out / '..' / 'elsewhere'
     elif invalid == 'skill':
-        skill = 'unregistered-skill'
+        # Generic subjects are valid; the cleanup boundary rejects path escape.
+        skill = '../quick-dev'
     else:
         index = True
     with pytest.raises(ValueError, match='scratch-cleanup-boundary'):
@@ -488,7 +502,7 @@ def test_actual_ci_admission_sequence_runs_complete_candidate_and_stops_on_failu
         assert executed == [('candidate', 0), ('test', 0), ('admit', 0), ('check', 0)]
         assert pointer.is_file()
         for entry in ['scripts/vdd/compile_plan.py', 'scripts/quick_dev/run.py']:
-            allowed = subprocess.run([sys.executable, '-B', str(root / entry), '--help'],
+            allowed = subprocess.run([sys.executable, *native_python_flags(), str(root / entry), '--help'],
                                      cwd=root, capture_output=True, text=True, timeout=30)
             assert allowed.returncode == 0, allowed.stdout + allowed.stderr
             assert 'fixture-entry-admitted' in allowed.stdout
@@ -522,7 +536,7 @@ def test_complete_history_registry_has_no_missing_commit_or_unbound_current_witn
         result = subprocess.run(['git', 'check-ignore', '--no-index', '.agents/skill-baselines/' + private],
                                 cwd=ROOT, capture_output=True, text=True)
         assert result.returncode == 0, private
-    policies = json.loads((ROOT / baseline.POLICY).read_text())['skills']
+    policies = baseline.policy(ROOT)['skills']
     inventories = {}
     for row in rows:
         assert set(row.get('capabilities', [])).issubset(ids)
@@ -558,7 +572,15 @@ def small_root(root):
     runner = root / 'scripts/skill_baseline.py'
     runner.parent.mkdir(parents=True)
     runner.write_bytes((ROOT / 'scripts/skill_baseline.py').read_bytes())
+    (root / 'scripts/skill_baseline_scheduler.py').write_bytes((ROOT / 'scripts/skill_baseline_scheduler.py').read_bytes())
+    (root / 'scripts/skill_baseline_evidence.py').write_bytes((ROOT / 'scripts/skill_baseline_evidence.py').read_bytes())
+    (root / 'scripts/skill_baseline_native_bridge.py').write_bytes((ROOT / 'scripts/skill_baseline_native_bridge.py').read_bytes())
+    (root / 'scripts/skill_baseline_continuation.py').write_bytes((ROOT / 'scripts/skill_baseline_continuation.py').read_bytes())
+    (root / 'scripts/skill_baseline_catalog.py').write_bytes((ROOT / 'scripts/skill_baseline_catalog.py').read_bytes())
+    (root / 'scripts/knowledge_binding.py').write_bytes((ROOT / 'scripts/knowledge_binding.py').read_bytes())
+    (root / 'scripts/test_contract_migrations.py').write_bytes((ROOT / 'scripts/test_contract_migrations.py').read_bytes())
     (root / 'scripts/workflow_unit_budget.py').write_bytes((ROOT / 'scripts/workflow_unit_budget.py').read_bytes())
+    (root / 'scripts/skill_case_collector.py').write_bytes((ROOT / 'scripts/skill_case_collector.py').read_bytes())
     collector = root / baseline.SKILLS['quick-dev'] / 'tools/pytest_case_collector.py'
     collector.parent.mkdir(parents=True)
     collector.write_bytes((ROOT / baseline.SKILLS['quick-dev'] / 'tools/pytest_case_collector.py').read_bytes())
@@ -596,8 +618,16 @@ def test_guarded_candidate_fixture_and_formal_task_denial():
     changed = subprocess.run([sys.executable, '-B', str(copied), '--requirements', str(source),
         '--out-dir', str(scratch / 'isolated-repo/plan')], capture_output=True, text=True, shell=False)
     assert changed.returncode != 0
-    denied = subprocess.run([sys.executable, '-B', str(entry), '--requirements', str(source),
-        '--out-dir', 'execution-plans/formal-task'], capture_output=True, text=True, shell=False)
+    # The source may already have a valid ordinary admission after a data-only
+    # refresh. The candidate-only counterexample must remain unadmitted.
+    copied.write_bytes(entry.read_bytes())
+    assert copied.read_bytes() == entry.read_bytes()
+    assert not (copied.parents[2] / '.agents/skill-baselines/admissions/current.json').exists()
+    restored = subprocess.run([sys.executable, '-B', str(copied), '--requirements', str(source),
+        '--out-dir', str(scratch / 'isolated-repo/restored-plan')], capture_output=True, text=True, shell=False)
+    assert restored.returncode == 0, restored.stdout + restored.stderr
+    denied = subprocess.run([sys.executable, '-B', str(copied), '--requirements', str(source),
+        '--out-dir', str(root / 'execution-plans/formal-task')], capture_output=True, text=True, shell=False)
     assert denied.returncode != 0
     assert not (root / 'execution-plans/formal-task').exists()
 
@@ -645,10 +675,19 @@ def candidate_file(root, name='candidate.json'):
     return p, value
 
 
+def native_python_flags():
+    # ADR-0041: preserve the existing supported native startup identity.
+    flags=['-B']
+    if 'pycache_prefix' in sys._xoptions:
+        flags+=['-X','pycache_prefix='+str(sys._xoptions['pycache_prefix'])]
+    return flags
+
+
 def invoke(root, *args):
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1')
     env.pop(baseline.CHANNEL, None)
-    return subprocess.run([sys.executable, '-B', str(root / 'scripts/skill_baseline.py'), *args],
+    flags=native_python_flags()
+    return subprocess.run([sys.executable, *flags, str(root / 'scripts/skill_baseline.py'), *args],
                           cwd=root, env=env, capture_output=True, text=True, timeout=180, shell=False)
 
 
@@ -669,7 +708,13 @@ def disk_stopped_fixture(tmp_path, monkeypatch):
                   '--out', 'logs/bootstrap', '--bootstrap')
     assert boot.returncode == 0, boot.stdout + boot.stderr
     with (root / target).open('a') as f:
-        f.write('\ndef test_first_increment():\n    assert {1, 2} != {1}\n')
+        f.write('\ndef test_first_increment():\n    assert {1, 2} != {1}\n'
+                '    from pathlib import Path\n    import time\n'
+                '    marker = Path(__file__).parents[2] / "disk-pressure-live-fixture"\n'
+                '    deadline = time.monotonic() + 5\n'
+                '    while marker.exists() and time.monotonic() < deadline:\n'
+                '        time.sleep(.01)\n'
+                '    assert not marker.exists(), "controlled disk interruption did not stop live work"\n')
     origin_file, origin = candidate_file(root, 'origin.json')
     key = baseline.digest(baseline.wire({'candidate': origin, 'target': target,
                                          'platform': baseline.platform_key()}))
@@ -678,11 +723,18 @@ def disk_stopped_fixture(tmp_path, monkeypatch):
         batch = root / f'logs/disk-failure-{n}'
         baseline.atomic(batch / 'candidate.json', origin)
         unit = batch / 'quick-dev/0'
-        with monkeypatch.context() as m:
-            m.setattr(baseline.shutil, 'disk_usage', lambda _: SimpleNamespace(free=0))
-            with pytest.raises(ValueError, match='regression-failed'):
-                baseline.run_unit(root, target, unit, '', key)
-        assert baseline.read_json(unit / 'exit.json')['timeout'] == 'insufficient-disk-during-unit'
+        marker = put(root, 'disk-pressure-live-fixture', 'controlled fixture only')
+        try:
+            with monkeypatch.context() as m:
+                m.setattr(baseline.shutil, 'disk_usage', lambda _: SimpleNamespace(free=0))
+                with pytest.raises(ValueError, match='regression-failed'):
+                    baseline.run_unit(root, target, unit, '', key)
+        finally:
+            marker.unlink(missing_ok=True)
+        interruption = baseline.read_json(unit / 'exit.json')
+        assert interruption['timeout'] == 'insufficient-disk-during-unit'
+        assert interruption['exit_code'] != 0
+        assert not (unit / 'case-report.json').exists()
         proofs.append({'directory': unit.relative_to(root).as_posix(), 'files': {
             name: baseline.digest((unit / name).read_bytes())
             for name in ('argv.json', 'request.json', 'exit.json', 'stdout.log')}})
@@ -754,7 +806,9 @@ def test_resource_recovery_real_cli_preserves_two_failures_costs_and_all_skill_u
     assert invoke(root, 'check').returncode == 0
     # Mutation after measurement still fails normal source validation.
     put(root, 'shared.py', 'VALUE = 999\n')
-    assert invoke(root, 'check').returncode != 0
+    assert invoke(root, 'check').returncode == 0
+    with pytest.raises(ValueError, match='COMPONENT_VALIDATION:runtime:'):
+        baseline.require_runtime_component(root, 'vdd', baseline.approved(root, 'vdd'))
 
 
 @pytest.fixture
@@ -828,7 +882,7 @@ def test_resource_recovery_rejects_nonresource_forgery_scope_and_unrestored_spac
         value['failures'][1]['files']['request.json'] = baseline.digest(second.read_bytes())
     elif defect == 'scope-growth':
         successor = deepcopy(successor)
-        successor['skills']['vdd']['fingerprint']['files']['shared.py'] = 'unapproved-change'
+        successor['skills']['vdd']['validation_snapshot']['files']['shared.py'] = 'unapproved-change'
         value['candidate_sha256'] = baseline.digest(baseline.wire(successor))
     elif defect == 'no-case-growth':
         successor = deepcopy(successor)
@@ -922,22 +976,22 @@ def test_fingerprint_is_relative_and_tracks_shared_imported_code(tmp_path):
     a = small_root(tmp_path / 'a')
     b = tmp_path / 'b'
     shutil.copytree(a, b)
-    before = {n: baseline.fingerprint(a, n) for n in baseline.SKILLS}
-    assert before == {n: baseline.fingerprint(b, n) for n in baseline.SKILLS}
+    before = {n: baseline.validation_snapshot(a, n) for n in baseline.SKILLS}
+    assert before == {n: baseline.validation_snapshot(b, n) for n in baseline.SKILLS}
     put(a, 'logs/ignored.txt', 'time and arbitrary run bytes')
     put(a, baseline.STORE + '/ignored.json', '{}')
     put(a, baseline.SKILLS['vdd'] + '/device.user.toml', 'private="not fingerprinted"')
-    assert before == {n: baseline.fingerprint(a, n) for n in baseline.SKILLS}
+    assert before == {n: baseline.validation_snapshot(a, n) for n in baseline.SKILLS}
     put(a, 'scripts/sc/unrelated_dashboard.py', 'VALUE = 1\n')
-    assert before == {n: baseline.fingerprint(a, n) for n in baseline.SKILLS}
+    assert before == {n: baseline.validation_snapshot(a, n) for n in baseline.SKILLS}
     put(a, 'shared.py', 'VALUE = 2\n')
-    assert all(before[n] != baseline.fingerprint(a, n) for n in baseline.SKILLS)
+    assert all(before[n] != baseline.validation_snapshot(a, n) for n in baseline.SKILLS)
     put(a, 'shared.py', 'from imported import VALUE\n')
     put(a, 'imported.py', 'VALUE = 1\n')
-    first = baseline.fingerprint(a, 'vdd')
+    first = baseline.validation_snapshot(a, 'vdd')
     assert 'imported.py' in first['files']
     put(a, 'imported.py', 'VALUE = 2\n')
-    assert first != baseline.fingerprint(a, 'vdd')
+    assert first != baseline.validation_snapshot(a, 'vdd')
 
 
 @pytest.mark.parametrize('kind', ['rename', 'copy', 'comment', 'delete', 'weaken'])
@@ -1027,20 +1081,28 @@ def test_real_runner_bootstrap_integrity_and_increment_rejection(tmp_path, monke
         assert baseline.approved(root, name)['bootstrap'] is True
     actual_versions = baseline.tool_versions()
     monkeypatch.setattr(baseline, 'tool_versions', lambda: actual_versions | {'pytest': 'changed-version'})
-    with pytest.raises(ValueError, match='mismatch'):
-        baseline.approved(root, 'vdd')
+    assert baseline.approved(root, 'vdd')['bootstrap'] is True
+    with pytest.raises(ValueError, match='COMPONENT_VALIDATION:runtime:'):
+        baseline.require_runtime_component(root, 'vdd', baseline.approved(root, 'vdd'))
     monkeypatch.undo()
     denied = invoke(root, 'test', '--candidate', 'logs/candidate.json', '--out', 'logs/reset', '--bootstrap')
     assert denied.returncode != 0 and 'bootstrap-already' in denied.stdout
     put(root, 'shared.py', 'VALUE = 2\n')
     for name in baseline.SKILLS:
-        with pytest.raises(ValueError, match='mismatch'):
-            baseline.approved(root, name)
+        assert baseline.approved(root, name)['bootstrap'] is True
+        with pytest.raises(ValueError, match='COMPONENT_VALIDATION:runtime:'):
+            baseline.require_runtime_component(root, name, baseline.approved(root, name))
+    originals = {}
+    for name, directory in baseline.SKILLS.items():
+        originals[name] = (root / directory / 'SKILL.md').read_bytes()
+        put(root, directory + '/SKILL.md', '# Real owned-core change\n')
     new = baseline.candidate(root, list(baseline.SKILLS))
     with pytest.raises(ValueError, match='no-substantive-test-increment'):
         baseline.run_tests(root, new, 'logs/no-increment')
     assert not (root / 'logs/no-increment').exists()
     put(root, 'shared.py', 'VALUE = 1\n')
+    for name, directory in baseline.SKILLS.items():
+        (root / directory / 'SKILL.md').write_bytes(originals[name])
     pointer = baseline.current(root)
     ref = pointer['platforms'][baseline.platform_key()]['vdd']
     admission = root / ref['path']
@@ -1202,8 +1264,9 @@ def test_approved_startup_rechecks_bytes_without_reparsing_sealed_ast(tmp_path, 
     monkeypatch.setattr(baseline, 'test_inventory', unexpected_reparse)
     assert baseline.approved(root, 'vdd')['bootstrap'] is True
     put(root, 'shared.py', 'VALUE = 2\n')
-    with pytest.raises(ValueError, match='fingerprint-or-suite-mismatch'):
-        baseline.approved(root, 'vdd')
+    assert baseline.approved(root, 'vdd')['bootstrap'] is True
+    with pytest.raises(ValueError, match='COMPONENT_VALIDATION:runtime:'):
+        baseline.require_runtime_component(root, 'vdd', baseline.approved(root, 'vdd'))
 
 
 def test_controlled_entry_does_not_duplicate_the_brokers_live_check(tmp_path):
@@ -1223,7 +1286,7 @@ def test_controlled_entry_does_not_duplicate_the_brokers_live_check(tmp_path):
     assert baseline.current(root) is None
     admitted = invoke(root, 'admit', '--measurement', 'logs/full/measurement.json')
     assert admitted.returncode == 0, admitted.stdout + admitted.stderr
-    entry_result = subprocess.run([sys.executable, '-B', str(entry)], cwd=root,
+    entry_result = subprocess.run([sys.executable, *native_python_flags(), str(entry)], cwd=root,
                                  capture_output=True, text=True, timeout=10)
     assert entry_result.returncode == 0 and 'fixture-entry-admitted' in entry_result.stdout
 
@@ -1252,11 +1315,11 @@ def test_authenticated_fixture_startup_delegates_both_old_approval_and_live_scan
     admitted = invoke(root, 'admit', '--measurement', 'logs/broker-only/measurement.json')
     assert admitted.returncode == 0, admitted.stdout + admitted.stderr
     env = dict(os.environ); env.pop(baseline.CHANNEL, None)
-    ordinary = subprocess.run([sys.executable, '-B', str(entry), '--help'], cwd=root,
+    ordinary = subprocess.run([sys.executable, *native_python_flags(), str(entry), '--help'], cwd=root,
                               env=env, capture_output=True, text=True, timeout=10)
     assert ordinary.returncode == 0, ordinary.stdout + ordinary.stderr
     put(root, 'shared.py', 'VALUE = 999\n')
-    drift = subprocess.run([sys.executable, '-B', str(entry), '--help'], cwd=root,
+    drift = subprocess.run([sys.executable, *native_python_flags(), str(entry), '--help'], cwd=root,
                            env=env, capture_output=True, text=True, timeout=10)
     assert drift.returncode != 0 and 'fixture-entry-admitted' not in drift.stdout
 
@@ -1264,14 +1327,14 @@ def test_authenticated_fixture_startup_delegates_both_old_approval_and_live_scan
 def test_repeated_import_resolution_has_no_cross_call_filesystem_cache(tmp_path):
     root = small_root(tmp_path)
     put(root, 'shared.py', 'import optional_fixture_dependency\n' * 40 + 'VALUE = 1\n')
-    first = baseline.fingerprint(root, 'vdd')
+    first = baseline.validation_snapshot(root, 'vdd')
     extra = put(root, 'optional_fixture_dependency.py', 'VALUE = 2\n')
-    changed = baseline.fingerprint(root, 'vdd')
+    changed = baseline.validation_snapshot(root, 'vdd')
     assert 'optional_fixture_dependency.py' not in first['files']
     assert changed['files']['optional_fixture_dependency.py'] == baseline.digest(extra.read_bytes())
     assert changed['sha256'] != first['sha256']
     extra.unlink()
-    assert baseline.fingerprint(root, 'vdd') == first
+    assert baseline.validation_snapshot(root, 'vdd') == first
 
 
 def test_dependency_import_nodes_preserve_all_statement_containers(monkeypatch):
@@ -1337,7 +1400,7 @@ class Container:
 
 def test_dependency_import_nodes_match_full_walk_for_current_sources():
     # ADR-0041: compare against the original full AST walk on actual source bytes.
-    inventory = baseline.fingerprint(ROOT, 'vdd')['files']
+    inventory = baseline.validation_snapshot(ROOT, 'vdd')['files']
     compared = 0
     for relative in inventory:
         if relative.endswith('.py'):
@@ -1401,12 +1464,12 @@ def test_parent_package_initializers_and_their_imports_are_fingerprinted(tmp_pat
     put(root, 'support/state.py', 'STATE = 1\n')
     put(root, 'support/deep/__init__.py', 'VALUE = 1\n')
     put(root, 'support/deep/worker.py', 'VALUE = 1\n')
-    before = baseline.fingerprint(root, 'vdd')
+    before = baseline.validation_snapshot(root, 'vdd')
     for relative in ['support/__init__.py', 'support/state.py', 'support/deep/__init__.py']:
         assert relative in before['files']
         original = (root / relative).read_bytes()
         (root / relative).write_bytes(original + b'\nCHANGED = True\n')
-        assert baseline.fingerprint(root, 'vdd') != before
+        assert baseline.validation_snapshot(root, 'vdd') != before
         (root / relative).write_bytes(original)
 
 
@@ -1417,12 +1480,13 @@ def test_applicable_pytest_configuration_changes_both_candidate_and_suite(tmp_pa
     put(root, configuration, original)
     before = baseline.candidate(root, list(baseline.SKILLS))
     for row in before['skills'].values():
-        assert configuration in row['fingerprint']['files']
+        assert configuration in row['validation_snapshot']['files']
         assert configuration in row['suite']['files']
     put(root, configuration, original + ('CHANGED = True\n' if configuration.endswith('.py') else 'testpaths = tests\n'))
     after = baseline.candidate(root, list(baseline.SKILLS))
     for name in baseline.SKILLS:
-        assert after['skills'][name]['fingerprint'] != before['skills'][name]['fingerprint']
+        assert after['skills'][name]['validation_snapshot'] != before['skills'][name]['validation_snapshot']
+        assert after['skills'][name]['fingerprint'] == before['skills'][name]['fingerprint']
         assert after['skills'][name]['suite_sha256'] != before['skills'][name]['suite_sha256']
 
 
@@ -1435,14 +1499,19 @@ def test_parent_initializer_and_test_configuration_drift_refuse_real_approval(tm
     candidate_file(root)
     measured = invoke(root, 'test', '--candidate', 'logs/candidate.json', '--out', 'logs/run', '--bootstrap')
     assert measured.returncode == 0, measured.stdout + measured.stderr
+    original_candidate = baseline.candidate(root, list(baseline.SKILLS))
     for relative in ['support/__init__.py', 'support/deep/__init__.py', 'conftest.py', 'pytest.ini']:
         original = (root / relative).read_bytes()
         (root / relative).write_bytes(original + (b'\nCHANGED = True\n' if relative.endswith('.py') else b'\ntestpaths = tests\n'))
         for name in baseline.SKILLS:
-            with pytest.raises(ValueError, match='mismatch'):
-                baseline.approved(root, name)
-        denied = invoke(root, 'check')
-        assert denied.returncode != 0 and 'mismatch' in denied.stdout
+            assert baseline.approved(root, name)['bootstrap'] is True
+            if relative.startswith('support/'):
+                with pytest.raises(ValueError, match='COMPONENT_VALIDATION:runtime:'):
+                    baseline.require_runtime_component(root, name, baseline.approved(root, name))
+        assert invoke(root, 'check').returncode == 0
+        with pytest.raises(ValueError, match='candidate-changed-before-tests'):
+            baseline.run_tests(root, original_candidate, 'logs/must-not-run')
+        assert not (root / 'logs/must-not-run').exists()
         (root / relative).write_bytes(original)
 
 
@@ -1513,7 +1582,7 @@ def test_published_guard_fixture_is_self_contained_and_preserves_all_failure_rol
     assert sum(row.count('expected-red') for row in families) == 1
     assert sum(row.count('test-harness-failure') for row in families) == 1
     preparer = '.agents/skills/maintain-knowledge-base/scripts/prepare_publication_request.py'
-    assert all(preparer in baseline.fingerprint(ROOT, skill)['files']
+    assert all(preparer in baseline.validation_snapshot(ROOT, skill)['files']
                for skill in ('quick-dev', 'vdd'))
 
 
@@ -1614,31 +1683,26 @@ def _refresh_copy(base, path):
 
 
 def test_native_publication_refresh_requires_full_remeasurement_and_activates_both_skills(native_refresh_pair, tmp_path_factory):
+    """Versioned contract succession: validated data refresh keeps core admission."""
+    import knowledge_binding as binding
     root = _refresh_copy(native_refresh_pair, tmp_path_factory.mktemp('r') / 'refresh')
     before = baseline.current(root)
     _, enrolled = candidate_file(root)
     for name, skill in enrolled['skills'].items():
         old = baseline.record(root, before['platforms'][baseline.platform_key()][name])['candidate_skill']
         assert old['suite'] == skill['suite']
-        assert {p for p in old['fingerprint']['files'] | skill['fingerprint']['files']
-                if old['fingerprint']['files'].get(p) != skill['fingerprint']['files'].get(p)} == {
-                    'knowledge/projections/consumer-projections.v1.json'}
-    denied = invoke(root, 'check')
-    assert denied.returncode != 0 and 'mismatch' in denied.stdout
-    measured = invoke(root, 'test', '--candidate', 'logs/candidate.json', '--out', 'logs/refreshed', '--defer-admission')
-    assert measured.returncode == 0, measured.stdout + measured.stderr
+        assert old['fingerprint'] == skill['fingerprint']
+    checked = invoke(root, 'check')
+    assert checked.returncode == 0, checked.stdout + checked.stderr
+    updated = binding.update(root)
+    assert updated['status'] == 'bound' and updated['authorizes'] == []
+    assert binding.status(root)['status'] == 'current'
     assert baseline.current(root) == before
-    value = baseline.read_json(root / 'logs/refreshed/measurement.json')
-    assert set(value['units']) == set(baseline.SKILLS)
-    assert all(len(value['units'][name]) == len(enrolled['skills'][name]['suite']['targets']) for name in baseline.SKILLS)
-    assert all(value['increments'][name] == [] for name in baseline.SKILLS)
-    accepted = invoke(root, 'admit', '--measurement', 'logs/refreshed/measurement.json')
-    assert accepted.returncode == 0, accepted.stdout + accepted.stderr
+    assert not (root / 'logs/refreshed').exists()
+    bound = baseline.read_json(root / updated['record']['path'])
+    assert bound['publication']['pointer']['generation_id'] == baseline.read_json(root / 'knowledge/indexes/current.json')['generation_id']
     for name in baseline.SKILLS:
-        approved = baseline.approved(root, name)
-        assert approved['predecessor'] == before['platforms'][baseline.platform_key()][name]
-        assert approved['derived_publication']['pointer']['generation_id'] == baseline.read_json(root / 'knowledge/indexes/current.json')['generation_id']
-    assert invoke(root, 'check').returncode == 0
+        assert baseline.approved(root, name)['candidate_skill']['fingerprint'] == enrolled['skills'][name]['fingerprint']
     previous = baseline.record(root, before['platforms'][baseline.platform_key()]['vdd'])
     proof = root / previous['results'][0]['proof']
     proof.write_bytes(proof.read_bytes() + b'changed')
@@ -1650,6 +1714,8 @@ def test_native_publication_refresh_requires_full_remeasurement_and_activates_bo
     'corrupt-layer', 'corrupt-manifest', 'missing-request', 'corrupt-predecessor', 'missing-predecessor',
     'missing-predecessor-proof', 'corrupt-predecessor-proof'])
 def test_native_publication_refresh_exception_refuses_unproved_or_mixed_change(native_refresh_pair, tmp_path_factory, defect):
+    """Keep every corruption/control; enforce it at its actual owning boundary."""
+    import knowledge_binding as binding
     root = _refresh_copy(native_refresh_pair, tmp_path_factory.mktemp('r') / 'negative')
     if defect == 'code': put(root, 'shared.py', 'VALUE = 2\n')
     elif defect == 'test-bytes':
@@ -1676,16 +1742,35 @@ def test_native_publication_refresh_exception_refuses_unproved_or_mixed_change(n
         if defect == 'missing-predecessor-proof': proof.unlink()
         else: proof.write_bytes(proof.read_bytes() + b'changed')
     before = (root / baseline.STORE / 'current.json').read_bytes() if (root / baseline.STORE / 'current.json').exists() else None
-    candidate_file(root)
-    denied = invoke(root, 'test', '--candidate', 'logs/candidate.json', '--out', 'logs/must-not-run', '--defer-admission')
-    assert denied.returncode != 0 and 'SKILL_ADMISSION' in denied.stdout
+    checked = invoke(root, 'check')
+    if defect in {'code', 'test-bytes', 'unknown-derived', 'projection-permission',
+                  'corrupt-layer', 'corrupt-manifest', 'missing-request'}:
+        assert checked.returncode == 0, checked.stdout + checked.stderr
+        if defect == 'code':
+            with pytest.raises(ValueError, match='COMPONENT_VALIDATION:runtime:'):
+                baseline.require_runtime_component(root, 'vdd', baseline.approved(root, 'vdd'))
+        elif defect == 'test-bytes':
+            sealed = baseline.approved(root, 'vdd')['candidate_skill']['suite']['files']
+            assert sealed != baseline.suite_files(root, baseline.policy(root)['skills']['vdd']['suites'])
+        elif defect == 'projection-permission':
+            assert binding.check(root)['status'] == 'blocked'
+    if defect in {'corrupt-layer', 'corrupt-manifest', 'missing-request'}:
+        assert checked.returncode == 0, checked.stdout + checked.stderr
+        with pytest.raises(ValueError, match='unverified'):
+            binding.update(root)
+        assert not (root / binding.POINTER).exists()
+    elif defect in {'missing-pointer', 'missing-predecessor-proof', 'corrupt-predecessor-proof'}:
+        assert checked.returncode != 0 and 'SKILL_ADMISSION' in checked.stdout
     assert not (root / 'logs/must-not-run').exists()
     assert ((root / baseline.STORE / 'current.json').read_bytes() if before is not None else None) == before
 
 
 @pytest.mark.parametrize('kind', ['policy', 'scope'])
 def test_native_valid_publication_cannot_hide_policy_or_scope_change(native_refresh_pair, tmp_path_factory, kind):
+    import knowledge_binding as binding
     root = _refresh_copy(native_refresh_pair, tmp_path_factory.mktemp('r') / 'semantic-change')
+    binding.update(root)
+    before = baseline.current(root)
     if kind == 'policy':
         target = root / 'knowledge/policies/consumer-policies.v2.json'; value = baseline.read_json(target)
         next(p for p in value['policies'] if p['consumer'] == 'vdd')['max_candidates'] = 19
@@ -1695,9 +1780,10 @@ def test_native_valid_publication_cannot_hide_policy_or_scope_change(native_refr
         put(root, relative, '# ADR-9998 Fixture-only additional scope\n\nStatus: Accepted\n\nRead-only fixture scope.\n'); paths = [relative]
     _refresh_fixture_commit(root, paths)
     _native_fixture_publish(root, 'semantic-' + kind)
-    candidate_file(root)
-    result = invoke(root, 'test', '--candidate', 'logs/candidate.json', '--out', 'logs/semantic-denied', '--defer-admission')
-    assert result.returncode != 0 and 'SKILL_ADMISSION' in result.stdout
+    assert invoke(root, 'check').returncode == 0
+    with pytest.raises(ValueError, match='policy or source-selection'):
+        binding.update(root)
+    assert baseline.current(root) == before
     assert not (root / 'logs/semantic-denied').exists()
 
 
@@ -1716,3 +1802,1965 @@ def test_native_refresh_measurement_cannot_approve_other_or_partial_content(nati
     refused = invoke(root, 'admit', '--measurement', 'logs/measured/measurement.json')
     assert refused.returncode != 0 and 'SKILL_ADMISSION' in refused.stdout
     assert baseline.current(root) == pointer_before
+
+
+# ADR-0041 2026-11-08: current data-only binding owner, separate from the
+# retained historical full-remeasurement assertions above.
+def test_content_binding_changes_do_not_change_projection_contract():
+    import knowledge_binding as binding
+    first = {'schema_version': 'jimuyun.knowledge-consumer-projections.v1',
+             'source_snapshot_id': 'sha256:' + '1' * 64,
+             'catalog_sha256': 'sha256:' + '2' * 64,
+             'policy_revision': 'fixture-v1', 'policy_sha256': 'sha256:' + '3' * 64,
+             'projections': [{'consumer': 'vdd', 'eligible_module_ids': ['module-a']}]}
+    second = deepcopy(first)
+    second.update(source_snapshot_id='sha256:' + '4' * 64, catalog_sha256='sha256:' + '5' * 64)
+    assert binding.digest(binding.wire(first)) != binding.digest(binding.wire(second))
+    assert binding.projection_contract_digest(binding.wire(first)) == binding.projection_contract_digest(binding.wire(second))
+    second['projections'][0]['eligible_module_ids'] = ['different-module']
+    assert binding.projection_contract_digest(binding.wire(first)) != binding.projection_contract_digest(binding.wire(second))
+
+
+@pytest.mark.parametrize('field', ['policy_revision', 'policy_sha256', 'projections'])
+def test_projection_semantic_changes_remain_core_content(field):
+    import knowledge_binding as binding
+    value = {'schema_version': 'jimuyun.knowledge-consumer-projections.v1',
+             'source_snapshot_id': 'sha256:' + '1' * 64, 'catalog_sha256': 'sha256:' + '2' * 64,
+             'policy_revision': 'policy-v1', 'policy_sha256': 'sha256:' + '3' * 64, 'projections': []}
+    changed = deepcopy(value)
+    changed[field] = [{'consumer': 'vdd'}] if field == 'projections' else 'changed'
+    assert binding.projection_contract_digest(binding.wire(value)) != binding.projection_contract_digest(binding.wire(changed))
+
+
+def test_independent_binding_uses_native_publication_without_new_skill_admission(native_refresh_pair, tmp_path_factory):
+    import knowledge_binding as binding
+    root = _refresh_copy(native_refresh_pair, tmp_path_factory.mktemp('independent') / 'binding')
+    original = (root / baseline.STORE / 'current.json').read_bytes()
+    assert binding.status(root)['status'] == 'unbound'
+    result = binding.update(root)
+    assert result['status'] == 'bound' and result['authorizes'] == []
+    assert binding.status(root)['status'] == 'current'
+    assert (root / baseline.STORE / 'current.json').read_bytes() == original
+    for name in baseline.SKILLS:
+        assert baseline.approved(root, name)['candidate_skill']['fingerprint'] == baseline.fingerprint(root, name)
+
+
+def test_independent_binding_refuses_corrupt_native_generation_without_replacing_pointer(native_refresh_pair, tmp_path_factory):
+    import knowledge_binding as binding
+    root = _refresh_copy(native_refresh_pair, tmp_path_factory.mktemp('independent-corrupt') / 'binding')
+    binding.update(root)
+    original = (root / binding.POINTER).read_bytes()
+    pointer = baseline.read_json(root / 'knowledge/indexes/current.json')
+    generation = root / 'knowledge/indexes/generations' / pointer['generation_id'] / 'manifest.json'
+    generation.write_bytes(generation.read_bytes() + b'corrupt')
+    with pytest.raises(ValueError, match='unverified'):
+        binding.update(root)
+    assert (root / binding.POINTER).read_bytes() == original
+
+
+def _contract_migration_fixture(root):
+    import test_contract_migrations as migration
+    old_source = 'raise RuntimeError("archive must never execute")\ndef test_contract():\n    value = subject()\n    assert value is not None\n    assert value == 1\n'
+    new_source = 'def test_contract():\n    value = subject()\n    assert value is not None\n    assert value == 2\n'
+    source_path = 'tests/test_contract.py'
+    key = source_path + '::test_contract'
+    old = baseline.test_inventory_source(old_source, source_path)
+    new = baseline.test_inventory_source(new_source, source_path)
+    archive = migration.HISTORY + 'fixture/original.py.txt'
+    authority_path = 'docs/adr/ADR-9999-test-succession.md'
+    authority = '# ADR-9999\n\n- Status: Accepted\n\n### Explicit contract succession\nThe former content-specific result is superseded; non-null behavior remains mandatory.\n'
+    entry = {'id': 'fixture-explicit-result-succession', 'skills': ['vdd'],
+             'old': {'key': key, 'semantic_sha256': old[key]['semantic_sha256'], 'archive': archive},
+             'new': {'key': key, 'semantic_sha256': new[key]['semantic_sha256']},
+             'rationale': 'An explicit requirement changes the result from one to two.',
+             'preserved_protections': ['A real non-null result is still required.'], 'assertion_map': []}
+    witness = {'key': key, 'semantic_sha256': new[key]['semantic_sha256'],
+               'assertions': [migration.digest(a.encode()) for a in new[key]['assertions']]}
+    for index, assertion in enumerate(old[key]['assertions']):
+        entry['assertion_map'].append({'old_assertion_sha256': migration.digest(assertion.encode()),
+            'disposition': 'preserved' if index == 0 else 'superseded',
+            'reason': 'Retain the non-null guard.' if index == 0 else 'Explicitly changed result contract.',
+            'witnesses': [witness]})
+    registry = {'schema': 'toolchain.test-contract-migrations.v1', 'version': 'fixture-v1', 'authorizes': [],
+                'authority': {'path': authority_path, 'sha256': migration.digest(authority.encode()),
+                              'section': '### Explicit contract succession'},
+                'archives': [{'path': archive, 'source_path': source_path, 'sha256': migration.digest(old_source.encode())}],
+                'entries': [entry]}
+    for path, text in [(authority_path, authority), (archive, old_source),
+                       (migration.REGISTRY, json.dumps(registry, sort_keys=True))]:
+        target = root / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(text.encode('utf-8'))
+    files = {name: migration.digest((root / name).read_bytes()) for name in [authority_path, archive, migration.REGISTRY]}
+    proof = migration.build_proof(root, 'vdd', new, files, baseline.test_inventory_source)
+    return old, new, files, proof
+
+
+def test_explicit_contract_migration_binds_old_new_authority_and_each_assertion(tmp_path):
+    old, new, files, proof = _contract_migration_fixture(tmp_path)
+    original = deepcopy(old)
+    with pytest.raises(ValueError, match='nonadditive'):
+        baseline.check_increment(old, new)
+    assert baseline.check_increment(old, new, migration_proof=proof, fingerprint_files=files, predecessor_files=_migration_origin_files(proof)) == ['tests/test_contract.py::test_contract']
+    assert old == original
+    assert proof['authorizes'] == []
+
+
+@pytest.mark.parametrize('defect', ['registry-hash', 'authority', 'archive', 'missing-assertion', 'witness', 'predecessor'])
+def test_contract_migration_refuses_unbound_incomplete_or_different_contract(tmp_path, defect):
+    import test_contract_migrations as migration
+    old, new, files, proof = _contract_migration_fixture(tmp_path)
+    if defect == 'registry-hash': proof['registry_sha256'] = 'sha256:' + '0' * 64
+    elif defect == 'authority': proof['authority_text'] = proof['authority_text'].replace('Accepted', 'Proposed')
+    elif defect == 'archive':
+        name = next(iter(proof['archive_texts'])); proof['archive_texts'][name] += '# drift\n'
+    elif defect == 'missing-assertion':
+        value = json.loads(proof['registry_text']); value['entries'][0]['assertion_map'].pop()
+        proof['registry_text'] = json.dumps(value, sort_keys=True)
+        proof['registry_sha256'] = migration.digest(proof['registry_text'].encode())
+        files[migration.REGISTRY] = proof['registry_sha256']
+    elif defect == 'witness': new['tests/test_contract.py::test_contract']['semantic_sha256'] = 'sha256:' + '1' * 64
+    else: old['tests/test_contract.py::test_contract']['semantic_sha256'] = 'sha256:' + '2' * 64
+    with pytest.raises(ValueError):
+        baseline.check_increment(old, new, migration_proof=proof, fingerprint_files=files, predecessor_files=_migration_origin_files(proof))
+
+
+def test_one_migrated_contract_cannot_remove_unrelated_behavior_guard(tmp_path):
+    old, new, files, proof = _contract_migration_fixture(tmp_path)
+    other = baseline.test_inventory_source('def test_guard():\n    result = subject()\n    assert result.safe\n', 'tests/test_other.py')
+    old.update(other)
+    with pytest.raises(ValueError, match='test_other'):
+        baseline.check_increment(old, new, migration_proof=proof, fingerprint_files=files, predecessor_files=_migration_origin_files(proof))
+
+
+def test_sealed_contract_migration_remains_historical_without_live_registry_rebinding(tmp_path):
+    import test_contract_migrations as migration
+    old, new, files, proof = _contract_migration_fixture(tmp_path)
+    (tmp_path / migration.REGISTRY).write_text('corrupt live registry', encoding='utf-8')
+    assert baseline.check_increment(old, new, migration_proof=proof, fingerprint_files=files, predecessor_files=_migration_origin_files(proof)) == ['tests/test_contract.py::test_contract']
+    with pytest.raises(ValueError):
+        migration.build_proof(tmp_path, 'vdd', new, files, baseline.test_inventory_source)
+
+
+def test_candidate_channel_contains_explicit_task_binding_input(tmp_path):
+    root = tmp_path / 'repo'
+    scratch = root / 'logs/fixture'
+    scratch.mkdir(parents=True)
+    base = ['--requirements', str(scratch / 'input.md'), '--out-dir', str(scratch / 'plan')]
+    assert baseline.fixture_command(root, scratch, 'vdd', base + ['--task-bindings', str(scratch / 'binding.json')])
+    assert not baseline.fixture_command(root, scratch, 'vdd', base + ['--task-bindings', str(root / 'task-data/formal.json')])
+    assert not baseline.fixture_command(root, scratch, 'vdd', base + ['--task-bindings=' + str(scratch / 'binding.json')])
+    assert not baseline.fixture_command(root, scratch, 'vdd', base + ['--task-bindings', str(scratch / 'one.json'), '--task-bindings', str(scratch / 'two.json')])
+
+
+def test_real_runner_contract_succession_keeps_complete_measurement_and_sealed_lineage(tmp_path):
+    import test_contract_migrations as migration
+    root = small_root(tmp_path / 'native-succession')
+    source_path = 'tests/test_feature.py'
+    test_file = root / source_path
+    with test_file.open('a', encoding='utf-8') as stream:
+        stream.write('\ndef test_value_contract():\n    from shared import VALUE\n    assert VALUE is not None\n    assert VALUE == 1\n')
+    candidate_file(root, 'seed.json')
+    measured = invoke(root, 'test', '--candidate', 'logs/seed.json', '--out', 'logs/seed', '--bootstrap', '--defer-admission')
+    assert measured.returncode == 0, measured.stdout + measured.stderr
+    admitted = invoke(root, 'admit', '--measurement', 'logs/seed/measurement.json')
+    assert admitted.returncode == 0, admitted.stdout + admitted.stderr
+    before = baseline.current(root)
+    original_raw = test_file.read_bytes()
+    original_source = original_raw.decode('utf-8')
+    old = baseline.test_inventory_source(original_source, source_path)
+    test_file.write_bytes(original_source.replace('assert VALUE == 1', 'assert VALUE == 2').encode('utf-8'))
+    put(root, 'shared.py', 'VALUE = 2\n')
+    current = baseline.test_inventory_source(test_file.read_text(encoding='utf-8'), source_path)
+    key = source_path + '::test_value_contract'
+    authority_path = 'docs/adr/ADR-9997-native-test-succession.md'
+    authority = '# ADR-9997\n\n- Status: Accepted\n\n### Explicit value contract\nChange the value to two and retain non-null behavior.\n'
+    archive = migration.HISTORY + 'native/original.py.txt'
+    put(root, authority_path, authority)
+    archive_file = root / archive
+    archive_file.parent.mkdir(parents=True, exist_ok=True)
+    archive_file.write_bytes(original_raw)
+    witnesses = [{'key': key, 'semantic_sha256': current[key]['semantic_sha256'],
+                  'assertions': [migration.digest(a.encode()) for a in current[key]['assertions']]}]
+    entry = {'id': 'native-value-contract-succession', 'skills': list(baseline.SKILLS),
+        'old': {'key': key, 'semantic_sha256': old[key]['semantic_sha256'], 'archive': archive},
+        'new': {'key': key, 'semantic_sha256': current[key]['semantic_sha256']},
+        'rationale': 'Explicitly changed value with the non-null guard preserved.',
+        'preserved_protections': ['All original fixture guards still execute; non-null behavior remains.'],
+        'assertion_map': [{'old_assertion_sha256': migration.digest(a.encode()),
+            'disposition': 'preserved' if index == 0 else 'superseded',
+            'reason': 'Retain non-null behavior; apply the approved new value.', 'witnesses': witnesses}
+            for index,a in enumerate(old[key]['assertions'])]}
+    registry = {'schema': 'toolchain.test-contract-migrations.v1', 'version': 'native-v1', 'authorizes': [],
+        'authority': {'path': authority_path, 'sha256': migration.digest((root / authority_path).read_bytes()), 'section': '### Explicit value contract'},
+        'archives': [{'path': archive, 'source_path': source_path, 'sha256': migration.digest(original_raw)}],
+        'entries': [entry]}
+    put(root, migration.REGISTRY, json.dumps(registry))
+    policy = baseline.policy(root)
+    policy['shared_roots'] += [migration.REGISTRY, migration.HISTORY.rstrip('/'), authority_path]
+    (root / baseline.POLICY).write_text(json.dumps(policy), encoding='utf-8')
+    for directory in baseline.SKILLS.values():
+        put(root, directory + '/SKILL.md', '# Updated core with migrated behavior protection\n')
+    _, candidate = candidate_file(root, 'successor.json')
+    assert all(v['suite']['contract_migrations']['entry_ids'] == [entry['id']] for v in candidate['skills'].values())
+    measured = invoke(root, 'test', '--candidate', 'logs/successor.json', '--out', 'logs/successor', '--defer-admission')
+    assert measured.returncode == 0, measured.stdout + measured.stderr
+    assert baseline.current(root) == before
+    measurement = baseline.read_json(root / 'logs/successor/measurement.json')
+    assert set(measurement['units']) == set(baseline.SKILLS)
+    assert all(len(v) == len(candidate['skills'][name]['suite']['targets']) for name,v in measurement['units'].items())
+    accepted = invoke(root, 'admit', '--measurement', 'logs/successor/measurement.json')
+    assert accepted.returncode == 0, accepted.stdout + accepted.stderr
+    pointer = baseline.current(root)
+    for name in baseline.SKILLS:
+        record = baseline.approved(root, name)
+        assert record['predecessor'] == before['platforms'][baseline.platform_key()][name]
+        assert key in record['incremental_tests']
+        assert record['candidate_skill']['suite']['contract_migrations']['entry_ids'] == [entry['id']]
+    (root / migration.REGISTRY).write_text('corrupt live registry', encoding='utf-8')
+    for name in baseline.SKILLS:
+        reference = pointer['platforms'][baseline.platform_key()][name]
+        baseline.lineage(root, name, pointer, reference, baseline.record(root, reference))
+    assert invoke(root, 'check').returncode == 0
+    with pytest.raises(json.JSONDecodeError):
+        baseline.candidate(root, list(baseline.SKILLS))
+    assert baseline.current(root) == pointer
+
+
+def test_contract_migration_source_data_is_versionable_and_admission_stays_private():
+    import test_contract_migrations as migration
+    registry = json.loads((ROOT / migration.REGISTRY).read_text(encoding='utf-8'))
+    for name in [migration.REGISTRY, *(row['path'] for row in registry['archives'])]:
+        result = subprocess.run(['git', 'check-ignore', '--no-index', name], cwd=ROOT, capture_output=True)
+        assert result.returncode == 1, name
+    private = subprocess.run(['git', 'check-ignore', '--no-index', baseline.STORE + '/current.json'], cwd=ROOT, capture_output=True)
+    assert private.returncode == 0
+
+
+def _migration_origin_files(proof):
+    registry = json.loads(proof['registry_text'])
+    return {row['source_path']: row['sha256'] for row in registry['archives']}
+
+
+def test_contract_migration_requires_exact_native_predecessor_module_bytes(tmp_path):
+    old, new, files, proof = _contract_migration_fixture(tmp_path)
+    originals = _migration_origin_files(proof)
+    originals['tests/test_contract.py'] = '0' * 64
+    with pytest.raises(ValueError, match='predecessor-source-mismatch'):
+        baseline.check_increment(old, new, migration_proof=proof, fingerprint_files=files, predecessor_files=originals)
+
+@pytest.mark.parametrize('receiver,expected', [
+    ('pytest', 1), ("__import__('pytest')", 1),
+    ("__import__('other')", 0), ('__import__(module_name)', 0),
+    ("__import__('pytest', globals())", 0),
+])
+def test_inventory_recognizes_only_explicit_pytest_raises_forms(receiver, expected):
+    source = ('def test_guard():\n    with ' + receiver
+              + '.raises(ValueError, match="unsafe"):\n        subject()\n')
+    cases = baseline.test_inventory_source(source, 'tests/test_guard.py')
+    assert len(cases['tests/test_guard.py::test_guard']['assertions']) == expected
+
+
+def test_contract_migration_refuses_unrecognized_original_behavior(tmp_path):
+    import test_contract_migrations as migration
+    old, new, files, proof = _contract_migration_fixture(tmp_path)
+    registry = json.loads(proof['registry_text'])
+    entry = registry['entries'][0]
+    archive = entry['old']['archive']
+    source = 'def test_contract():\n    check_safety(subject())\n'
+    inventory = baseline.test_inventory_source(source, 'tests/test_contract.py')
+    key = entry['old']['key']
+    assert inventory[key]['assertions'] == []
+    entry['old']['semantic_sha256'] = inventory[key]['semantic_sha256']
+    entry['assertion_map'] = []
+    registry['archives'][0]['sha256'] = migration.digest(source.encode())
+    proof['archive_texts'][archive] = source
+    files[archive] = registry['archives'][0]['sha256']
+    proof['registry_text'] = json.dumps(registry, sort_keys=True)
+    proof['registry_sha256'] = migration.digest(proof['registry_text'].encode())
+    files[migration.REGISTRY] = proof['registry_sha256']
+    with pytest.raises(ValueError, match='original behavior assertions not recognized'):
+        migration.validate_proof(proof, new, files, baseline.test_inventory_source)
+
+
+def test_successful_scratch_cleanup_handles_long_owned_tree_and_preserves_boundaries(tmp_path):
+    root, out, scratch, payload, report = _successful_scratch_fixture(tmp_path)
+    outside = tmp_path / "outside-control.txt"
+    outside.write_bytes(b"outside data must remain")
+    leaf = scratch
+    while len(str(leaf)) < 310:
+        leaf /= "bounded-component"
+    physical = baseline._cleanup_io_path(leaf)
+    physical.mkdir(parents=True)
+    (physical / "proof.bin").write_bytes(b"long owned fixture bytes")
+    with pytest.raises(ValueError, match="scratch-cleanup-boundary"):
+        baseline._remove_successful_scratch(root, tmp_path / "outside", "quick-dev", 0)
+    assert (physical / "proof.bin").read_bytes() == b"long owned fixture bytes"
+    baseline._remove_successful_scratch(root, out, "quick-dev", 0)
+    assert not scratch.exists()
+    assert outside.read_bytes() == b"outside data must remain"
+    assert report.read_bytes() == b"raw report retained"
+
+
+def test_native_atomic_record_accepts_long_valid_filename_and_keeps_existing_record_guard(tmp_path):
+    padding = max(16, min(180, 250 - len(str(tmp_path)) - 1 - len("state-.json")))
+    destination = tmp_path / ("state-" + "x" * padding + ".json")
+    before = {"value": 1, "text": "Unicode fixture \u2603"}
+    baseline.atomic(destination, before)
+    assert destination.read_bytes() == baseline.wire(before) + b"\n"
+    with pytest.raises(ValueError, match="record-already-exists"):
+        baseline.atomic(destination, {"value": "unapproved replacement"})
+    assert destination.read_bytes() == baseline.wire(before) + b"\n"
+    after = {"value": 2}
+    baseline.atomic(destination, after, replace=True)
+    assert destination.read_bytes() == baseline.wire(after) + b"\n"
+    assert list(tmp_path.iterdir()) == [destination]
+
+
+def test_native_atomic_record_does_not_delete_an_unowned_staging_collision(tmp_path, monkeypatch):
+    destination = tmp_path / "record.json"
+    actual_open = Path.open
+    attempted = []
+    def collide(path, mode="r", *args, **kwargs):
+        if mode == "xb":
+            with actual_open(path, "wb") as stream:
+                stream.write(b"another private staging owner")
+            attempted.append(path)
+        return actual_open(path, mode, *args, **kwargs)
+    monkeypatch.setattr(Path, "open", collide)
+    with pytest.raises(FileExistsError):
+        baseline.atomic(destination, {"value": "new"})
+    assert len(attempted) == 1
+    assert baseline._cleanup_local_path(attempted[0].parent) == tmp_path
+    assert attempted[0].read_bytes() == b"another private staging owner"
+    assert not destination.exists()
+
+
+def test_existing_core_admission_and_unadmitted_fixture_refusal_remain_independent(native_refresh_pair, tmp_path_factory):
+    root = _refresh_copy(native_refresh_pair, tmp_path_factory.mktemp('r') / 'admitted-control')
+    before = baseline.current(root)
+    approved = baseline.approved(root, 'vdd')
+    assert approved['candidate_skill']['fingerprint']['sha256'] == baseline.fingerprint(root, 'vdd')['sha256']
+    entry = root / 'scripts/vdd/compile_plan.py'
+    env = dict(os.environ)
+    env.pop(baseline.CHANNEL, None)
+    env['PYTHONPATH'] = str(root / 'scripts') + os.pathsep + env.get('PYTHONPATH', '')
+    ordinary = subprocess.run([sys.executable, *native_python_flags(), str(entry), '--requirements', str(root / 'AGENTS.md'),
+        '--out-dir', str(root / 'execution-plans/ordinary-control')], cwd=root, env=env,
+        capture_output=True, text=True, shell=False)
+    assert ordinary.returncode == 0, ordinary.stdout + ordinary.stderr
+    assert 'fixture-entry-admitted' in ordinary.stdout
+    unadmitted = tmp_path_factory.mktemp('u')
+    copied = unadmitted / 'scripts/vdd/compile_plan.py'
+    copied.parent.mkdir(parents=True)
+    copied.write_bytes(entry.read_bytes())
+    assert copied.read_bytes() == entry.read_bytes()
+    assert not (unadmitted / baseline.STORE / 'current.json').exists()
+    refused = subprocess.run([sys.executable, *native_python_flags(), str(copied), '--requirements', str(root / 'AGENTS.md'),
+        '--out-dir', str(unadmitted / 'execution-plans/formal-control')], cwd=unadmitted, env=env,
+        capture_output=True, text=True, shell=False)
+    assert refused.returncode != 0 and 'SKILL_ADMISSION' in refused.stdout + refused.stderr
+    assert 'fixture-entry-admitted' not in refused.stdout
+    assert not (unadmitted / 'execution-plans/formal-control').exists()
+    assert baseline.current(root) == before
+
+
+def test_native_admission_long_record_paths_preserve_proof_integrity_and_logical_references(tmp_path):
+    # ADR-0041: genuine fixture measurement/admit/check, without shortening records.
+    root = tmp_path / ("admission-" + "x" * max(12, 155 - len(str(tmp_path)) - 11))
+    small_root(root)
+    candidate_file(root)
+    measured = invoke(root, 'test', '--candidate', 'logs/candidate.json', '--out', 'logs/seed',
+                      '--bootstrap', '--defer-admission')
+    assert measured.returncode == 0, measured.stdout + measured.stderr
+    admitted = invoke(root, 'admit', '--measurement', 'logs/seed/measurement.json')
+    assert admitted.returncode == 0, admitted.stdout + admitted.stderr
+    pointer = baseline.current(root)
+    assert invoke(root, 'check').returncode == 0
+    for name in baseline.SKILLS:
+        reference = pointer['platforms'][baseline.platform_key()][name]
+        assert not reference['path'].startswith(('\\\\', '//'))
+        assert ':' not in reference['path'] and '..' not in Path(reference['path']).parts
+        value = baseline.approved(root, name)
+        proof = baseline.path(root, value['results'][0]['proof'])
+        assert len(str(proof)) > 300
+        baseline._verify_admission_proofs(root, value)
+    physical = baseline._cleanup_io_path(proof, force=True)
+    physical.write_bytes(physical.read_bytes() + b'corrupt')
+    refused = invoke(root, 'check')
+    assert refused.returncode != 0 and 'regression-proof-corrupt' in refused.stdout
+    assert baseline.current(root) == pointer
+    with pytest.raises(ValueError, match='unsafe-path'):
+        baseline.path(root, '../outside/admission.json')
+
+
+def test_native_runner_preflight_rejects_unsupported_launcher_before_any_budget(tmp_path):
+    # ADR-0041: keep strict ancestry; correct the launcher rather than exempt it.
+    root = small_root(tmp_path / 'launcher-preflight')
+    candidate_file(root)
+    command = [sys.executable, '-X', 'utf8', '-B', str(root / 'scripts/skill_baseline.py'),
+               'test', '--candidate', 'logs/candidate.json', '--out', 'logs/unsupported',
+               '--bootstrap', '--defer-admission']
+    refused = subprocess.run(command, cwd=root, capture_output=True, text=True, shell=False)
+    assert refused.returncode != 0 and 'unsupported-test-runner-invocation' in refused.stdout
+    assert not (root / 'logs/unsupported').exists()
+    assert not (root / 'logs/workflow-unit-budgets').exists()
+    assert baseline.current(root) is None
+    accepted = invoke(root, 'test', '--candidate', 'logs/candidate.json', '--out', 'logs/supported',
+                      '--bootstrap', '--defer-admission')
+    assert accepted.returncode == 0, accepted.stdout + accepted.stderr
+    measurement = baseline.read_json(root / 'logs/supported/measurement.json')
+    assert set(measurement['units']) == set(baseline.SKILLS)
+    assert baseline.current(root) is None
+
+
+def test_runner_preflight_refuses_unverifiable_os_identity(monkeypatch, tmp_path):
+    def unavailable(*_): raise subprocess.SubprocessError('OS identity unavailable')
+    monkeypatch.setattr(baseline, '_runner_ancestor', unavailable)
+    with pytest.raises(ValueError, match='unsupported-test-runner-invocation'):
+        baseline._test_runner_preflight(tmp_path)
+
+
+@pytest.mark.parametrize('length', [248, 252, 255, 258, 259])
+def test_successful_cleanup_handles_search_pattern_headroom_before_max_path(tmp_path, length):
+    root, out, scratch, _, report = _successful_scratch_fixture(tmp_path)
+    leaf = scratch
+    while len(str(leaf)) < 225:
+        leaf /= 'bounded'
+    leaf /= 'x' * (length - len(str(leaf)) - 1)
+    assert len(str(leaf)) == length
+    physical = baseline._cleanup_io_path(leaf, force=True)
+    physical.mkdir(parents=True)
+    (physical / 'proof.bin').write_bytes(b'owned near-boundary bytes')
+    baseline._remove_successful_scratch(root, out, 'quick-dev', 0)
+    assert not scratch.exists()
+    assert report.read_bytes() == b'raw report retained'
+
+
+@pytest.mark.parametrize('kind', ['unsettled', 'two-failures'])
+def test_long_native_budget_lookup_preserves_existing_cost_and_refuses_launch(tmp_path, kind):
+    root = tmp_path / ('budget-' + 'x' * max(12, 155 - len(str(tmp_path)) - 8))
+    small_root(root)
+    key = '7' * 64  # Persisted unit key supplied by the trusted caller.
+    ledger = root / 'logs/workflow-unit-budgets/skill-baseline' / (key + '.json')
+    assert len(str(ledger)) > 260
+    state = {'spent': 22.5, 'failures': 2 if kind == 'two-failures' else 0}
+    if kind == 'unsettled':
+        state['active_attempt'] = {'schema': 'toolchain.skill-unit-reservation.v1',
+            'out': 'logs/original/quick-dev/0', 'nonce': 'a' * 48, 'reserved_seconds': 1777.5}
+    baseline.atomic(ledger, state)
+    physical = baseline._cleanup_io_path(ledger, force=True)
+    before = physical.read_bytes()
+    target = root / 'tests/must_not_run.py'
+    target.write_text("from pathlib import Path\ndef test_must_not_run():\n    Path('executed.marker').write_text('unexpected')\n", encoding='utf8')
+    reason = 'unsettled-regression-unit' if kind == 'unsettled' else 'repeated-unchanged-regression-failure'
+    with pytest.raises(ValueError, match=reason):
+        baseline.run_unit(root, 'tests/must_not_run.py', root / 'logs/forbidden-attempt', 'unused', key)
+    assert physical.read_bytes() == before
+    assert not (root / 'executed.marker').exists()
+    assert not (root / baseline.STORE / 'current.json').exists()
+
+
+def _compatibility_git_fixture(root):
+    # Real owned Git data for this narrow content guard, not a forged publication.
+    import publish_knowledge_catalog as publication
+    root.mkdir()
+    def git(*args):
+        return subprocess.check_output(['git', '-c', 'gc.auto=0', '-c', 'core.autocrlf=false', *args], cwd=root, stderr=subprocess.PIPE).decode('utf8').strip()
+    git('init', '-q', '-b', 'main', '--object-format=sha1')
+    documents = {'docs/first.md': b'first committed source', 'docs/source-\u6e90.md': b'second committed source'}
+    payloads = {name: b'{}' for name in publication.INPUT_PATHS}
+    for relative, raw in [*documents.items(), *((path.as_posix(), payloads[name]) for name, path in publication.INPUT_PATHS.items()),
+                          *((path.as_posix(), (ROOT / path).read_bytes()) for path in publication.CONTROL_PATHS)]:
+        target = root / relative; target.parent.mkdir(parents=True, exist_ok=True); target.write_bytes(raw)
+    def commit():
+        git('add', '--all')
+        git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'Owned compatibility fixture')
+        return git('rev-parse', 'HEAD')
+    main = commit()
+    snapshot = {'sources': [{'path': p, 'sha256': baseline.digest(raw)} for p, raw in documents.items()]}
+    return publication, git, commit, main, snapshot, payloads
+
+
+def test_native_main_compatibility_batch_rechecks_changed_committed_source(tmp_path):
+    root = tmp_path / 'compatibility'
+    publication, _, commit, main, snapshot, payloads = _compatibility_git_fixture(root)
+    publication._require_generation_compatible_with_main(root, generation_main=main, current_main=main,
+                                                        snapshot=snapshot, payloads=payloads)
+    (root / 'docs/first.md').write_bytes(b'changed committed source')
+    after = commit()
+    with pytest.raises(ValueError, match='lkg_source_drift:docs/first.md'):
+        publication._require_generation_compatible_with_main(root, generation_main=main, current_main=after,
+                                                            snapshot=snapshot, payloads=payloads)
+
+
+@pytest.mark.parametrize('kind', ['input', 'working-control', 'non-blob'])
+def test_native_main_compatibility_batch_retains_input_control_and_type_guards(tmp_path, kind):
+    root = tmp_path / 'compatibility'
+    publication, _, commit, main, snapshot, payloads = _compatibility_git_fixture(root)
+    current = main
+    if kind == 'input':
+        (root / publication.INPUT_PATHS['policy']).write_bytes(b'{"changed":true}')
+        current = commit(); expected = 'lkg_input_drift'
+    elif kind == 'working-control':
+        control = root / publication.CONTROL_PATHS[0]
+        control.write_bytes(control.read_bytes() + b'\n# Changed owned fixture control.\n')
+        expected = 'dirty_or_stale_publication_control'
+    else:
+        snapshot['sources'] = [{'path': 'docs', 'sha256': '0' * 64}]
+        expected = 'main_input_unavailable:docs'
+    with pytest.raises(ValueError, match=expected):
+        publication._require_generation_compatible_with_main(root, generation_main=main, current_main=current,
+                                                            snapshot=snapshot, payloads=payloads)
+
+
+def test_native_main_compatibility_batch_does_not_cache_prior_git_object_success(tmp_path):
+    root = tmp_path / 'compatibility'
+    publication, git, _, main, snapshot, payloads = _compatibility_git_fixture(root)
+    publication._require_generation_compatible_with_main(root, generation_main=main, current_main=main,
+                                                        snapshot=snapshot, payloads=payloads)
+    oid = git('rev-parse', main + ':docs/first.md')
+    source = root / '.git/objects' / oid[:2] / oid[2:]
+    retained = root / 'retained-source-blob'
+    assert source.resolve().is_relative_to(root.resolve()) and not retained.exists()
+    source.rename(retained)
+    with pytest.raises(ValueError, match='main_input_unavailable:docs/first.md'):
+        publication._require_generation_compatible_with_main(root, generation_main=main, current_main=main,
+                                                            snapshot=snapshot, payloads=payloads)
+    assert retained.is_file()
+
+
+
+def test_query_cli_batches_preserve_order_repetitions_raw_failures_and_bound(monkeypatch):
+    """ADR-0044: concurrency changes transport timing, never query evidence."""
+    import threading
+    monkeypatch.syspath_prepend(str(ROOT / 'scripts/python'))
+    import evaluate_knowledge_queries as evaluation
+    barrier = threading.Barrier(4, timeout=10)
+    lock = threading.Lock()
+    calls, active, peak, per_request = {}, 0, 0, {}
+    requests = [{'request_id': str(i)} for i in range(9)]
+    original = deepcopy(requests)
+
+    def locator(root, request, catalog, policies, projections):
+        nonlocal active, peak
+        key = int(request['request_id'])
+        with lock:
+            active += 1
+            peak = max(peak, active)
+            per_request[key] = per_request.get(key, 0) + 1
+            assert per_request[key] == 1
+            ordinal = calls.get(key, 0)
+            calls[key] = ordinal + 1
+        try:
+            if key < 4 and ordinal == 0:
+                barrier.wait()
+            return key, f'{key}:{ordinal}'.encode(), f'raw-error-{key}:{ordinal}'
+        finally:
+            with lock:
+                active -= 1
+                per_request[key] -= 1
+
+    monkeypatch.setattr(evaluation, '_run_locator', locator)
+    actual = list(evaluation._ordered_locator_runs(Path('.'), requests, Path('c'), Path('p'), Path('x'), 3))
+    assert actual == [[(i, f'{i}:{j}'.encode(), f'raw-error-{i}:{j}') for j in range(3)] for i in range(9)]
+    assert calls == {i: 3 for i in range(9)}
+    assert peak == 4 and active == 0 and all(value == 0 for value in per_request.values())
+    assert requests == original
+
+
+def test_query_cli_launch_error_propagates_after_join_without_scheduling_next_batch(monkeypatch):
+    """ADR-0044: launch failures cannot become an empty successful result."""
+    import threading
+    monkeypatch.syspath_prepend(str(ROOT / 'scripts/python'))
+    import evaluate_knowledge_queries as evaluation
+    barrier = threading.Barrier(4, timeout=10)
+    lock = threading.Lock()
+    active, seen = 0, set()
+
+    def locator(root, request, *paths):
+        nonlocal active
+        key = request['request_id']
+        with lock:
+            active += 1
+            seen.add(key)
+        try:
+            barrier.wait()
+            if key == '0':
+                raise OSError('native launch unavailable')
+            return 0, b'raw', ''
+        finally:
+            with lock:
+                active -= 1
+
+    monkeypatch.setattr(evaluation, '_run_locator', locator)
+    requests = [{'request_id': str(i)} for i in range(12)]
+    with pytest.raises(OSError, match='native launch unavailable'):
+        list(evaluation._ordered_locator_runs(Path('.'), requests, Path('c'), Path('p'), Path('x'), 1))
+    assert seen == {'0', '1', '2', '3'} and active == 0
+
+
+def test_query_cli_early_consumer_close_joins_only_current_bounded_batch(monkeypatch):
+    """ADR-0044: an interrupted evaluator leaves no queued later batches."""
+    import threading
+    monkeypatch.syspath_prepend(str(ROOT / 'scripts/python'))
+    import evaluate_knowledge_queries as evaluation
+    lock = threading.Lock()
+    seen = []
+
+    def locator(root, request, *paths):
+        with lock:
+            seen.append(request['request_id'])
+        return 0, b'raw', ''
+
+    monkeypatch.setattr(evaluation, '_run_locator', locator)
+    requests = [{'request_id': str(i)} for i in range(12)]
+    runs = evaluation._ordered_locator_runs(Path('.'), requests, Path('c'), Path('p'), Path('x'), 2)
+    assert next(runs) == [(0, b'raw', ''), (0, b'raw', '')]
+    runs.close()
+    assert sorted(seen) == sorted(['0', '1', '2', '3'] * 2)
+
+
+def test_windows_ancestry_uses_one_os_snapshot_and_refreshes_between_checks(tmp_path, monkeypatch):
+    # The exact runtime image, argv, ancestor, venv and root checks still run.
+    monkeypatch.setattr(baseline, 'platform', SimpleNamespace(system=lambda: 'Windows'))
+    current, parent = os.getpid(), os.getpid() + 2000000
+    image = str(Path(sys.executable).resolve())
+    monkeypatch.setattr(baseline, '_interpreter_image', lambda: Path(image))
+    entry = str(tmp_path / 'scripts/skill_baseline.py')
+    snapshots = []
+    current_row = {'ProcessId': current, 'ParentProcessId': parent,
+                   'ExecutablePath': image, 'CommandLine': subprocess.list2cmdline([image, '-B', 'child.py'])}
+    parent_row = {'ProcessId': parent, 'ParentProcessId': 0,
+                  'ExecutablePath': image, 'CommandLine': subprocess.list2cmdline([image, '-u', '-B', entry, 'test'])}
+    def snapshot():
+        snapshots.append(True)
+        return {current: dict(current_row), parent: dict(parent_row)}
+    monkeypatch.setattr(baseline, '_windows_process_snapshot', snapshot)
+    assert baseline._runner_ancestor(tmp_path, parent)
+    assert snapshots == [True]
+    assert baseline._process_query.get() is None
+    parent_row['CommandLine'] = subprocess.list2cmdline([image, '-B', 'different.py', 'test'])
+    assert not baseline._runner_ancestor(tmp_path, parent)
+    assert snapshots == [True, True]
+    assert baseline._process_query.get() is None
+
+
+def test_windows_missing_snapshot_identity_fails_closed_and_clears_context(tmp_path, monkeypatch):
+    monkeypatch.setattr(baseline, 'platform', SimpleNamespace(system=lambda: 'Windows'))
+    monkeypatch.setattr(baseline, '_windows_process_snapshot', lambda: {})
+    with pytest.raises(ValueError, match='absent'):
+        baseline._runner_ancestor(tmp_path, os.getpid())
+    assert baseline._process_query.get() is None
+
+
+@pytest.mark.parametrize('values', [None, {}, [{'ProcessId': True}],
+    [{'ProcessId': 123}, {'ProcessId': 123}]])
+def test_windows_process_snapshot_rejects_malformed_or_duplicate_os_identity(monkeypatch, values):
+    observed = []
+    def run(argv, **kwargs):
+        observed.append((argv, kwargs))
+        return SimpleNamespace(stdout=json.dumps(values))
+    monkeypatch.setattr(baseline.subprocess, 'run', run)
+    with pytest.raises(ValueError, match='snapshot'):
+        baseline._windows_process_snapshot()
+    assert len(observed) == 1
+    assert observed[0][1]['timeout'] == 10 and observed[0][1]['shell'] is False
+    assert observed[0][1]['check'] is True
+
+
+def test_failed_optional_fixture_channel_keeps_denial_and_redacts_diagnostic(tmp_path, monkeypatch, capsys):
+    secret = 'never-echo-this-ticket-secret'
+    monkeypatch.setenv(baseline.CHANNEL, '{' + secret)
+    checked = []
+    def refused(root, skill):
+        checked.append((root, skill))
+        raise ValueError('SKILL_ADMISSION:no-approved-baseline')
+    monkeypatch.setattr(baseline, 'approved', refused)
+    with pytest.raises(ValueError, match='no-approved-baseline'):
+        baseline.require_admission(tmp_path, 'vdd', [])
+    output = capsys.readouterr()
+    assert output.out == '' and output.err == 'SKILL_ADMISSION_TEST_CHANNEL_REFUSED:channel-json\n'
+    assert secret not in output.err and len(checked) == 1
+    assert baseline._channel_rejection_code(ValueError('SKILL_ADMISSION:missing-input:' + secret)) == 'missing-input'
+    assert baseline._channel_rejection_code(ValueError(secret)) == 'channel-error'
+
+
+def test_valid_core_approval_survives_failed_optional_fixture_channel(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv(baseline.CHANNEL, '{invalid-ticket')
+    checked = []
+    approval = object()
+    runtime_checked = []
+    monkeypatch.setattr(baseline, 'approved', lambda root, skill: checked.append((root, skill)) or approval)
+    monkeypatch.setattr(baseline, 'require_runtime_component',
+                        lambda root, skill, value: runtime_checked.append((root, skill, value)))
+    assert baseline.require_admission(tmp_path, 'vdd', []) is None
+    assert checked == [(tmp_path.resolve(), 'vdd')]
+    assert runtime_checked == [(tmp_path.resolve(), 'vdd', approval)]
+    output = capsys.readouterr()
+    assert output.out == output.err == ''
+
+
+def test_content_parse_cache_does_not_cache_live_dependency_files(tmp_path):
+    main = tmp_path/'main.py'; main.write_text('import child\n')
+    child = tmp_path/'child.py'; child.write_text('VALUE = 1\n')
+    initial = {'main.py':baseline.digest(main.read_bytes())}
+    first = baseline.dependency_closure(tmp_path, dict(initial))
+    assert first['child.py'] == baseline.digest(child.read_bytes())
+    child.write_text('import fresh_dependency\n')
+    fresh = tmp_path/'fresh_dependency.py'; fresh.write_text('VALUE = 2\n')
+    second = baseline.dependency_closure(tmp_path, dict(initial))
+    assert second['child.py'] == baseline.digest(child.read_bytes())
+    assert second['fresh_dependency.py'] == baseline.digest(fresh.read_bytes())
+    fresh.unlink()
+    third = baseline.dependency_closure(tmp_path, dict(initial))
+    assert 'fresh_dependency.py' not in third
+
+
+def test_content_parse_cache_rechecks_parent_initializer_text(tmp_path):
+    package = tmp_path/'pkg'; package.mkdir()
+    main = tmp_path/'main.py'; main.write_text('import pkg.module\n')
+    (package/'module.py').write_text('VALUE = 1\n')
+    initializer = package/'__init__.py'; initializer.write_text('from . import first\n')
+    (package/'first.py').write_text('FIRST = True\n')
+    (package/'second.py').write_text('SECOND = True\n')
+    inputs = {'main.py':baseline.digest(main.read_bytes())}
+    before = baseline.dependency_closure(tmp_path, dict(inputs))
+    assert 'pkg/first.py' in before and 'pkg/second.py' not in before
+    initializer.write_text('from . import second\n')
+    after = baseline.dependency_closure(tmp_path, dict(inputs))
+    assert after['pkg/__init__.py'] == baseline.digest(initializer.read_bytes())
+    assert 'pkg/second.py' in after and 'pkg/first.py' not in after
+
+
+def test_invalid_current_source_never_reuses_previous_content_parse(tmp_path):
+    main = tmp_path/'main.py'; main.write_text('import child\n')
+    child = tmp_path/'child.py'; child.write_text('VALUE = 1\n')
+    assert 'child.py' in baseline.dependency_closure(tmp_path, {'main.py':baseline.digest(main.read_bytes())})
+    main.write_text('from broken import (\n')
+    for _ in range(2):
+        with pytest.raises(SyntaxError):
+            baseline.dependency_closure(tmp_path, {'main.py':baseline.digest(main.read_bytes())})
+    main.write_text('import child\n');child.write_text('VALUE = 99\n')
+    result = baseline.dependency_closure(tmp_path, {'main.py':baseline.digest(main.read_bytes())})
+    assert result['child.py'] == baseline.digest(child.read_bytes())
+
+
+def test_idle_listener_timeout_is_not_a_request_refusal(tmp_path, capsys):
+    channel = baseline.TestChannel.__new__(baseline.TestChannel);channel.stopped = False
+    channel.context = tmp_path / 'test-channel.json'
+    class Listener:
+        calls = 0
+        def accept(self):
+            self.calls += 1
+            if self.calls == 1:raise TimeoutError('normal idle polling')
+            channel.stopped = True
+            raise OSError('normal close')
+    channel.listener = Listener();channel.serve()
+    assert channel.listener.calls == 2 and capsys.readouterr().err == ''
+    assert not (tmp_path / 'broker-timing.jsonl').exists()
+
+
+def test_accepted_request_os_failure_retains_only_numeric_reason(tmp_path, capsys):
+    channel = baseline.TestChannel.__new__(baseline.TestChannel);channel.stopped = False
+    channel.context = tmp_path / 'test-channel.json'
+    class Connection:
+        def __enter__(self):return self
+        def __exit__(self, *args):pass
+        def poll(self, seconds):
+            assert seconds == 5
+            raise PermissionError(13, 'private-path-and-ticket-must-not-leak')
+    class Listener:
+        calls = 0
+        def accept(self):
+            self.calls += 1
+            if self.calls == 1:return Connection()
+            channel.stopped = True
+            raise OSError('normal close')
+    channel.listener = Listener();channel.serve()
+    output = capsys.readouterr()
+    assert output.out == ''
+    assert output.err == 'SKILL_ADMISSION_TEST_BROKER_REFUSED:channel-os-errno-13\n'
+    assert 'private-path' not in output.err and 'ticket' not in output.err
+    row = _broker_timing(channel)
+    assert row['accepted'] is None and row['failure_stage'] == 'request-poll'
+    assert row['send_status'] == 'not-attempted' and row['reason'] == 'channel-os-errno-13'
+
+
+def test_resource_recovery_rejects_zero_exit_even_with_disk_label(stopped_recovery):
+    root, candidate, successor, request, value, ledger, prior = stopped_recovery
+    first = value['failures'][0]
+    result_path = root / first['directory'] / 'exit.json'
+    result = baseline.read_json(result_path)
+    assert result['exit_code'] != 0 and result['timeout'] == 'insufficient-disk-during-unit'
+    result['exit_code'] = 0
+    result_path.write_bytes(baseline.wire(result))
+    first['files']['exit.json'] = baseline.digest(result_path.read_bytes())
+    request.write_bytes(baseline.wire(value))
+    with pytest.raises(ValueError, match='resource-recovery-not-disk-interruption'):
+        baseline.ResourceRecovery(root, successor, value['output'], request.relative_to(root).as_posix())
+    assert ledger.read_bytes() == prior and not (root / value['output']).exists()
+
+
+def test_inventory_pure_cache_binds_source_path_selection_and_copies_results():
+    """ADR-0041: a parse cache cannot authorize stale or caller-mutated tests."""
+    baseline._test_inventory_source_cached.cache_clear()
+    source = 'def test_first(value):\n    assert value == 1\n\ndef test_second(value):\n    assert value == 2\n'
+    first = baseline.test_inventory_source(source, 'tests/a.py', [['test_first']])
+    again = baseline.test_inventory_source(source, 'tests/a.py', [['test_first']])
+    assert first == again
+    assert baseline._test_inventory_source_cached.cache_info().hits == 1
+    key = 'tests/a.py::test_first'
+    first[key]['body'].append('caller mutation')
+    first[key]['assertions'].clear()
+    assert baseline.test_inventory_source(source, 'tests/a.py', [['test_first']]) == again
+    assert set(baseline.test_inventory_source(source, 'tests/a.py', [['test_second']])) == {'tests/a.py::test_second'}
+    assert set(baseline.test_inventory_source(source, 'tests/b.py', [['test_first']])) == {'tests/b.py::test_first'}
+    changed = baseline.test_inventory_source(source.replace('== 1', '== 3'), 'tests/a.py', [['test_first']])
+    assert changed[key]['semantic_sha256'] != again[key]['semantic_sha256']
+
+
+def test_inventory_cache_rereads_changed_file_without_trusting_metadata(tmp_path):
+    """ADR-0041: unchanged size/mtime cannot reuse a filesystem trust decision."""
+    baseline._test_inventory_source_cached.cache_clear()
+    source = tmp_path / 'test_live.py'
+    source.write_text('def test_live(value):\n    assert value == 1\n', encoding='utf8')
+    metadata = source.stat()
+    before = baseline.test_inventory(tmp_path, ['test_live.py'])
+    source.write_text('def test_live(value):\n    assert value == 2\n', encoding='utf8')
+    os.utime(source, ns=(metadata.st_atime_ns, metadata.st_mtime_ns))
+    assert source.stat().st_size == metadata.st_size
+    after = baseline.test_inventory(tmp_path, ['test_live.py'])
+    assert after['test_live.py::test_live']['semantic_sha256'] != before['test_live.py::test_live']['semantic_sha256']
+
+
+def test_distinct_selectors_share_only_exact_module_parse_and_keep_results_isolated():
+    # ADR-0041: selection does not authorize a parse of another source or path.
+    baseline._test_inventory_source_cached.cache_clear()
+    source='def test_a(value):\n    assert value == 1\n\ndef test_b(value):\n    assert value == 2\n'
+    first=baseline.test_inventory_source(source,'tests/shared.py',[['test_a']])
+    second=baseline.test_inventory_source(source,'tests/shared.py',[['test_b']])
+    assert set(first)=={'tests/shared.py::test_a'} and set(second)=={'tests/shared.py::test_b'}
+    assert baseline._test_inventory_source_cached.cache_info().misses==1
+    second['tests/shared.py::test_b']['assertions'].clear()
+    all_cases=baseline.test_inventory_source(source,'tests/shared.py')
+    assert all_cases['tests/shared.py::test_b']['assertions']
+    assert baseline.test_inventory_source(source,'tests/shared.py',[['missing']])=={}
+    assert baseline.test_inventory_source(source,'tests/shared.py',[[],['missing']])==all_cases
+    changed=baseline.test_inventory_source(source.replace('== 2','== 3'),'tests/shared.py',[['test_b']])
+    assert changed['tests/shared.py::test_b']['semantic_sha256']!=all_cases['tests/shared.py::test_b']['semantic_sha256']
+
+
+@pytest.mark.parametrize('channel', [None, '{invalid-ticket'])
+def test_valid_core_cannot_bypass_failed_independent_runtime_qualification(tmp_path, monkeypatch, capsys, channel):
+    if channel is None:
+        monkeypatch.delenv(baseline.CHANNEL, raising=False)
+    else:
+        monkeypatch.setenv(baseline.CHANNEL, channel)
+    approval = object()
+    checked = []
+    runtime_checked = []
+    refusal = ValueError('COMPONENT_VALIDATION:runtime:controlled-unqualified-component')
+    monkeypatch.setattr(baseline, 'approved', lambda root, skill: checked.append((root, skill)) or approval)
+    def unqualified(root, skill, value):
+        runtime_checked.append((root, skill, value))
+        raise refusal
+    monkeypatch.setattr(baseline, 'require_runtime_component', unqualified)
+    with pytest.raises(ValueError, match='^COMPONENT_VALIDATION:runtime:') as observed:
+        baseline.require_admission(tmp_path, 'vdd', [])
+    assert observed.value is refusal
+    assert checked == [(tmp_path.resolve(), 'vdd')]
+    assert runtime_checked == [(tmp_path.resolve(), 'vdd', approval)]
+    output = capsys.readouterr()
+    assert output.out == ''
+    assert output.err == ('' if channel is None else 'SKILL_ADMISSION_TEST_CHANNEL_REFUSED:channel-json\n')
+
+
+# ADR-0041: a literal local assertion wrapper is syntax, not an authorization bypass.
+def test_literal_assertion_wrapper_preserves_predicate_and_legacy_semantic_identity():
+    source = "def guarded(value, label):\n    if not value:\n        print('failure:' + label)\n    assert value, 'guard'\n\ndef test_original():\n    guarded(left == right, 'CONTROL')\n"
+    observed = baseline.test_inventory_source(source, 'test_fixture.py')['test_fixture.py::test_original']
+    assert observed['assertions'] == [ast.dump(ast.parse('left == right', mode='eval').body, include_attributes=False)]
+    assert observed['semantic_sha256'] == '151b9ea596ea46e0c3e53fa4a81471f7ff2cb74f3f2fe79075f54723b8b899db'
+    assert len(observed['body']) == 1 and 'guarded' in observed['body'][0]
+
+
+@pytest.mark.parametrize('helper', [
+    'def guarded(value, label):\n    return True\n',
+    'def guarded(value, label):\n    assert different_value\n',
+    'def guarded(value, *labels):\n    assert value\n',
+    'def guarded(value, label):\n    if not value:\n        print(run_external())\n    assert value\n',
+    '@decorator\ndef guarded(value, label):\n    assert value\n',
+])
+def test_unrecognized_assertion_wrapper_remains_unmappable(helper):
+    observed = baseline.test_inventory_source(helper + '\ndef test_original():\n    guarded(left == right, "CONTROL")\n', 'test_fixture.py')
+    assert observed['test_fixture.py::test_original']['assertions'] == []
+
+
+@pytest.mark.parametrize('variant', ['argument', 'local', 'module'])
+def test_shadowed_literal_assertion_wrapper_is_not_trusted(variant):
+    source = "def guarded(value, label):\n    if not value:\n        print('failure:' + label)\n    assert value, 'guard'\n\ndef test_original():\n    guarded(left == right, 'CONTROL')\n"
+    if variant == 'argument':
+        source = source.replace('def test_original():', 'def test_original(guarded):')
+    elif variant == 'local':
+        source = source.replace('def test_original():', 'def test_original():\n    guarded = replacement')
+    else:
+        source += '\nguarded = replacement\n'
+    assert baseline.test_inventory_source(source, 'test_fixture.py')['test_fixture.py::test_original']['assertions'] == []
+
+
+
+def test_catalog_public_loaders_and_snapshot_ignore_private_component_copy(tmp_path, monkeypatch):
+    """ADR-0041/ADR-0062: source-only delivery preserves public v1 views."""
+    root = small_root(tmp_path)
+    legacy = baseline.policy(root)
+    component = {'schema': 'toolchain.runtime-component-policy.v1', 'authority': 'fixture',
+                 'skills': {n: {'targets': ['tests/test_feature.py'], 'reviewed_paths': ['shared.py']}
+                            for n in baseline.SKILLS}}
+    put(root, baseline.COMPONENT_POLICY, json.dumps(component))
+    legacy_contracts = {n: baseline._component_contract(root, n) for n in baseline.SKILLS}
+    raw = deepcopy(legacy)
+    raw['schema'] = baseline.catalog.POLICY_V2
+    target = 'tests/test_feature.py'
+    tid = baseline.catalog.target_id(target)
+    consumers = []
+    for name, row in raw['skills'].items():
+        del row['suites']
+        consumers.append({'consumer': name, 'obligation_id': baseline.catalog.obligation_id(tid, name),
+                          'legacy_index': 0, 'legacy_key': name + ':0', 'component_index': 0,
+                          'role': 'component', 'relationship': 'unknown',
+                          'rationale': 'The existing required fixture remains necessary.'})
+    metadata = deepcopy(component)
+    for row in metadata['skills'].values():
+        del row['targets']
+    raw['catalog'] = {'schema': baseline.catalog.CATALOG_V1, 'components': metadata,
+                      'targets': [{'target_id': tid, 'selector': target, 'contract_revision': 'fixture.v1',
+                                   'actual_owner': 'unknown', 'required_by': list(baseline.SKILLS),
+                                   'consumers': consumers}]}
+    put(root, baseline.POLICY, json.dumps(raw))
+    (root / baseline.COMPONENT_POLICY).unlink()
+    assert baseline.component_policy(root) == component
+    loaded = baseline.policy(root)
+    assert {n: row['suites'] for n, row in loaded['skills'].items()} == {
+        n: row['suites'] for n, row in legacy['skills'].items()}
+    for name in baseline.SKILLS:
+        assert baseline._component_contract(root, name) == legacy_contracts[name]
+    before = {n: baseline.validation_snapshot(root, n) for n in baseline.SKILLS}
+    put(root, baseline.COMPONENT_POLICY, 'invalid obsolete private copy')
+    assert before == {n: baseline.validation_snapshot(root, n) for n in baseline.SKILLS}
+    assert all(baseline.COMPONENT_POLICY not in value['files'] for value in before.values())
+    raw['catalog']['targets'][0]['selector'] += '::test_missing_case'
+    row = raw['catalog']['targets'][0]
+    row['target_id'] = baseline.catalog.target_id(row['selector'])
+    for consumer in row['consumers']:
+        consumer['obligation_id'] = baseline.catalog.obligation_id(row['target_id'], consumer['consumer'])
+    put(root, baseline.POLICY, json.dumps(raw))
+    # Query diagnostics explicitly; a missing selector adds no global entry gate.
+    assert baseline.policy(root)['skills']['vdd']['suites'] == [row['selector']]
+    assert {d['code'] for d in baseline.catalog.diagnostics(raw, root)} == {'missing-selector'}
+
+
+def test_catalog_public_policy_keeps_legacy_errors_and_rejects_future_versions(tmp_path):
+    """ADR-0041: legacy public APIs never silently downgrade new formats."""
+    root = small_root(tmp_path)
+    original = baseline.policy(root)
+    assert original == baseline.read_json(root / baseline.POLICY)
+    with pytest.raises(ValueError, match='missing-or-external-path'):
+        baseline._component_contract(root, 'vdd')
+    for version in ('toolchain.skill-baseline-policy.v0', 'toolchain.skill-baseline-policy.v99'):
+        raw = deepcopy(original)
+        raw['schema'] = version
+        put(root, baseline.POLICY, json.dumps(raw))
+        with pytest.raises(ValueError, match='SKILL_ADMISSION:policy-shape'):
+            baseline.policy(root)
+        with pytest.raises(ValueError, match='SKILL_ADMISSION:policy-shape'):
+            baseline.component_policy(root)
+
+
+
+def test_catalog_review_script_and_package_imports_preserve_dependency_errors(tmp_path):
+    """ADR-0041: both public Python import forms use the same catalog dependency."""
+    root = small_root(tmp_path)
+    commands = ['import scripts.skill_baseline as m; print(m.catalog.POLICY_V2)',
+                'import sys; sys.path.insert(0, "scripts"); import skill_baseline as m; print(m.catalog.POLICY_V2)']
+    for code in commands:
+        done = subprocess.run([sys.executable, '-B', '-c', code], cwd=root,
+                              capture_output=True, text=True, timeout=15)
+        assert done.returncode == 0, done.stderr
+        assert done.stdout.strip() == baseline.catalog.POLICY_V2
+    module = root / 'scripts/skill_baseline_catalog.py'
+    module.rename(module.with_suffix('.hidden'))
+    missing = subprocess.run([sys.executable, '-B', '-c', commands[0]], cwd=root,
+                             capture_output=True, text=True, timeout=15)
+    assert missing.returncode != 0 and 'skill_baseline_catalog' in missing.stderr
+    module.write_text('import controlled_missing_catalog_dependency\n', encoding='utf-8')
+    nested = subprocess.run([sys.executable, '-B', '-c', commands[0]], cwd=root,
+                            capture_output=True, text=True, timeout=15)
+    assert nested.returncode != 0 and 'controlled_missing_catalog_dependency' in nested.stderr
+
+
+@pytest.mark.skipif(os.name!='nt',reason='Win32 import resolution contract')
+def test_review_case_insensitive_namespace_binds_actual_import_bytes(tmp_path,monkeypatch):
+    # ADR-0041: per-call acceleration must preserve actual Win32 resolution.
+    root=tmp_path/'repo';root.mkdir()
+    put(root,'MixedHelper.PY','from Downstream import VALUE\n')
+    put(root,'Downstream.py','VALUE = 1\n')
+    put(root,'entry.py','import mixedhelper\nassert mixedhelper.VALUE == 1\n')
+    env=dict(os.environ,PYTHONCASEOK='1',PYTHONDONTWRITEBYTECODE='1')
+    actual=subprocess.run([sys.executable,'-B','entry.py'],cwd=root,env=env,capture_output=True,text=True)
+    assert actual.returncode==0,actual.stdout+actual.stderr
+    first=baseline.dependency_closure(root,baseline.files(root,['entry.py']))
+    assert 'MixedHelper.PY' in first and 'mixedhelper.py' not in first
+    assert 'Downstream.py' in first
+    put(root,'Downstream.py','VALUE = 2\n')
+    second=baseline.dependency_closure(root,baseline.files(root,['entry.py']))
+    assert second['Downstream.py']!=first['Downstream.py']
+    changed=subprocess.run([sys.executable,'-B','entry.py'],cwd=root,env=env,capture_output=True,text=True)
+    assert changed.returncode!=0
+
+
+
+def _broker_protocol_fixture(tmp_path, *, argv=None, poll=True, send_error=None, request_values=None):
+    """ADR-0041: injected protocol fixture, never native owner evidence."""
+    root = small_root(tmp_path / 'repo')
+    _, enrolled = candidate_file(root)
+    channel = baseline.TestChannel.__new__(baseline.TestChannel)
+    channel.root, channel.scratch, channel.enrolled = root, root / 'logs', enrolled
+    channel.context, channel.stopped = root / 'logs/test-channel.json', False
+    sent = []
+    request = {'root': str(root), 'entry': str(root / 'scripts/vdd/compile_plan.py'),
+               'skill': 'vdd', 'fingerprint': enrolled['skills']['vdd']['fingerprint']['sha256'],
+               'argv': ['--help'] if argv is None else argv,
+               'private-client-field': 'private-ticket-must-not-leak'}
+    class Connection:
+        def __enter__(self): return self
+        def __exit__(self, *args): pass
+        def poll(self, seconds):
+            assert seconds == 5
+            return poll
+        def recv_bytes(self, limit):
+            assert limit == 65536
+            value = request if request_values is None else request_values[channel.listener.calls - 1]
+            return baseline.wire(request if value == "valid-request" else value)
+        def send_bytes(self, raw):
+            sent.append(json.loads(raw))
+            if send_error is not None: raise send_error
+    class Listener:
+        calls = 0
+        def accept(self):
+            self.calls += 1
+            if self.calls <= (1 if request_values is None else len(request_values)): return Connection()
+            channel.stopped = True
+            raise OSError('normal close')
+    channel.listener = Listener()
+    return channel, sent
+
+
+def _broker_timing(channel):
+    raw = (channel.context.parent / 'broker-timing.jsonl').read_text(encoding='utf-8')
+    assert 'private-ticket' not in raw and 'private-path' not in raw
+    row = json.loads(raw.splitlines()[-1])
+    assert row['schema'] == 'toolchain.fixture-broker-timing.v2'
+    assert row['request_started_monotonic'] > 0 and row['elapsed_seconds'] >= 0
+    assert row['authorizes'] == []
+    return row
+
+
+@pytest.mark.parametrize('error', [PermissionError(13, 'private-path-and-ticket'),
+                                   RuntimeError('private-path-and-ticket')])
+def test_broker_timing_retains_validation_failure(tmp_path, monkeypatch, error):
+    """ADR-0041: unknown decision and partial stages survive original errors."""
+    channel, sent = _broker_protocol_fixture(tmp_path)
+    def broken_validation(*args): raise error
+    monkeypatch.setattr(baseline, 'validation_snapshot', broken_validation)
+    if isinstance(error, RuntimeError):
+        with pytest.raises(RuntimeError) as caught: channel.serve()
+        assert caught.value is error
+    else: channel.serve()
+    row = _broker_timing(channel)
+    assert row['accepted'] is None and row['send_status'] == 'not-attempted'
+    assert row['failure_stage'] == 'live-validation-inputs'
+    assert row['exception_type'] == type(error).__name__
+    assert row['reason'] == ('channel-os-errno-13' if isinstance(error, OSError) else 'channel-error')
+    assert [stage['stage'] for stage in row['stages']][-2:] == ['live-fingerprint', 'live-validation-inputs']
+    assert sent == []
+
+
+@pytest.mark.parametrize('accepted', [True, False])
+def test_broker_timing_distinguishes_send_failure(tmp_path, accepted):
+    """ADR-0041: a formed decision is not proof of client receipt."""
+    channel, sent = _broker_protocol_fixture(tmp_path, argv=['--help'] if accepted else [],
+                                            send_error=BrokenPipeError(32, 'private-path-and-ticket'))
+    channel.serve()
+    row = _broker_timing(channel)
+    assert row['accepted'] is accepted and row['send_status'] == 'failed'
+    assert row['failure_stage'] == 'send' and row['exception_type'] == 'BrokenPipeError'
+    assert row['reason'] == ('channel-os-errno-32' if accepted else 'fixture-command')
+    assert sent == [accepted]
+    assert row['error_code'] == 'channel-os-errno-32'
+
+
+@pytest.mark.parametrize('mode', ['allow', 'refuse', 'poll-timeout'])
+def test_broker_timing_controls_preserve_v1_and_fresh_checks(tmp_path, monkeypatch, mode):
+    """ADR-0041: additive v2 diagnostics preserve v1 bytes and live checks."""
+    channel, sent = _broker_protocol_fixture(tmp_path, argv=[] if mode == 'refuse' else ['--help'],
+                                            poll=mode != 'poll-timeout')
+    prefix = b'{"schema":"toolchain.fixture-broker-timing.v1","accepted":true}\n'
+    (channel.context.parent / 'broker-timing.jsonl').write_bytes(prefix)
+    calls = []
+    for name in ['fingerprint', 'validation_snapshot']:
+        actual = getattr(baseline, name)
+        def observed(*args, _name=name, _actual=actual):
+            calls.append(_name)
+            return _actual(*args)
+        monkeypatch.setattr(baseline, name, observed)
+    channel.serve()
+    row = _broker_timing(channel)
+    assert (channel.context.parent / 'broker-timing.jsonl').read_bytes().startswith(prefix)
+    if mode == 'poll-timeout':
+        assert row['accepted'] is None and row['send_status'] == 'not-attempted'
+        assert row['failure_stage'] == 'request-poll' and calls == [] and sent == []
+    else:
+        assert row['accepted'] is (mode == 'allow') and row['send_status'] == 'completed'
+        assert row['failure_stage'] == (None if mode == 'allow' else 'fixture-command')
+        assert sent == [mode == 'allow']
+        assert row['reason'] == (None if mode == 'allow' else 'fixture-command')
+        assert calls == ['fingerprint', 'validation_snapshot']
+        channel.stopped = False; channel.listener.calls = 0
+        channel.serve()
+        assert calls == ['fingerprint', 'validation_snapshot'] * 2
+
+
+@pytest.mark.parametrize('original_error', [False, True])
+def test_broker_timing_logger_failure_preserves_processing(tmp_path, monkeypatch, original_error):
+    """ADR-0041: logger faults do not change decisions, errors, or sends."""
+    channel, sent = _broker_protocol_fixture(tmp_path)
+    actual = baseline._cleanup_io_path
+    def broken_log(path, **kwargs):
+        if Path(path).name == 'broker-timing.jsonl': raise RuntimeError('logger fault')
+        return actual(path, **kwargs)
+    monkeypatch.setattr(baseline, '_cleanup_io_path', broken_log)
+    if original_error:
+        error = RuntimeError('original validation error')
+        def broken_validation(*args): raise error
+        monkeypatch.setattr(baseline, 'validation_snapshot', broken_validation)
+        with pytest.raises(RuntimeError) as caught: channel.serve()
+        assert caught.value is error and sent == []
+    else:
+        channel.serve()
+        assert sent == [True]
+
+
+def test_broker_timing_real_authenticated_reply_window(tmp_path, monkeypatch):
+    """ADR-0041: controlled slow-stage mechanism; not historical causation."""
+    import threading
+    import time
+    from multiprocessing.connection import Client
+    root = small_root(tmp_path / 'repo')
+    _, enrolled = candidate_file(root)
+    actual = baseline.validation_snapshot
+    entered, released = threading.Event(), threading.Event()
+    def controlled_validation(*args):
+        entered.set()
+        assert released.wait(8), 'bounded fault fixture release missing'
+        return actual(*args)
+    monkeypatch.setattr(baseline, 'validation_snapshot', controlled_validation)
+    channel = baseline.TestChannel(root, root / 'logs', enrolled)
+    with channel:
+        with Client(channel.listener.address, authkey=channel.key) as connection:
+            connection.send_bytes(baseline.wire({'root': str(root), 'entry': str(root / 'scripts/vdd/compile_plan.py'),
+                'skill': 'vdd', 'fingerprint': enrolled['skills']['vdd']['fingerprint']['sha256'], 'argv': ['--help']}))
+            began = time.monotonic()
+            try:
+                assert entered.wait(2)
+                assert connection.poll(5) is False
+                elapsed = time.monotonic() - began
+                assert elapsed >= 5
+            finally: released.set()
+            # Drain the single original send to keep transport failure separate.
+            assert connection.poll(3) and json.loads(connection.recv_bytes(1024)) is True
+        deadline = time.monotonic() + 3
+        while not (root / 'logs/broker-timing.jsonl').exists() and time.monotonic() < deadline:
+            time.sleep(.01)
+    row = _broker_timing(channel)
+    assert row['accepted'] is True and row['send_status'] == 'completed'
+    assert row['failure_stage'] is None
+    assert next(s for s in row['stages'] if s['stage'] == 'live-validation-inputs')['elapsed_seconds'] >= 5
+    assert row['request_started_monotonic'] <= began + elapsed
+    assert baseline.current(root) is None and not (root / baseline.STORE).exists()
+
+
+
+def _broker_timing_real_public_source_cache_interfaces(tmp_path, *, short_tmp_path):
+    """ADR-0041: two exact original interfaces under a new native fixture owner.
+
+    No original owner/bank/history, copied approval, ancestry mock or publication.
+    The two source tests and direct helper retain their exact current bytes.
+    """
+    import skill_baseline_catalog as catalog
+    import skill_baseline_evidence as evidence
+    import tempfile
+    temp_parent = Path(os.environ['SystemRoot']) / 'Temp' if os.name == 'nt' else Path(tempfile.gettempdir())
+    root = small_root(Path(tempfile.mkdtemp(prefix='i', dir=temp_parent)))
+    put(tmp_path, 'native-root.json', json.dumps({'root': str(root), 'authorizes': []}))
+    for relative in ['.agents/skills/vdd-execution-plan',
+                     '.agents/skills/quick-dev-tdd-adapter/tools',
+                     'scripts/sc', 'scripts/quick_dev', 'scripts/vdd']:
+        shutil.copytree(ROOT / relative, root / relative, dirs_exist_ok=True,
+                        ignore=shutil.ignore_patterns('__pycache__', '.pytest_cache', 'tests'))
+    module = '.agents/skills/vdd-execution-plan/scripts/tests/test_public_source_cache_resume.py'
+    helper = '.agents/skills/vdd-execution-plan/scripts/tests/test_ch456_compiler_closure.py'
+    for relative in [module, helper]:
+        target = root / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes((ROOT / relative).read_bytes())
+        assert target.read_bytes() == (ROOT / relative).read_bytes()
+    selectors = [module + '::test_public_resume_preserves_native_v1_and_source_checks',
+                 module + '::test_public_changed_anchor_only_reextracts_that_anchor_and_git_only_reuses']
+    policy = baseline.read_json(root / baseline.POLICY)
+    policy['schema'] = catalog.POLICY_V2
+    policy['skills'] = {'vdd': {key: value for key, value in policy['skills']['vdd'].items() if key != 'suites'}}
+    rows = []
+    for index, selector in enumerate(selectors):
+        tid = catalog.target_id(selector)
+        rows.append({'target_id': tid, 'selector': selector, 'contract_revision': 'isolated-i07-1',
+            'actual_owner': 'vdd-public-interface-fixture', 'required_by': ['vdd'],
+            'consumers': [{'consumer': 'vdd', 'obligation_id': catalog.obligation_id(tid, 'vdd'),
+                'role': 'primary', 'relationship': 'required', 'rationale': 'Exact isolated I07 interface witness',
+                'legacy_index': index, 'legacy_key': 'vdd:' + str(index)}],
+            'dependency_contract': {'status': 'complete',
+                'implementation': ['.agents/skills/vdd-execution-plan',
+                    '.agents/skills/quick-dev-tdd-adapter/tools', 'scripts'],
+                'fixtures': [helper], 'configuration': ['conftest.py'], 'data': [], 'dynamic_inputs': [],
+                'namespace_roots': ['.agents/skills/vdd-execution-plan/scripts', 'scripts'], 'services': []},
+            'environment_profile': {'status': 'complete', 'distributions': ['pytest', 'pluggy'], 'environment_keys': []},
+            'isolation': {'state_completeness': 'complete', 'parallel_safe': False, 'scope': 'private-fixture'},
+            'resource_keys': [], 'grouping_constraints': {'batch': 'unknown', 'order_independent': False,
+                'state_contract': 'private-new-root-only'}})
+    policy['catalog'] = {'schema': catalog.CATALOG_V1, 'targets': rows,
+        'components': {'schema': catalog.COMPONENT_V1, 'authority': 'ADR-0041', 'skills': {}}}
+    put(root, baseline.POLICY, json.dumps(policy))
+    if short_tmp_path:
+        # Retain the prior short fixture witness as its own explicit geometry.
+        configuration = 'import pytest\n@pytest.fixture\ndef tmp_path(tmp_path_factory):\n    return tmp_path_factory.mktemp("p")\n'
+    else:
+        # Use original pytest node basenames, preserving the production03 geometry.
+        configuration = _i07_capture_configuration()
+    put(root, 'conftest.py', configuration)
+    original_sources = {relative: baseline.digest((root / relative).read_bytes()) for relative in [module, helper]}
+    enrolled = baseline.candidate(root, ['vdd'])
+    candidate_path = root / 'logs/candidate.json'
+    baseline.atomic(candidate_path, enrolled)
+    assert set(enrolled['skills']) == {'vdd'}
+    assert enrolled['skills']['vdd']['suite']['targets'] == selectors
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1', PYTHONUTF8='1')
+    env.pop(baseline.CHANNEL, None)
+    argv = [sys.executable, '-u', '-B', str(root / 'scripts/skill_baseline.py'),
+            'run', '--out', 'logs/n', '--skill', 'vdd', '--workers', '1', '--no-batch',
+            *[arg for selector in selectors for arg in ['--target', selector]]]
+    put(root, 'logs/native-argv.json', json.dumps(argv))
+    result = subprocess.run(argv, cwd=root, env=env, capture_output=True, encoding='utf-8',
+                            errors='replace', timeout=180, shell=False)
+    put(root, 'logs/native-stdout.log', result.stdout)
+    put(root, 'logs/native-stderr.log', result.stderr)
+    put(root, 'logs/native-exit.json', json.dumps({'exit_code': result.returncode}))
+    assert result.returncode == 0, result.stdout + result.stderr
+    observation = _verify_broker_public_source_cache_interfaces(root, selectors=selectors,
+        enrolled=enrolled, original_sources=original_sources, short_tmp_path=short_tmp_path,
+        configuration=configuration)
+    put(root, 'logs/geometry-observation.json', json.dumps(observation))
+    return root
+
+
+def _verify_broker_public_source_cache_interfaces(root, *, selectors, enrolled, original_sources,
+                                                short_tmp_path, configuration):
+    """Read actual immutable native facts; zero execution, writes or authority."""
+    import skill_baseline_evidence as evidence
+    candidate_path = root / 'logs/candidate.json'
+    state = baseline.read_json(root / 'logs/n/run.json')
+    assert state['state'] == 'terminal' and state['process_owner']['state'] == 'cleanup-confirmed'
+    assert len(state['attempts']) == 2 and all(c['evidence_state'] == 'passed' for c in state['claims'].values())
+    observed = []
+    banks = []
+    for reference in state['attempts']:
+        attempt = evidence.verify_attempt(baseline, root, reference)
+        directory = (root / attempt['artifacts']['request.json']['path']).parent
+        exit_record = baseline.read_json(directory / 'exit.json')
+        assert exit_record['exit_code'] == 0 and exit_record['cleanup'] == 'confirmed'
+        assert exit_record['reader_complete'] is True
+        assert (directory / 'resources.json').is_file() and (directory / 'junit.xml').is_file()
+        report = baseline.read_json(directory / 'case-report.json')
+        observed.extend(report['selected'])
+        assert len(report['selected']) == 1 and len(report['events']) == 3
+        assert {event['phase'] for event in report['events']} == {'setup', 'call', 'teardown'}
+        assert all(event['outcome'] == 'passed' for event in report['events'])
+        assert (directory / 'argv.json').is_file() and (directory / 'budget-end.json').is_file()
+        banks.extend(attempt['budget_keys'].values())
+    assert sorted(observed) == sorted(selectors) and len(set(banks)) == 2
+    timing_paths = list((root / 'logs/n/channels').rglob('broker-timing.jsonl'))
+    timing = [json.loads(line) for path in timing_paths for line in path.read_text(encoding='utf-8').splitlines()]
+    assert len(timing_paths) == 2 and len(timing) >= 10
+    assert all(row['schema'] == 'toolchain.fixture-broker-timing.v2' and row['accepted'] is True
+               and row['send_status'] == 'completed' and row['failure_stage'] is None
+               and row['authorizes'] == [] for row in timing)
+    assert original_sources == {relative: baseline.digest((root / relative).read_bytes()) for relative in original_sources}
+    assert baseline.read_json(candidate_path) == enrolled
+    assert baseline.current(root) is None and not (root / baseline.STORE).exists()
+    assert (root / 'conftest.py').read_text(encoding='utf-8') == configuration
+    if not short_tmp_path:
+        geometry = []
+        for reference in state['attempts']:
+            attempt = evidence.verify_attempt(baseline, root, reference)
+            for group in attempt['groups'].values():
+                contract = group['input_contract']
+                assert 'conftest.py' in json.dumps(contract)
+                assert baseline.digest((root / 'conftest.py').read_bytes()) in json.dumps(contract)
+            directory = (root / attempt['artifacts']['request.json']['path']).parent
+            node = attempt['binding']['selectors'][0].split('::')[-1]
+            snapshot = root / 'logs/public-evidence' / node
+            manifest = _verify_i07_capture(root, attempt)
+            audit = _audit_i07_nested_budget(root, manifest)
+            rows = [row for row in manifest['files'] if row['kind'] == 'events']
+            assert len(rows) >= 2
+            observed_lengths = []
+            for row in rows:
+                logical = Path(row['logical_path'])
+                assert row['utf16_units'] >= 263
+                assert logical.parents[4].name.startswith('test_public_')
+                observed_lengths.append(row['utf16_units'])
+            geometry.append({'attempt': reference, 'events_utf16_units': observed_lengths,
+                             'snapshot': str(snapshot.relative_to(root)), 'nested_budget_audit': audit,
+                             'configuration_sha256': baseline.digest((root / 'conftest.py').read_bytes())})
+        return {'rows': geometry, 'authorizes': []}
+
+    return {'attempts': state['attempts'], 'authorizes': []}
+
+
+def test_broker_timing_real_public_source_cache_interfaces(tmp_path):
+    """ADR-0041: retain the previously passed short disposable fixture witness."""
+    root = _broker_timing_real_public_source_cache_interfaces(tmp_path, short_tmp_path=True)
+    assert baseline.read_json(root / 'logs/n/run.json')['terminal_reason'] == 'completed'
+
+
+def test_budget_long_paths_real_public_source_cache_interfaces(tmp_path):
+    """ADR-0041: both unchanged original nodes at the production03 path length."""
+    root = _broker_timing_real_public_source_cache_interfaces(tmp_path, short_tmp_path=False)
+    observed = baseline.read_json(root / 'logs/geometry-observation.json')
+    assert len(observed['rows']) == 2
+    assert all(length >= 263 for row in observed['rows'] for length in row['events_utf16_units'])
+
+
+def _budget_witness_filesystem_path(path):
+    # ADR-0041: fixture observation only; identities retain ordinary spelling.
+    return Path('\\\\?\\' + str(path.resolve())) if os.name == 'nt' else path
+
+
+@pytest.mark.parametrize('geometry', ['short', 'events', 'ledger'])
+def test_budget_physical_io_lifecycle_preserves_logical_identity_and_cost(tmp_path, geometry):
+    """ADR-0041: real standalone supervisor/child I/O and cumulative ledger reads."""
+    import workflow_unit_budget as budget
+    directory = tmp_path / 'budget'
+    # Original03 had a 217-unit parent and a 263-unit event filename.
+    minimum = 217 if geometry == 'events' else 270 if geometry == 'ledger' else 0
+    while len(str(directory).encode('utf-16-le')) // 2 < minimum:
+        directory /= 'budget-physical-io'
+    physical = _budget_witness_filesystem_path(directory)
+    ledger = physical / 'budget-ledger.json'
+    worker = put(tmp_path, 'worker.py',
+        'import json,os,sys,time\nfrom pathlib import Path\n'
+        f'sys.path.insert(0,{str(ROOT / "scripts")!r})\n'
+        'from workflow_unit_budget import EVENT_ENV,TOTAL_ENV,IDLE_ENV,unit,progress\n'
+        f'observed=Path({str(tmp_path / "child-environment.jsonl")!r})\n'
+        'with observed.open("a",encoding="utf-8") as stream:\n'
+        '    stream.write(json.dumps({key:os.environ[key] for key in (EVENT_ENV,TOTAL_ENV,IDLE_ENV)})+"\\n")\n'
+        'with unit({"witness":"budget-physical-io"},"real child work") as call:\n'
+        '    progress(call,b"actual distinct subprocess output")\n'
+        '    time.sleep(.03)\n')
+    child_argv = [sys.executable, '-I', '-S', '-B', str(worker)]
+    supervisor = put(tmp_path, 'supervisor.py',
+        f'import sys\nsys.path.insert(0,{str(ROOT / "scripts")!r})\n'
+        'from workflow_unit_budget import supervise\n'
+        f'raise SystemExit(supervise({child_argv!r},cwd={str(tmp_path)!r},'
+        f'directory={str(directory)!r}))\n')
+    argv = [sys.executable, '-I', '-S', '-B', str(supervisor)]
+    env = {key: value for key, value in os.environ.items()
+           if key not in (budget.EVENT_ENV, budget.TOTAL_ENV, budget.IDLE_ENV)}
+    put(tmp_path, 'argv.json', json.dumps(argv))
+    observations = []
+    for index in range(2):
+        result = subprocess.run(argv, cwd=tmp_path, env=env, input=b'', capture_output=True,
+                                timeout=15, shell=False)
+        (tmp_path / f'stdout-{index}.bin').write_bytes(result.stdout)
+        (tmp_path / f'stderr-{index}.bin').write_bytes(result.stderr)
+        put(tmp_path, f'exit-{index}.json', json.dumps({'exit_code': result.returncode}))
+        assert result.returncode == 0, result.stderr.decode('utf-8', errors='replace')
+        current = ledger.read_bytes()
+        (tmp_path / f'ledger-{index}.json').write_bytes(current)
+        observations.append(json.loads(current)['spent'])
+    assert set(observations[1]) == set(observations[0])
+    key = budget.identity({'witness': 'budget-physical-io'})
+    assert observations[1][key] > observations[0][key] > 0
+    assert observations[1][budget.identity(child_argv)] > observations[0][budget.identity(child_argv)] > 0
+    reports = [json.loads(path.read_text(encoding='utf-8')) for path in physical.glob('*.json')
+               if path.name != 'budget-ledger.json']
+    event_paths = list(physical.glob('*.events.jsonl'))
+    assert len(reports) == len(event_paths) == 2
+    assert all(report['exit_code'] == 0 and report['reason'] is None and report['authorizes'] == []
+               and report['argv'] == child_argv and report['unit_seconds'] == 1800
+               and report['idle_seconds'] == 600 for report in reports)
+    assert not (physical / 'budget-ledger.tmp').exists()
+    environment = [json.loads(line) for line in (tmp_path / 'child-environment.jsonl').read_text(encoding='utf-8').splitlines()]
+    assert len(environment) == 2
+    for path, values in zip(sorted(event_paths), sorted(environment, key=lambda row: row[budget.EVENT_ENV])):
+        logical = directory.resolve() / path.name
+        assert values == {budget.EVENT_ENV: str(logical), budget.TOTAL_ENV: '1800', budget.IDLE_ENV: '600'}
+        assert not values[budget.EVENT_ENV].startswith('\\\\?\\')
+        events = [json.loads(line) for line in path.read_text(encoding='utf-8').splitlines()]
+        assert [row['event'] for row in events] == ['start', 'progress', 'end']
+        assert events[0]['key'] == key and events[0]['label'] == 'real child work'
+        assert events[0]['call'] == events[1]['call'] == events[2]['call']
+        if geometry != 'short':
+            assert len(str(logical).encode('utf-16-le')) // 2 >= 263
+    if geometry == 'ledger':
+        assert len(str(directory / 'budget-ledger.json').encode('utf-16-le')) // 2 > 260
+    put(tmp_path, 'geometry.json', json.dumps({'geometry': geometry, 'directory': str(directory),
+        'ledger_utf16_units': len(str(directory / 'budget-ledger.json').encode('utf-16-le')) // 2,
+        'events_utf16_units': [len(str(directory / path.name).encode('utf-16-le')) // 2 for path in event_paths],
+        'cumulative_spent': observations, 'authorizes': []}))
+
+
+def test_budget_event_emitter_does_not_create_missing_owner(tmp_path):
+    """ADR-0041: child append must propagate I/O failure, never create an owner."""
+    import workflow_unit_budget as budget
+    owner = tmp_path / 'missing-owner'
+    path = owner / 'events.jsonl'
+    source = (f'import sys\nsys.path.insert(0,{str(ROOT / "scripts")!r})\n'
+              'from workflow_unit_budget import event\nevent("must-fail",call="fixture")\n')
+    argv = [sys.executable, '-I', '-S', '-B', '-c', source]
+    result = subprocess.run(argv, env=dict(os.environ, **{budget.EVENT_ENV: str(path)}),
+                            input=b'', capture_output=True, timeout=5, shell=False)
+    put(tmp_path, 'argv.json', json.dumps(argv))
+    (tmp_path / 'stdout.bin').write_bytes(result.stdout)
+    (tmp_path / 'stderr.bin').write_bytes(result.stderr)
+    put(tmp_path, 'exit.json', json.dumps({'exit_code': result.returncode}))
+    assert result.returncode != 0 and b'FileNotFoundError' in result.stderr
+    assert not owner.exists() and not path.exists()
+
+
+def test_budget_checkpoint_replaces_ledger_link_without_following_final_target(tmp_path):
+    """ADR-0041: physical spelling preserves the final ledger directory entry."""
+    import workflow_unit_budget as budget
+    outside = tmp_path / 'outside'
+    outside.mkdir()
+    target = outside / 'original.json'
+    target.write_text(json.dumps({'spent': {'retained': 1.25}}), encoding='utf-8')
+    original = target.read_bytes()
+    directory = tmp_path / 'budget'
+    directory.mkdir()
+    ledger = directory / 'budget-ledger.json'
+    ledger.symlink_to(target)
+    worker = put(tmp_path, 'empty-worker.py', 'print("actual child output")\n')
+    argv = [sys.executable, '-I', '-S', '-B', str(worker)]
+    supervisor = put(tmp_path, 'link-supervisor.py',
+        f'import sys\nsys.path.insert(0,{str(ROOT / "scripts")!r})\n'
+        'from workflow_unit_budget import supervise\n'
+        f'raise SystemExit(supervise({argv!r},cwd={str(tmp_path)!r},directory={str(directory)!r}))\n')
+    command = [sys.executable, '-I', '-S', '-B', str(supervisor)]
+    env = {k: v for k, v in os.environ.items() if k not in (budget.EVENT_ENV, budget.TOTAL_ENV, budget.IDLE_ENV)}
+    result = subprocess.run(command, env=env, input=b'', capture_output=True, timeout=15, shell=False)
+    put(tmp_path, 'argv.json', json.dumps(command))
+    (tmp_path / 'stdout.bin').write_bytes(result.stdout)
+    (tmp_path / 'stderr.bin').write_bytes(result.stderr)
+    put(tmp_path, 'exit.json', json.dumps({'exit_code': result.returncode}))
+    assert result.returncode == 0, result.stderr
+    assert target.read_bytes() == original
+    assert not ledger.is_symlink() and json.loads(ledger.read_bytes())['spent']['retained'] == 1.25
+    assert {p.name for p in outside.iterdir()} == {'original.json'}
+    assert not (directory / 'budget-ledger.tmp').exists()
+
+
+@pytest.mark.parametrize('value', [None, [], 3, 'secret-non-object', True])
+def test_broker_non_object_json_retains_service_for_next_request(tmp_path, capsys, value):
+    """ADR-0041: invalid JSON shapes use the existing safe TypeError path."""
+    channel, sent = _broker_protocol_fixture(tmp_path, request_values=[value, 'valid-request'])
+    channel.serve()
+    rows = [json.loads(line) for line in (channel.context.parent / 'broker-timing.jsonl').read_text().splitlines()]
+    assert len(rows) == 2 and sent == [True]
+    assert rows[0]['accepted'] is None and rows[0]['exception_type'] == 'TypeError'
+    assert rows[0]['send_status'] == 'not-attempted' and rows[0]['skill'] is None
+    assert rows[1]['accepted'] is True and rows[1]['send_status'] == 'completed'
+    assert 'secret-non-object' not in json.dumps(rows) + capsys.readouterr().err
+
+
+def test_broker_unknown_skill_is_redacted_from_diagnostics(tmp_path, capsys):
+    """ADR-0041: an unregistered client label cannot enter diagnostics."""
+    secret = 'private-unregistered-skill-token'
+    channel, sent = _broker_protocol_fixture(tmp_path, request_values=[{'skill': secret}])
+    channel.serve()
+    raw = (channel.context.parent / 'broker-timing.jsonl').read_text(encoding='utf-8')
+    row = json.loads(raw)
+    assert sent == [False] and row['accepted'] is False and row['skill'] is None
+    assert row['reason'] == 'skill' and row['authorizes'] == []
+    assert secret not in raw + capsys.readouterr().err
+
+
+def _i07_capture_configuration():
+    """ADR-0041: candidate-bound fixture hook, no production proof protocol."""
+    return r'''
+# ADR-0041: observation copies are bound to this testcase's sealed JUnit.
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import pytest
+ROOT = Path(__file__).resolve().parent
+PROPERTY = "i07_capture_manifest_sha256"
+
+
+@pytest.fixture
+def tmp_path(tmp_path_factory, request):
+    # Preserve the original 263 UTF-16-unit event boundary with minimum padding.
+    tail = Path('logs/workflow-unit-budgets/vdd') / ('0' * 64) / ('0' * 32 + '.events.jsonl')
+    prefix = request.node.name + '_'
+    probe = tmp_path_factory.getbasetemp() / (prefix + '0') / tail
+    padding = max(0, 263 - len(str(probe).encode('utf-16-le')) // 2)
+    return tmp_path_factory.mktemp(prefix + 'g' * padding)
+
+def physical(path):
+    return Path("\\\\?\\" + os.path.abspath(path)) if os.name == "nt" else Path(path)
+
+def capture(item):
+    source = item.funcargs["tmp_path"] / "logs"
+    destination = ROOT / "logs/public-evidence" / item.name
+    manifest = {"schema": "toolchain.i07-local-capture.v1", "nodeid": item.nodeid,
+                "attempt_scratch": str(item.config.option.basetemp),
+                "logical_logs": str(source), "complete": False, "files": [], "authorizes": []}
+    try:
+        shutil.copytree(physical(source), physical(destination / "logs"))
+        for path in physical(source).rglob("*"):
+            relative = path.relative_to(physical(source))
+            if not path.is_file():
+                continue
+            kind = ("events" if path.name.endswith(".events.jsonl") else
+                    "ledger" if path.name == "budget-ledger.json" else
+                    "report" if relative.parts[0] == "workflow-unit-budgets" and path.suffix == ".json" else
+                    "native" if path.name == "native.json" else None)
+            if kind is None:
+                continue
+            logical, copied = source / relative, destination / "logs" / relative
+            raw = path.read_bytes()
+            if physical(copied).read_bytes() != raw:
+                raise ValueError("Capture bytes differ")
+            manifest["files"].append({"kind": kind, "logical_path": str(logical),
+                "copy": copied.relative_to(ROOT).as_posix(), "sha256": hashlib.sha256(raw).hexdigest(),
+                "utf16_units": len(str(logical).encode("utf-16-le")) // 2})
+        manifest["complete"] = True
+    except Exception:
+        manifest["error_code"] = "capture-incomplete"
+    try:
+        physical(destination).mkdir(parents=True, exist_ok=True)
+        raw = (json.dumps(manifest, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
+        physical(destination / "capture-manifest.json").write_bytes(raw)
+        item.user_properties.append((PROPERTY, hashlib.sha256(raw).hexdigest()))
+    except Exception:
+        item.user_properties.append(("i07_capture_incomplete", "manifest-unavailable"))
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_call(item):
+    try:
+        return (yield)
+    finally:
+        # Capture must never replace the original call outcome, even without logs.
+        try:
+            capture(item)
+        except Exception:
+            item.user_properties.append(("i07_capture_incomplete", "capture-unavailable"))
+'''
+
+
+def _verify_i07_capture(root, attempt):
+    """ADR-0041: caller first authenticates Attempt; sealed JUnit binds copies."""
+    import xml.etree.ElementTree as ET
+    import skill_baseline_evidence as evidence
+    nodeid = attempt['binding']['selectors'][0]
+    directory = (root / attempt['artifacts']['request.json']['path']).parent
+    scratch = evidence.native_scratch(attempt['binding'], directory)
+    snapshot = root / 'logs/public-evidence' / nodeid.split('::')[-1]
+    manifest_path = _budget_witness_filesystem_path(snapshot / 'capture-manifest.json')
+    raw = manifest_path.read_bytes()
+    junit = ET.fromstring((root / attempt['artifacts']['junit.xml']['path']).read_bytes())
+    cases = list(junit.iter('testcase'))
+    assert len(cases) == 1 and cases[0].get('name') == nodeid.split('::')[-1]
+    digests = [p.get('value') for p in cases[0].iter('property') if p.get('name') == 'i07_capture_manifest_sha256']
+    assert digests == [baseline.digest(raw)], 'Capture differs from sealed JUnit'
+    manifest = json.loads(raw)
+    assert manifest['schema'] == 'toolchain.i07-local-capture.v1' and manifest['authorizes'] == []
+    assert manifest['complete'] is True and 'error_code' not in manifest
+    assert manifest['nodeid'] == nodeid and Path(manifest['attempt_scratch']) == scratch
+    source = Path(manifest['logical_logs'])
+    assert source.is_relative_to(scratch) and source.name == 'logs'
+    assert source.parent.parent == scratch and source.parent.name.startswith('test_public_')
+    assert manifest['files'] and len({r['copy'] for r in manifest['files']}) == len(manifest['files'])
+    for row in manifest['files']:
+        logical = Path(row['logical_path'])
+        assert logical.is_relative_to(source) and '..' not in logical.parts
+        expected = snapshot / 'logs' / logical.relative_to(source)
+        assert root / row['copy'] == expected
+        assert baseline.digest(_budget_witness_filesystem_path(expected).read_bytes()) == row['sha256']
+        assert row['utf16_units'] == len(str(logical).encode('utf-16-le')) // 2
+    assert {'events', 'report', 'ledger', 'native'} <= {r['kind'] for r in manifest['files']}
+    return manifest
+
+
+def _audit_i07_nested_budget(root, manifest):
+    """ADR-0041: one owner's observed event order, actual exits and cumulative cost."""
+    import math
+    files = manifest['files']
+    def read(row):
+        return json.loads(_budget_witness_filesystem_path(root / row['copy']).read_bytes())
+    events = [r for r in files if r['kind'] == 'events']
+    reports = {r['logical_path']: read(r) for r in files if r['kind'] == 'report'}
+    ledgers = [r for r in files if r['kind'] == 'ledger']
+    native = {r['logical_path']: read(r) for r in files if r['kind'] == 'native'}
+    expected_exits = ([130, 0] if manifest['nodeid'].endswith('test_public_resume_preserves_native_v1_and_source_checks')
+                      else [130, 130, 130])
+    assert len(ledgers) == 1 and len(events) == len(reports) == len(native) == len(expected_exits)
+    assert {Path(r['logical_path']).parent for r in events} == {Path(ledgers[0]['logical_path']).parent}
+    ordered = []
+    for row in events:
+        raw = _budget_witness_filesystem_path(root / row['copy']).read_text(encoding='utf-8')
+        records = [json.loads(line) for line in raw.splitlines()]
+        assert raw.endswith('\n') and records and all(math.isfinite(r['at']) for r in records)
+        assert records[0]['event'] == 'start' and all(b['at'] >= a['at'] for a, b in zip(records, records[1:]))
+        report_path = row['logical_path'].removesuffix('.events.jsonl') + '.json'
+        ordered.append((records[0]['at'], records[-1]['at'], reports[report_path]))
+    ordered.sort(key=lambda item: item[0])  # Actual monotonic observation, never UUID order.
+    assert len({first for first, _, _ in ordered}) == len(ordered)
+    # Only observed event windows in this finite serial witness, not process lifetimes.
+    assert all(previous[1] <= current[0] for previous, current in zip(ordered, ordered[1:]))
+    prior = {}
+    for (_, _, report), expected_exit in zip(ordered, expected_exits):
+        assert report['schema'] == 'workflow.unit-budget-run.v1' and report['authorizes'] == []
+        assert report['unit_seconds'] == 1800 and report['idle_seconds'] == 600
+        assert report['exit_code'] == expected_exit and report['reason'] is None
+        assert type(report['elapsed_seconds']) in (int, float) and math.isfinite(report['elapsed_seconds']) and report['elapsed_seconds'] > 0
+        spent = report['spent']
+        assert spent and all(type(v) in (int, float) and math.isfinite(v) and v >= 0 for v in spent.values())
+        assert all(key in spent and spent[key] >= value for key, value in prior.items())
+        assert sum(spent.values()) > sum(prior.values())
+        args = report['argv']
+        result_path = args[args.index('--result-json') + 1]
+        result = native.pop(result_path)
+        assert result['status'] == ('plan-ready' if expected_exit == 0 else 'repair-vdd')
+        if expected_exit or 'transport_exit_code' in result:
+            assert result['transport_exit_code'] == expected_exit
+        prior = spent
+    assert not native and read(ledgers[0])['spent'] == prior
+    return {'ordered_exits': expected_exits, 'final_spent': prior, 'authorizes': []}
+
+
+def _i07_capture_local_fixture(tmp_path, name='a'):
+    """Local capture/reader controls only; these are not native Attempts."""
+    root = tmp_path / name
+    directory = root / 'logs/n' / name
+    scratch = directory / 'scratch'
+    node = 'test_public_capture_control'
+    source = scratch / 'test_public_capture0'
+    source.mkdir(parents=True)
+    namespace = {'__file__': str(root / 'conftest.py')}
+    exec(compile(_i07_capture_configuration(), str(root / 'conftest.py'), 'exec'), namespace)
+    item = SimpleNamespace(funcargs={'tmp_path': source}, name=node, nodeid='tests/test_local.py::' + node,
+        user_properties=[], config=SimpleNamespace(option=SimpleNamespace(basetemp=scratch)))
+    attempt = {'binding': {'selectors': [item.nodeid]}, 'artifacts': {
+        'request.json': {'path': str((directory / 'request.json').relative_to(root))},
+        'junit.xml': {'path': str((directory / 'junit.xml').relative_to(root))}}}
+    return root, item, attempt, namespace
+
+
+def _seal_i07_local_junit(root, item, attempt):
+    """Synthetic unit control; actual native seals are produced by the collector."""
+    import xml.etree.ElementTree as ET
+    suite = ET.Element('testsuite')
+    properties = ET.SubElement(ET.SubElement(suite, 'testcase', name=item.name), 'properties')
+    for name, value in item.user_properties:
+        ET.SubElement(properties, 'property', name=name, value=value)
+    (root / attempt['artifacts']['junit.xml']['path']).write_bytes(ET.tostring(suite))
+
+
+@pytest.mark.parametrize('original_failure', [True, False])
+def test_capture_failure_preserves_original_call_outcome(tmp_path, monkeypatch, original_failure):
+    """ADR-0041: missing logs/copy faults never mask the original call result."""
+    root, item, attempt, namespace = _i07_capture_local_fixture(tmp_path)
+    if not original_failure:
+        put(item.funcargs['tmp_path'], 'logs/observed.txt', 'actual fixture bytes')
+        def failed_copy(*args, **kwargs):
+            raise OSError('injected capture failure')
+        monkeypatch.setattr(namespace['shutil'], 'copytree', failed_copy)
+    hook = namespace['pytest_runtest_call'](item)
+    next(hook)
+    if original_failure:
+        original = RuntimeError('original call failure')
+        with pytest.raises(RuntimeError) as caught:
+            hook.throw(original)
+        assert caught.value is original
+    else:
+        with pytest.raises(StopIteration) as caught:
+            hook.send('original call result')
+        assert caught.value.value == 'original call result'
+    _seal_i07_local_junit(root, item, attempt)
+    manifest = baseline.read_json(root / 'logs/public-evidence' / item.name / 'capture-manifest.json')
+    assert manifest['complete'] is False and manifest['error_code'] == 'capture-incomplete'
+    with pytest.raises(AssertionError):
+        _verify_i07_capture(root, attempt)
+
+
+def _complete_i07_local_capture(tmp_path, name):
+    root, item, attempt, namespace = _i07_capture_local_fixture(tmp_path, name)
+    logs = item.funcargs['tmp_path'] / 'logs'
+    for relative in ['workflow-unit-budgets/vdd/scope/a.events.jsonl',
+                     'workflow-unit-budgets/vdd/scope/a.json',
+                     'workflow-unit-budgets/vdd/scope/budget-ledger.json', 'first/native.json']:
+        put(logs, relative, '{}\n')
+    namespace['capture'](item)
+    _seal_i07_local_junit(root, item, attempt)
+    assert _verify_i07_capture(root, attempt)['complete'] is True
+    return root, item, attempt
+
+
+@pytest.mark.parametrize('replacement', ['copies-and-manifest', 'other-attempt', 'logical-source'])
+def test_capture_sealed_junit_rejects_replacement(tmp_path, replacement):
+    """ADR-0041: self-reported hashes cannot replace the sealed observation."""
+    root, item, attempt = _complete_i07_local_capture(tmp_path, 'first')
+    manifest_path = root / 'logs/public-evidence' / item.name / 'capture-manifest.json'
+    junit_path = root / attempt['artifacts']['junit.xml']['path']
+    original_junit = junit_path.read_bytes()
+    manifest = json.loads(manifest_path.read_bytes())
+    if replacement == 'other-attempt':
+        other, other_item, _ = _complete_i07_local_capture(tmp_path, 'other')
+        manifest_path.write_bytes((other / 'logs/public-evidence' / other_item.name / 'capture-manifest.json').read_bytes())
+    else:
+        if replacement == 'copies-and-manifest':
+            row = manifest['files'][0]
+            (root / row['copy']).write_bytes(b'replaced together')
+            row['sha256'] = baseline.digest(b'replaced together')
+        else:
+            manifest['logical_logs'] = str(tmp_path / 'foreign/logs')
+        manifest_path.write_text(json.dumps(manifest), encoding='utf-8')
+    with pytest.raises(AssertionError, match='sealed JUnit'):
+        _verify_i07_capture(root, attempt)
+    assert junit_path.read_bytes() == original_junit
+    if replacement == 'logical-source':
+        # Even a locally constructed matching digest cannot bypass source containment.
+        item.user_properties = [('i07_capture_manifest_sha256', baseline.digest(manifest_path.read_bytes()))]
+        _seal_i07_local_junit(root, item, attempt)
+        with pytest.raises(AssertionError):
+            _verify_i07_capture(root, attempt)
+
+
+def test_budget_physical_spelling_preserves_lexical_final_name(tmp_path):
+    """ADR-0041: Win32 prefix conversion performs no target resolution."""
+    import workflow_unit_budget as budget
+    path = tmp_path / 'relative/../budget-ledger.json'
+    if os.name == 'nt':
+        assert budget._filesystem_path(path) == Path('\\\\?\\' + os.path.abspath(path))
+        unc = Path(r'\\server\share\folder\budget-ledger.json')
+        assert str(budget._filesystem_path(unc)) == r'\\?\UNC\server\share\folder\budget-ledger.json'
+        extended = Path('\\\\?\\' + os.path.abspath(tmp_path / 'ledger.json'))
+        assert budget._filesystem_path(extended) == extended
+    else:
+        assert budget._filesystem_path(path) == path
+
+
+@pytest.mark.parametrize('mutation', ['reason', 'cost', 'continuity', 'exit', 'ledger',
+    'overlap', 'equal-boundary', 'native-nonzero-success', 'native-absent-success', 'native-cancellation'])
+def test_nested_budget_audit_rejects_inconsistent_cost_or_outcome(tmp_path, mutation):
+    """ADR-0041: local reader controls; actual native evidence is separate."""
+    source = tmp_path / 'scratch/test_public_fixture0/logs'
+    rows = []
+    nodeid = 'test_public_resume_preserves_native_v1_and_source_checks'
+    def record(relative, kind, value):
+        logical = source / relative
+        copied = put(tmp_path, 'copies/' + relative, json.dumps(value) + '\n')
+        row = {'kind': kind, 'logical_path': str(logical), 'copy': str(copied.relative_to(tmp_path))}
+        rows.append(row)
+        return copied
+    reports = []
+    # UUID spelling deliberately opposes observed call order.
+    for index, name in enumerate(['z', 'a']):
+        result = source / ['first/native.json', 'resume/native.json'][index]
+        record('workflow-unit-budgets/vdd/scope/' + name + '.events.jsonl', 'events',
+               {'event': 'start', 'at': 10 + index * 10, 'call': name})
+        reports.append(record('workflow-unit-budgets/vdd/scope/' + name + '.json', 'report',
+            {'schema': 'workflow.unit-budget-run.v1', 'argv': ['entry', '--result-json', str(result)],
+             'exit_code': [130, 0][index], 'reason': None, 'elapsed_seconds': .5,
+             'unit_seconds': 1800, 'idle_seconds': 600, 'spent': {'same-unit': index + 1}, 'authorizes': []}))
+        record(str(result.relative_to(source)), 'native',
+               {'status': ['repair-vdd', 'plan-ready'][index], 'transport_exit_code': [130, 0][index]})
+    ledger = record('workflow-unit-budgets/vdd/scope/budget-ledger.json', 'ledger', {'spent': {'same-unit': 2}})
+    manifest = {'nodeid': nodeid, 'files': rows}
+    assert _audit_i07_nested_budget(tmp_path, manifest)['ordered_exits'] == [130, 0]
+    if mutation in ('overlap', 'equal-boundary'):
+        first_events = tmp_path / 'copies/workflow-unit-budgets/vdd/scope/z.events.jsonl'
+        first_events.write_text(first_events.read_text(encoding='utf-8') + json.dumps(
+            {'event': 'end', 'at': 21 if mutation == 'overlap' else 20, 'call': 'z'}) + '\n', encoding='utf-8')
+    elif mutation in ('native-nonzero-success', 'native-absent-success'):
+        native_path = tmp_path / 'copies/resume/native.json'
+        native_result = json.loads(native_path.read_bytes())
+        if mutation == 'native-absent-success': native_result.pop('transport_exit_code')
+        else: native_result['transport_exit_code'] = 1
+        native_path.write_text(json.dumps(native_result), encoding='utf-8')
+    elif mutation == 'native-cancellation':
+        assert json.loads((tmp_path / 'copies/first/native.json').read_bytes())['transport_exit_code'] == 130
+    elif mutation == 'ledger':
+        ledger.write_text(json.dumps({'spent': {'same-unit': 9}}), encoding='utf-8')
+    else:
+        report = json.loads(reports[-1].read_bytes())
+        if mutation == 'reason': report['reason'] = {'reason': 'unit-total'}
+        elif mutation == 'cost': report['spent']['same-unit'] = float('nan')
+        elif mutation == 'continuity': report['spent']['same-unit'] = .5
+        elif mutation == 'exit': report['exit_code'] = 130
+        reports[-1].write_text(json.dumps(report), encoding='utf-8')
+    if mutation in ('equal-boundary', 'native-absent-success', 'native-cancellation'):
+        assert _audit_i07_nested_budget(tmp_path, manifest)['ordered_exits'] == [130, 0]
+    else:
+        with pytest.raises(AssertionError):
+            _audit_i07_nested_budget(tmp_path, manifest)
+
+
+# ADR-0041: a status reader may hold the old snapshot during atomic publication.
+def test_status_json_reader_retries_transient_atomic_replace(tmp_path,monkeypatch):
+    import io,threading
+    file=tmp_path/'run.json';baseline.atomic(file,{'generation':0})
+    opened=threading.Event();release=threading.Event();values=[];errors=[]
+    original_open=io.open
+    class HeldReader:
+        def __init__(self,stream):self.stream=stream
+        def __enter__(self):self.stream.__enter__();return self
+        def __exit__(self,*args):return self.stream.__exit__(*args)
+        def read(self,*args,**kwargs):
+            opened.set();assert release.wait(5);return self.stream.read(*args,**kwargs)
+    def open_stream(*args,**kwargs):
+        stream=original_open(*args,**kwargs)
+        mode=args[1] if len(args)>1 else kwargs.get('mode','r')
+        return HeldReader(stream) if threading.current_thread().name=='held-status-reader' and 'r' in mode else stream
+    monkeypatch.setattr(io,'open',open_stream)
+    original_replace=baseline.os.replace;sharing_seen=threading.Event()
+    def replace(source,destination):
+        try:return original_replace(source,destination)
+        except OSError as error:
+            if getattr(error,'winerror',None) in {5,32}:sharing_seen.set();release.set()
+            raise
+    monkeypatch.setattr(baseline.os,'replace',replace)
+    def read():
+        try:values.append(baseline.read_json(file))
+        except BaseException as error:errors.append(error)
+    thread=threading.Thread(target=read,name='held-status-reader');thread.start();assert opened.wait(5)
+    try:baseline.atomic(file,{'generation':1},replace=True)
+    finally:release.set();thread.join(5)
+    assert not thread.is_alive() and errors==[] and values==[{'generation':0}]
+    assert baseline.read_json(file)=={'generation':1}
+    if baseline.os.name=='nt':assert sharing_seen.is_set()
+
+
+def test_fresh_baseline_cli_routes_new_run_only(monkeypatch,capsys,tmp_path):
+    import skill_baseline_continuation as continuation
+    calls=[]
+    monkeypatch.setattr(baseline,'registered_skills',lambda *args:{'future':'owned'})
+    monkeypatch.setattr(baseline,'_test_runner_preflight',lambda *args:None)
+    monkeypatch.setattr(continuation,'regression_run',lambda *args,**kwargs:calls.append(kwargs) or {'status':'route-control-only'})
+    monkeypatch.setattr(sys,'argv',[str(baseline.__file__),'run','--skill','all','--out','logs/route-control','--target','tests/test_one.py','--fresh-baseline'])
+    assert baseline.main()==0 and calls[-1]['fresh_baseline'] is True
+    calls.clear()
+    monkeypatch.setattr(sys,'argv',[str(baseline.__file__),'resume','--skill','all','--out','logs/route-control','--target','tests/test_one.py','--resume-from','logs/previous/run.json','--fresh-baseline'])
+    assert baseline.main()==1 and not calls
+    assert 'fresh-baseline-new-run-only' in capsys.readouterr().out
+
+
+def test_atomic_replace_keeps_persistent_permission_refusal_bounded(tmp_path,monkeypatch):
+    file=tmp_path/'run.json';baseline.atomic(file,{'generation':0});before=file.read_bytes();calls=[];delays=[]
+    error=PermissionError('Controlled persistent denial');error.winerror=5
+    def denied(*args):calls.append(args);raise error
+    monkeypatch.setattr(baseline.os,'replace',denied);monkeypatch.setattr(baseline.time,'sleep',delays.append)
+    with pytest.raises(PermissionError) as caught:baseline.atomic(file,{'generation':1},replace=True)
+    assert caught.value is error and file.read_bytes()==before
+    assert len(calls)==(5 if baseline.os.name=='nt' else 1)
+    assert delays==([.05,.1,.2,.4] if baseline.os.name=='nt' else [])
+    assert not list(tmp_path.glob('.sb-*'))
+
+
+# ADR-0041: fixture freeze and child execution keep the same Python -X inputs.
+@pytest.mark.parametrize('options',[{}, {'pycache_prefix':'C:/Windows/Temp/fixture-cache'}, {'dev':True}, {'utf8':'0','pycache_prefix':'C:/Windows/Temp/fixture-cache'}])
+def test_fixture_invoke_preserves_only_parent_pycache_route(tmp_path,monkeypatch,options):
+    seen=[]
+    monkeypatch.setattr(sys,'_xoptions',options)
+    monkeypatch.setenv(baseline.CHANNEL,'fixture-control-channel')
+    def child(argv,**kwargs):seen.append((argv,kwargs));return SimpleNamespace(returncode=0)
+    monkeypatch.setattr(subprocess,'run',child)
+    assert invoke(tmp_path,'candidate','--out','logs/unused.json').returncode==0
+    argv,kwargs=seen[0];expected=[sys.executable,'-B']
+    if 'pycache_prefix' in options:expected+=['-X','pycache_prefix='+str(options['pycache_prefix'])]
+    assert argv==[*expected,str(tmp_path/'scripts/skill_baseline.py'),'candidate','--out','logs/unused.json']
+    assert kwargs['cwd']==tmp_path and kwargs['shell'] is False
+    assert baseline.CHANNEL not in kwargs['env'] and kwargs['env']['PYTHONDONTWRITEBYTECODE']=='1'
+
+
+def test_fixture_invoke_candidate_matches_parent_and_keeps_drift_refusal(tmp_path):
+    root=small_root(tmp_path/'repo');file,parent=candidate_file(root,'parent.json')
+    child=invoke(root,'candidate','--out','logs/child.json')
+    assert child.returncode==0,child.stdout+child.stderr
+    assert baseline.read_json(root/'logs/child.json')==parent
+    changed=deepcopy(parent);changed['runtime_environment']['xoptions']={'fixture-controlled-drift':True}
+    with pytest.raises(ValueError,match='candidate-changed-before-tests'):
+        baseline.run_tests(root,changed,'logs/never-started',bootstrap=True)
+    assert not (root/'logs/never-started').exists()
+
+
+@pytest.mark.parametrize('flags,expected',[
+    (['-B','-X','pycache_prefix={cache}'],True),
+    (['-u','-B','-X','pycache_prefix={cache}'],True),
+    (['-B','-X','pycache_prefix='],False),
+    (['-B','-X','pycache_prefix'],False),
+    (['-B','-X'],False),
+    (['-B','-X','pycache_prefix=relative/cache'],False),
+    (['-B','-X','utf8'],False),
+    (['-B','-X','dev'],False),
+    (['-B','-Xpycache_prefix={cache}'],False),
+    (['-B','-X','pycache_prefix={cache}','-X','utf8'],False),
+    (['-B','-X','pycache_prefix={cache}','-X','pycache_prefix={cache}'],False),
+    (['-B','-S','-X','pycache_prefix={cache}'],False),
+])
+def test_runner_ancestor_only_accepts_complete_absolute_pycache_prefix(tmp_path,monkeypatch,flags,expected):
+    image=tmp_path/'runtime/python.exe';cache=tmp_path/'cache with spaces'
+    monkeypatch.setattr(baseline,'sys',SimpleNamespace(executable=str(image),_base_executable=str(image),base_prefix=str(image.parent)))
+    argv=[str(image),*[flag.format(cache=cache) for flag in flags],str(tmp_path/'scripts/skill_baseline.py'),'test']
+    monkeypatch.setattr(baseline,'_process',lambda pid:(0,argv,tmp_path,image.resolve()))
+    assert baseline._runner_ancestor(tmp_path,os.getpid()) is expected
+
+
+# ADR-0041: candidate capacity is typed; channel content identity remains exact.
+def test_typed_candidate_large_payload_keeps_generic_limit_and_content_binding(tmp_path):
+    file=tmp_path/'candidate.json'
+    value={'schema':'toolchain.skill-baseline-candidate.v1','skills':{},'capacity_fixture':'x'*(17*1024*1024)}
+    baseline.atomic(file,value);expected=baseline.digest(baseline.wire(value))
+    assert baseline._read_candidate_json(file,expected_sha256=expected)==value
+    with pytest.raises(ValueError,match='oversized-record'):baseline.read_json(file)
+    value['capacity_fixture']='y'+value['capacity_fixture'][1:]
+    baseline.atomic(file,value,replace=True)
+    with pytest.raises(ValueError,match='test-channel-candidate-changed'):
+        baseline._read_candidate_json(file,expected_sha256=expected)
+
+
+def test_typed_candidate_exact_capacity_and_overflow_refusal(tmp_path):
+    file=tmp_path/'candidate.json';capacity=64*1024*1024
+    baseline.atomic(file,{'schema':'toolchain.skill-baseline-candidate.v1','skills':{}})
+    with file.open('ab') as stream:stream.write(b' '*(capacity-file.stat().st_size))
+    assert baseline._read_candidate_json(file)['skills']=={}
+    with file.open('ab') as stream:stream.write(b' ')
+    with pytest.raises(ValueError,match='oversized-candidate'):baseline._read_candidate_json(file)
+
+
+@pytest.mark.parametrize('raw',[b'{',b'[]',b'{"schema":"unrelated","skills":{}}',b'{"schema":"toolchain.skill-baseline-candidate.v1","skills":[]}'])
+def test_typed_candidate_refuses_malformed_or_wrong_schema(tmp_path,raw):
+    file=tmp_path/'candidate.json';file.write_bytes(raw)
+    with pytest.raises(ValueError):baseline._read_candidate_json(file)

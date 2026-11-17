@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[5]
 for path in (ROOT, ROOT / 'scripts', ROOT / '.agents/skills/vdd-execution-plan/scripts'):
     sys.path.insert(0, str(path))
 from scripts.vdd import compile_plan as cli
+from skill_baseline import _cleanup_io_path
 import execution_contract as graph
 import semantic_compiler as sc
 import semantic_v3_contract_repair as repair
@@ -33,6 +34,8 @@ def expect(value, fid):
 
 
 def manifest(path):
+    # ADR-0041: enumerate and read the same complete physical input tree.
+    path = _cleanup_io_path(path, force=True)
     return {p.relative_to(path).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
             for p in path.rglob('*') if p.is_file()}
 
@@ -42,7 +45,8 @@ def setup_revision():
     with tempfile.TemporaryDirectory(dir=ROOT / 'logs', prefix='light-revision-') as name:
         root = Path(name)
         prior = root / 'predecessor'
-        shutil.copytree(PLAN, prior)
+        # Preserve every predecessor byte, including long historical cache names.
+        shutil.copytree(_cleanup_io_path(PLAN, force=True), _cleanup_io_path(prior, force=True))
         bundle = json.loads((prior / 'semantic-plan-bundle.v1.json').read_text())
         # Within FR-3, validating fresh gates depends on the exact input binding.
         # This is a controlled compiler fixture, not a revision of our running plan.

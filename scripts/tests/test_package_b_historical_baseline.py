@@ -20,13 +20,16 @@ import tempfile
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[2]
+
+# ADR-0041/0062: alias physical IO only; keep logical identities and all guards.
+from scripts.skill_baseline import _cleanup_io_path
 PUBLISHED = '5197679049e709ea9d22212aacc6c09067b50ec1'
 HISTORICAL_TEST = 'scripts/sc/tests/test_skill_quality_package_b.py'
 RECEIPT = 'logs/package-b-rebuild-20261028/LIBRARY-STAGE003-DURABLE-RECEIPT.json'
 
 
 def _ordinary_metadata(path):
-    metadata = path.lstat()
+    metadata = _cleanup_io_path(path, force=True).lstat()
     if (getattr(metadata, 'st_file_attributes', 0) & getattr(stat, 'FILE_ATTRIBUTE_REPARSE_POINT', 0)
             or not (stat.S_ISDIR(metadata.st_mode) or stat.S_ISREG(metadata.st_mode))):
         raise ValueError('Historical stage contains a reparse point or special file.')
@@ -52,11 +55,11 @@ def _remove_owned_stage(stage, parent, canonical_parent, parent_identity, stage_
     while pending:
         directory = pending.pop()
         _directory_identity(directory)
-        for child in directory.iterdir():
+        for child in _cleanup_io_path(directory, force=True).iterdir():
             if stat.S_ISDIR(_ordinary_metadata(child).st_mode):
                 pending.append(child)
     check_anchors()
-    shutil.rmtree(stage)
+    shutil.rmtree(_cleanup_io_path(stage, force=True))
 
 
 def test_all_original_package_b_assertions_replay_on_their_published_candidate(tmp_path, tmp_path_factory):
@@ -113,22 +116,23 @@ def test_all_original_package_b_assertions_replay_on_their_published_candidate(t
                 relative = PurePosixPath(member.name)
                 assert not relative.is_absolute() and '..' not in relative.parts
                 target = stage.joinpath(*relative.parts)
+                io_target = _cleanup_io_path(target, force=True)
                 if member.isdir():
-                    target.mkdir(parents=True, exist_ok=True)
+                    io_target.mkdir(parents=True, exist_ok=True)
                     continue
                 assert member.isfile(), 'Historical fixtures never materialize links or devices.'
                 size += member.size
                 assert size <= 80 * 1024 * 1024, 'Historical fixture exceeds its bounded scope.'
-                target.parent.mkdir(parents=True, exist_ok=True)
+                io_target.parent.mkdir(parents=True, exist_ok=True)
                 raw = archive.extractfile(member).read()
-                target.write_bytes(raw)
+                io_target.write_bytes(raw)
                 manifest.append({'path': member.name, 'bytes': len(raw), 'sha256': hashlib.sha256(raw).hexdigest()})
         assert process.wait(timeout=30) == 0, process.stderr.read().decode(errors='replace')
     finally:
         if process.poll() is None:
             process.terminate()
             process.wait(timeout=5)
-    assert (stage / HISTORICAL_TEST).read_bytes() == blob(HISTORICAL_TEST)
+    assert _cleanup_io_path(stage / HISTORICAL_TEST, force=True).read_bytes() == blob(HISTORICAL_TEST)
     expected = {n.name for n in ast.parse(blob(HISTORICAL_TEST)).body
                 if isinstance(n, ast.FunctionDef) and n.name.startswith('test_')}
     assert len(expected) == 77

@@ -16,6 +16,7 @@ import semantic_compiler_gate as gate
 import semantic_worker_transport_patch as transport
 from semantic_worker_errors import WorkerTransportError
 from execution_preflight import inspect_candidate, check_candidate
+from scripts.skill_baseline import _cleanup_io_path
 from execution_contract import ownerless_guard
 from test_ch456_v3_total_coverage_and_slice_cohesion import _obligation, _acceptance, _hint
 
@@ -163,7 +164,10 @@ def test_public_cli_preserves_semantic_gates_and_rejects_invalid_execution_early
     cache_path.write_text(json.dumps(cache), encoding='utf-8')
     repository = Path(__file__).resolve().parents[5]
     result_path = root/'result.json'
-    process = subprocess.run([sys.executable, '-B', str(repository/'scripts/vdd/compile_plan.py'),
+    # ADR-0041: preserve the native owner's observed Python startup context.
+    startup_options = [part for key, value in sys._xoptions.items()
+                       for part in ('-X', key if value is True else key + '=' + str(value))]
+    process = subprocess.run([sys.executable, '-B', *startup_options, str(repository/'scripts/vdd/compile_plan.py'),
                '--requirements', str(req), '--out-dir', str(root/'out'),
                '--worker-cache', str(cache_path), '--result-json', str(result_path)],
                cwd=repository, capture_output=True, text=True, timeout=20)
@@ -191,7 +195,7 @@ def test_specialized_workers_share_stop_policy(tmp_path, monkeypatch, route, bac
     calls = []
     def run(**kwargs):
         calls.append(kwargs)
-        kwargs['output_last_message'].write_text('{"partial":true}', encoding='utf-8')
+        _cleanup_io_path(kwargs['output_last_message'], force=True).write_text('{"partial":true}', encoding='utf-8')
         return code, 'Error loading config.toml: invalid transport' if code == 1 else 'stopped', []
     monkeypatch.setitem(sys.modules, '_llm_backend', types.SimpleNamespace(
         resolve_llm_backend=lambda _: backend, run_llm_exec=run))

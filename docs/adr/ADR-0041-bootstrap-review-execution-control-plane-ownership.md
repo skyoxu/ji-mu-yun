@@ -842,3 +842,847 @@ check may remain current while the actual worktree tool candidate is tested.
 This introduces no new execution, write, account or publication permission,
 external authority service or Windows evidence. Maintenance commands and limits
 are owned by docs/workflows/toolchain-skill-baseline.md.
+
+
+### Explicit bounded Q6 caller snapshot (2026-11-06)
+
+For a trusted caller explicitly selecting host-session Q6 with eight runtime
+roots, the native worker may audit that declared closure rather than enumerate
+the entire checkout. The native runner adds its semantic plan, agent context,
+scope definition, RED/GREEN descriptors and observed predecessor results to the
+readonly scope. Every production owner, allowed path and frozen path must be
+covered. Roots, Git source/base identities, exact file bytes/executable state,
+native delta and cross-boundary rename checks remain mandatory; unknown,
+incomplete, reparse, excluded-cache or concurrently changing scopes fail closed.
+
+This is an explicit trusted-caller operating mode, not an adversarial boundary
+or an entire-repository write audit. The caller must perform only its requested
+task without concurrent unrelated writes. The result records its actual scope.
+Default CLI/API and unscoped worker audits are unchanged. No injected worker
+may select this mode. Host-session retains the current caller's reasoning
+configuration; no medium model configuration is forwarded to that transport.
+
+The real worker still precedes native refactor descriptor materialization and
+controlled tests. Required Q6 commands, RED continuity, Q7/Q8, failure history,
+cumulative budgets and external Acceptance authority are unchanged. This mode
+does not authorize reading a denied object or modifying its permissions.
+
+
+The controlled executor's repository-noise probe uses staged/unstaged tracked
+index deltas and explicitly selected nonderived source roots, never global
+untracked status. Automatic untracked logs, execution plans, Python caches and
+virtual environments are excluded before traversal, consistent with the native
+source inventory. Tracked changes remain checked regardless of those names.
+Actual target/fixture hashes, execution dependencies and declared runtime roots
+still bind their exact inputs independently. Receipts name this bounded noise
+scope; it is not proof of entire-workspace isolation. Legacy plan-routing
+clean-worktree gates are unchanged and are not part of the stable S74 route.
+
+
+### Interrupted baseline module accounting
+
+ADR-0041: the baseline runner records an active, nonce/output-bound reservation
+of the remaining 1800-second allowance before spawning each mandatory module.
+The reservation is not observed elapsed time. A normally completed module
+settles its measured cumulative cost and failure count; an unresolved reservation
+blocks reentry before output creation or process launch. It cannot be cleared by
+the disk-only recovery permit. Preserve partial outputs and original counters.
+For the already stopped `logs/d02/quick-dev/115` only, conservative maintenance
+closure may retain the known cost, count the observed interruption, and reserve
+the entire unknown remainder with its original nonce and ledger preimage. This
+does not fabricate a native exit/case report or permit retry of that old unit.
+Any relevant source successor still requires the ordinary candidate, complete
+mandatory tests, exact review and admission; no bootstrap or budget reset.
+
+
+### Explicit bounded Q2 caller snapshot (2026-11-06)
+
+The existing trusted caller snapshot may also serve the native Q2 author when
+its exact eight runtime roots and Git source/base identities are explicit.
+This is the same native worker, host-session request/response and before/after
+write audit; no external test author or injected completion replaces it. The
+runner adds its semantic plan, selected context and scope definition as readonly
+inputs and freezes existing execution inputs outside the planned author files.
+Production owners stay forbidden. Default unscoped/CLI/API behavior is unchanged.
+
+This checks the declared closure under the existing single trusted caller
+limitation, not adversarial or entire-workspace isolation. Invalid, uncovered,
+reparse, excluded-cache or changing inputs fail closed without global discovery.
+Only a successful real author audit permits native descriptor materialization;
+actual probe/case evidence, causal RED, Q4, Q6, Q7/Q8, budgets and Acceptance
+ownership are unchanged. It authorizes no denied-object access, Windows
+account/credential/ACL operation, production operation or historical rewrite.
+
+### Task data and independent Knowledge bindings (2026-11-08)
+
+The maintainer requires VDD and Quick Dev to remain loosely coupled to demand
+directories. Common orchestration defects belong to the shared core; exact
+task paths, selectors, fixtures, evidence links and scheduling belong to
+versioned task inputs. Proven general correctness/security defects remain core
+responsibility even when first discovered by one task. No task input may change
+an oracle, runtime role, permission, native completion predicate or admission.
+
+The explicit non-executable `--task-bindings` input freezes requirements,
+source-index and optional predecessor identities. Its source-bound exact path
+projections preserve every normal compiler gate. Legacy business tables have no
+default consumer. Task inputs and all result-affecting extension dependencies
+remain execution inputs; task code uses the existing controlled argv route.
+
+This supersedes the 2026-10-31 requirement for complete Skill remeasurement
+solely because the canonical Knowledge projection's source_snapshot_id or
+catalog_sha256 changed. The independent repository Knowledge binding owner
+checks native publication, main/source identity, evaluation and authorization,
+and records non-authorizing consumer bindings. All projection structure,
+eligibility, policy, source-selection and executable checker bytes remain
+within their existing owning validation/admission boundaries. Native Knowledge
+publication still requires its existing maintainer request. No historical
+Skill certificate is rewritten and no old execution evidence becomes current.
+Changed Knowledge read-set bytes invalidate the affected dependent execution
+evidence under its owning contract; unchanged unrelated work is not implicitly
+sent through complete Skill regression. One normal new-core admission remains
+required after this code change. The current user hold prohibits any regression
+or new fingerprint until all requested functional changes are complete.
+
+The auxiliary ledger is append-only observation and scheduling data. Its source
+presence, historical-original, current-native-validation and unknown axes stay
+separate. Order-only/capability witness relations are not formal dependencies;
+formal changes still use source-bound dependency_revision and normal V4.
+
+### Explicit test-contract succession (2026-11-08)
+
+The maintainer authorizes autonomous reconciliation of mandatory tests whose
+old implementation assertions conflict with the approved task/Knowledge
+decoupling requirements. Preserve effective source, permission, owner, role,
+cache-integrity, native-publication and admission-proof protections. Do not
+delete protection merely to pass or represent unexecuted tests as successful.
+
+The default additive test guard remains. A generic explicit contract-succession
+registry may replace an exact predecessor predicate only when the candidate
+binds an Accepted ADR, immutable original test source, exact old/new semantic
+identities and a complete mapping of old assertions to mandatory current
+witnesses. Each map declares retained protection or explicit supersession and
+its rationale. Original archives are parsed as text, never imported, collected
+or represented as current behavior evidence. All nonmigrated tests remain
+subject to the ordinary identical-or-append-only rule. The original module archive
+must also match the predecessor admission suite file hash; an AST match alone
+cannot substitute a different in-module fixture or helper context.
+
+The registry, archive data and authority bytes belong to the measured content.
+The native candidate seals the complete evidence needed for later lineage
+validation; future registry edits cannot rebind an old admission. A mapping is
+reviewed semantic traceability, not a proof of logical equivalence or execution.
+The normal complete mandatory suite, setup/call/teardown reports, failed/skip
+refusal, immutable predecessor/proof validation, budgets and atomic admission
+still apply. There is no CLI, environment or task-input exemption and no new
+bootstrap. No current admission is modified during development. Regression and
+fingerprint publication remain held until all requested functionality is ready.
+
+
+### Bounded continuation of a frozen regression candidate (2026-11-09)
+
+Accepted maintainer decision, user confirmation Sentinel_ca0655579de88191841ad881c94f0da2:
+support controlled individual retries and reuse of already successful units in
+one unchanged frozen candidate. This supersedes only the requirement that all
+successful unit artifacts reside under the latest measurement directory. No
+mandatory target, assertion, source/permission gate, original result or budget
+is removed. Formal failure-category and waiver systems are not introduced.
+
+The optional native deferred-measurement path binds source bytes, declared
+inputs, interpreter/dependency bytes, environment and exact invocation identity.
+Source or context changes require a new candidate; old results remain historical.
+Every retry keeps the original candidate/target/platform cumulative budget and
+complete attempt chain. Maximum three attempts per logical unit, the existing
+two-failure stop, 1800-second cumulative total and 600-second genuine idle limit
+all apply. Unknown termination, verification/inventory failure or unconfirmed
+descendant cleanup cannot be retried as an observed assertion failure or become
+successful evidence. Unsettled reservations remain blocking.
+
+A chain with a real failure requires two consecutive fully observed successful
+confirmations AND an explicit source/context/attempt-bound impact assessment
+with retained protection evidence. One later green never erases the failure.
+This is a maintainer review, not automatic proof of safety or independent
+approval. Unsupported impact or unresolved critical defects must remain blocked.
+The admission carries an immutable prior-failures-retained certificate, so its
+history is distinguishable from a clean run. Complete native target inventories,
+setup/call/teardown success for promoted proofs, exact predecessor, atomic
+activation and public-entry ancestry/source checks remain mandatory.
+
+Exclusive session origins and single-child continuation claims prevent a fresh
+output directory or branch from resetting a failed/unknown history. This path
+does not retrospectively convert legacy runs without the required context and
+cleanup evidence into reusable proofs, and grants no task execution authority.
+
+
+### Current backend non-authority contract succession (2026-11-09)
+
+Accepted maintainer decision: reconcile C07's historical Package B backend byte
+oracle with the approved common transport lifecycle repair. Equality to the
+Package B delivery tree remains historical evidence, not a perpetual prohibition
+on authorized backend maintenance. Keep the original 77-function corpus and its
+published-tree replay unchanged. Preserve the exact prior current module as data
+and bind it to both approved predecessor suite hashes; map every old assertion.
+
+Replace only the backend no-touch predicate with a real local production-text
+transport witness. A model-shaped claim of admission/publication authority must
+remain untrusted returned/output-file text: read-only command construction,
+source/admission preservation, refusal after actual source change, and rejection
+of that text as a forged native measurement are mandatory. No live provider or
+new permission is involved. The other six owner/canonical/operator/document and
+validation-command assertions remain exact. Current owned-process timeout,
+descendant cleanup, source/provenance and public-entry controls remain mandatory.
+
+This successor protects current non-authority behavior while the byte pin stays
+in the immutable historical corpus. Assertion mapping is reviewed traceability,
+not automatic proof of logical equivalence. No failed result is erased and no
+waiver, classification exemption or reduced mandatory inventory is introduced.
+
+
+### Frozen collector live Job observation (2026-11-09)
+
+The frozen wrapper uses the existing replay transport's active observation
+pattern: consume bounded creation notifications and retain exact member handles
+while the child runs, with the same 5 ms polling used by the existing owner.
+Do not defer all identity acquisition until termination, when destroyed/reused
+PIDs can no longer establish lifetime coverage. A real 502-process local probe
+retained insufficient coverage without live observation and complete coverage
+with it. The existing private Job, foreign-PID prohibition, lifetime/accounting
+equality, signaled-handle conditions and original 5-second cleanup deadline
+remain exact. No missing notification is reclassified as success.
+
+Retain the original controller exception alongside raw attempt evidence instead
+of replacing it with a later missing-artifact message. Unknown cleanup still
+leaves the original reservation unsettled and blocks evidence promotion. Old
+K32 results remain unchanged and cannot transfer to a changed candidate.
+
+
+### Bounded native regression workers (2026-11-09)
+
+The owner explicitly approved starting subsequent frozen measurements with
+three workers after the existing in-flight measurement, without hot changes.
+Adopt a single result/event coordinator, independent authenticated per-attempt
+fixture brokers and raw receipts, and exclusive shared-key budget leases on
+all native collection paths. Registered independent targets may overlap;
+unregistered, shared-state or resource-sensitive units are global serial
+barriers. Bind the worker profile to the frozen context. Preserve all existing
+budgets, unknown reservations, failed attempts, source/permission checks,
+process cleanup and normal complete-measurement admission requirements.
+Cancellation and controller loss confer no recovery or completion authority.
+Resource receipts are sampled diagnostics, never substitutes for native proof.
+This decision creates no test waiver, cross-candidate reuse, task-plan approval,
+model-speed setting or new publication authority.
+
+
+### Explicit physical execution coverage succession (2026-11-09)
+
+The owner-approved optimization separates physical attempts from mandatory logical
+coverage. Exact target/case equivalence must be explicitly reviewed and frozen.
+The v2 contract binds every obligation, physical identity, nonce, budget history,
+failure/confirmation/review and proof consumer through normal admission/startup.
+Shared immutable candidate input may replace repeated full checkpoint copies;
+it cannot replace live source/permission validation or permit context changes.
+Original v1 evidence remains readable and immutable; it is not converted into
+new v2 physical success. Task-level event delivery and five-minute fallback
+observation are execution strategy, not Skill approval or test evidence.
+
+
+### Source-owned regression catalog (2026-11-12)
+
+Under the maintainer's explicit Story/Build instruction for Story 1.1, converge
+the existing policy suites and necessary runtime-component declarations into
+the versioned catalog in the tracked policy path. ADR-0062 authoring ownership
+remains in force. Stable target and consumer-obligation identities are distinct
+from the preserved historical skill:index positions. The single loader derives
+legacy suite and component views; v1 fixtures retain their original file path
+and error behavior, and unknown versions fail explicitly.
+
+Actual ownership is descriptive. Explicit required_by edges and consumer roles
+retain every existing mandatory obligation, including mixed Package B checks.
+Incomplete dependency/profile metadata remains unknown and cannot establish
+incidental status or evidence reuse. Catalog declarations do not change native
+execution, budgets, failure history, concurrency eligibility, certificates,
+public-entry checks or publication ownership. Migration digests record source
+provenance; they do not prohibit future catalog additions or grant admission.
+No candidate, fingerprint refresh, complete regression, admission, Knowledge
+publication or S2 continuation is authorized by this catalog increment.
+
+
+### Current regression coverage and local applicability (2026-11-12)
+
+Under the maintainer's explicit complete Epic 1 Story/Build instruction and
+the adopted skill-regression-orchestration SPEC/architecture, extend the source
+catalog increment with a thin run-skill-regression leaf calling the existing
+baseline owner. This supersedes the frozen-only full-candidate/context equality
+restriction solely for explicitly versioned current coverage claims. Original
+v1/v2 sessions, attempts, budgets and certificates retain their original schema
+and strict live-consumption behavior; explicit historical validation checks
+their sealed inventory and original bindings without inventing current facts.
+
+The evidence owner verifies immutable originals first, then compares current
+per-target dependency/profile/namespace and consumer contracts. Complete proven
+equivalent contracts may share one physical attempt; compatible exact selector
+lists may share one process. Unknown cohorts remain separately diagnosed and
+cannot establish reused coverage. Raw origin candidate, group-input digest,
+argv, nonce, node/parameter and setup/call/teardown facts remain bound. Ordinary
+call assertions can be projected locally; public fixture/collection/process
+faults, missing phases and unknown cleanup cannot produce partial false green.
+
+Current coverage carries the source policy and necessary consumer closure.
+Explicitly unrelated incidental results remain visible independently and cannot
+delay an otherwise complete primary measurement. Ownership does not imply an
+exemption. The existing publisher revalidates current candidate/core identity,
+predecessor and claims immediately before activation; startup and historical
+certificate readers use the same versioned verifier. No new publisher, waiver,
+full-regression launch, fingerprint publication or S2 continuation is authorized.
+
+Stable target lineages retain unique physical attempts and original bank links
+across candidates/batches/consumer aliases. Three attempts, two-failure stop,
+1800-second cumulative and 600-second idle budgets, two successful confirmations
+and explicit review after failure remain unchanged. Persistent controls stop
+dispatch and drain the existing process owner; unknown reservations/resources
+are not renewed by elapsed time or PID guesses. Notifications and fallback read
+one persisted ready identity; absent upload/delivery transports are explicit.
+
+Live validation may use a fresh per-call import namespace index and pure
+content-keyed AST parses. Filesystem resolutions and current bytes are never
+cached across calls. Preserve source, initializer, configuration, reparse and
+new-shadow checks and the existing five-second authenticated broker deadline.
+Only proportional exact targeted fixtures and original failed interfaces prove
+this increment; historical failures and production admission pointers remain.
+
+
+### Native cross-root legacy-failure succession (2026-11-12)
+
+The maintainer explicitly authorized the bounded source implementation and
+proportional disposable-fixture verification in
+`_bmad-output/implementation-artifacts/spec-i07-native-bridge.md`. This replaces
+only the preceding fixture-only implementation boundary. It grants no write,
+settlement, takeover, replay or recovery of real K185/j6 history and no production
+admission, fingerprint publication, full regression or S2 continuation.
+
+The existing baseline/continuation, collector, process owner and publisher retain
+execution and acceptance ownership. A narrow typed internal Origin API verifies
+a sealed terminal native v2 session, original producer identity, every original
+Attempt and the full settled run budget/resource domain before creating the
+existing exclusive single-child claim. Running/unknown state, insufficient
+confirmation headroom, any unresolved reservation or relevant lease-only/unknown
+resource lease fails closed. A foreign lease remains untouched and may be excluded
+only by actual native terminal proof, current source/isolation qualification and
+no selector/resource/serial conflict. Missing PIDs, elapsed time and caller-authored owner
+assertions establish no authority. Preparation and dispatch recheck under the
+actual original bank leases; partial publication remains blocked rather than
+being reset or taken over.
+
+A versioned bridge reference retains the original v2 failure prefix separately
+from current native v4 Attempts. The exact original bank/key remains cumulative
+and each physical Attempt is charged once. Execution/source/output root and
+budget-owner root are explicit. Current catalog stable identities and supported full-unit contracts are bound
+before mutation. Complete cohorts use local applicability; unrelated candidate
+changes are not a global gate. Unknown cohorts may instead use explicit versioned
+current frozen-candidate/full-context proof through the same native owners. Their
+metadata remains unknown. Current invocation, consumer contexts and complete
+actual parameter-node inventories are verified; old sharing alone is insufficient.
+Explicit current regression-inputs declarations retain derived/log inputs without
+copying the old full-session scope. Existing service freshness remains in force.
+Old unknown success without this new native proof cannot be promoted. The original full unit still needs two distinct consecutive complete
+confirmations and an explicit source/context/Attempt-bound v2 review. All existing
+measurement, certificate, admission and startup consumers use the shared verifier.
+Unknown nested versions reject; old v1/v2/v3 originals remain readable by their
+own contracts and are never relabeled as new success.
+
+A reviewed legacy event retains its immutable prefix, failures and original
+charges. Later independent events retain the existing v3 logical-scope budget
+rules, rather than permanently sharing the old event's attempt/time allowance.
+Other independent targets remain executable in the same requested plan. Existing
+three-attempt, two-failure, 1800-second cumulative and 600-second idle limits,
+necessary coverage closure, exact publisher predecessor and current identity
+checks remain unchanged. Unknown reservations retain both original bank leases and
+source scope/lineage/resource leases through that actual bank. Equal local keys or
+bytes do not establish shared physical ownership; collisions and other unresolved
+applicable original events are rejected without rewriting either history. Missing
+old parameter nodes is verification-incomplete, preserving actual exit/case facts
+and cumulative cost instead of manufacturing an assertion failure or success. Isolated capability evidence cannot close the real I-07
+broker investigation or manufacture missing original-owner resource facts.
+
+Preparation holds the existing current scope/lineage mutexes and persists a
+versioned target-local preparing intent before claiming the original child. A
+partial cross-root commit remains blocked; it grants no execution or takeover.
+Full original-session identity is distinct from the actual selected unit's
+consumer set. Unrelated or corrupt descriptors are considered only when their
+existing target/selector/bank association applies. Current reuse explicitly
+rechecks the live frozen snapshot; historical live=False verification keeps its
+sealed historical semantics. A later context-only event follows ordinary v3
+execution and budgets after the original event is reviewed.
+
+Discovering a different failed unit in the same verified original Session also
+appends a versioned read-only failure association to that unit's existing local
+bank-link stream. It binds the original owner, Session, exact Attempt prefix and
+bank; it grants no execution, settlement or recovery authority for that unit.
+Its actual original bank remains authoritative. Current run, measurement,
+certificate, admission and startup retain this applicable failure, including
+parent/child aliases and certificates sealed before discovery. Related unknown
+versions reject; independent units continue. Historical live=False reads remain
+available. This association survives corruption of the selected bridge index,
+and review of the selected unit cannot resolve another unit's original failure.
+
+
+### Native bridge bounded review-loop corrections (2026-11-12)
+
+The maintainer-authorized review-loop iteration 1 of the same native-bridge spec
+retains every previous history and permission boundary. The existing exclusive
+lease owner now creates a random acquisition identity in skill-unit-lease.v2;
+versioned native request receipts bind that exact acquisition, owner, key and
+Attempt nonce. Only the same retained acquisition may use its native terminal
+proof for independent exclusion. Reacquisition and legacy v1 leases without that
+fact remain unknown for exclusion; historical readers remain available. This
+adds no credential framework, PID inference, takeover or current parallel gate.
+
+The first target-local bridge-intent.v2 publication records the entire verified
+affected scope before individual read-only failure links are appended. Partial
+publication blocks those scopes at dispatch and every live proof consumer;
+independent targets continue. Filename, row ID and selector associations share
+one reader, and distinct physical owners never collapse into one logical key.
+Explicit FROZEN preparation rechecks the full current candidate and input
+reference while held immediately before publication. LOCAL applicability keeps
+its existing per-unit contract.
+
+The native owner seals a versioned full-context end-boundary fact for FROZEN
+execution. Observed drift permanently prevents that Attempt's current success,
+even after inputs are restored. Raw exit, phases, failures and charges remain
+unchanged; old originals without the new fact retain historical authenticity
+but cannot supply the missing current boundary. The immutable legacy v2 review
+is retained separately when a later ordinary event closes under its existing
+v1 review. Neither review grants budget reset or resolves another event.
+
+
+### Native bridge local blocking and unavailable end accounting (2026-11-12)
+
+The maintainer-authorized iteration 2 of the same native-bridge specification
+retains every original history, ownership and permission boundary. Bridge
+preparation/version/lineage/owner blockers apply to their proven groups and
+obligations inside one requested plan; independent groups continue. The existing
+planner records a versioned local blocker rather than globally aborting during
+equivalence lookup. Required current coverage still fails closed. After actual
+original-bank acquisition, LOCAL execution repeats its existing catalog/input
+checks before reservation/start without a full-candidate equality gate. Malformed
+scope hints and unreadable/empty link streams retain only known filename,
+catalog and valid row associations.
+
+The native owner records an explicitly unavailable negative full-context end
+fact in execution-stability.v2 if its sealed context cannot be read after known
+exit and resource observation. The exact context path/raw hash is retained;
+unavailable digests are null, stable is false and actual cost/observed assertion
+outcomes settle once. Known cleanup/reader facts are not relabelled unknown.
+Context authenticity is still required and restoring original bytes cannot make
+this negative end fact passed. Historical v1 and absent-boundary evidence keep
+their prior historical semantics; stable=true with an error is contradictory.
+End evidence precedes clearing its reservation; end/ledger persistence failure
+retains accounting constraints and cannot claim completion or release authority.
+
+No real K185/j6 write, settlement, takeover or replay is authorized. Cross-root
+physical sharing of external resource names remains high-unverified deferred
+work, not a disproven race; no mapping framework or blanket lock is introduced.
+Full regression, production admission, fingerprint publication and S2 remain
+outside this increment.
+
+
+### Native bridge unauthenticated end observations (2026-11-12)
+
+The maintainer-authorized iteration 3 of the same native-bridge specification
+preserves catalog-proven filename and valid explicit selector associations when
+a descriptor or lineage is malformed. Unrelated known scopes remain independent;
+malformed hints confer no authority and associated corruption still fails closed.
+
+An observed native exit with an unavailable negative end-context fact may retain
+its immutable Attempt and artifacts in an explicitly versioned
+native-regression-unverified-observation.v1 record with authorizes=[]. The existing
+coordinator appends exactly one incomplete lineage entry referencing both facts.
+This records physical execution and cumulative charges, never authenticates the
+Attempt, closes a failure/review, grants producer ownership or supplies current
+passed evidence. All proof consumers retain the shared verifier. Pending
+observations block only their known scope, including resume and subsequent
+budget decisions, while independent work continues in the same requested plan.
+Restoring original context bytes cannot turn the negative end fact green.
+
+Metrics distinguish observed physical starts/nodes/phases from authenticated
+Attempts through versioned non-authorizing observation accounting. They do not
+re-authenticate the unavailable context to report execution. Missing cleanup or
+reader facts remain unknown. Failed primary or additional budget-end/ledger
+publication retains the actual reservation and corresponding leases; it does
+not claim settlement, reset allowance or authorize another charge. Successful
+stability requires error is None; already-negative stability semantics and
+historical receipt compatibility remain unchanged.
+
+No real K185/j6 mutation, recovery or replay, broad receipt/long-path framework,
+full regression, production admission, fingerprint publication or S2 work is
+authorized. The real owner and broker investigation remain open.
+
+
+### Native bridge confirmation qualification and context capacity (2026-11-12)
+
+The maintainer-authorized iteration 4 of the same native-bridge specification
+requires both legacy-failure confirmations to be authentic distinct v4 Attempts
+bound to the same legacy Origin, actual original owner/bank and full unit. The
+shared verifier retains every original node, phase, input and budget fact.
+Ordinary v3 successes and another Origin's success cannot close that old event.
+Current review/live closure additionally requires each FROZEN confirmation's
+verified successful execution-end boundary. Historical missing-boundary originals
+and sealed historical coverage/certificates retain their original read semantics.
+LOCAL requires no FROZEN boundary or full-candidate equality. Already closed
+prefixes are judged by their sealed execution facts, not by perpetual equality
+to today's source/candidate. Later ordinary v3 events retain their own protocol.
+The existing review assessment is an actual nonempty string, not a coerced value.
+
+The typed frozen-current v1 JSON uses a dedicated consistent reader/writer. Its
+snapshot retains the existing 64 MiB decoded-context capacity; the fixed v1
+wrapper and native newline do not consume that allowance. Original fields,
+encoding, path/raw-hash and logs/root boundaries remain bound. Sealed contents
+are readable by this same reader before native handoff/reservation, at the end
+boundary and in historical/live proof consumers. Generic JSON remains at its
+existing 16 MiB limit; no compression, quota, new context version or storage
+framework is introduced.
+
+Specific Git subprocess nonzero/timeout errors during end-context recomputation
+produce permanent negative stability facts and actual elapsed-cost settlement,
+without changing raw assertion/exit or confirmed cleanup/reader observations.
+Known malformed intent/descriptor/lineage scope remains local; diagnostics for
+unverified observations name authentication accurately and retain actual errors.
+After strict historical validation, known current live input/context read errors
+are applicability misses through the existing false/incomplete result. A broken
+current declaration cannot turn its negative end fact green or cancel an
+independent necessary consumer. Historical original checks remain outside that
+live error boundary; no generic exception or new proof state is introduced.
+No real K185/j6 mutation or recovery, broad receipt/locking rules, full regression,
+production admission, fingerprint publication or S2 work is authorized.
+
+
+### Bounded authenticated fixture broker diagnostics (2026-11-12)
+
+The maintainer-authorized I07 observability increment records best-effort
+request-level diagnostics after the existing authenticated accept returns.
+Timing v2 uses an explicit monotonic request origin and retains completed or
+interrupted stage durations in finally. Its accepted field is null until a
+boolean validation decision exists. A guard refusal or exception names its
+safe failure stage; send status distinguishes not-attempted, started, failed
+and completed. A completed send call does not prove client receipt.
+
+Only enrolled source labels, bounded exception types and the existing safe
+refusal codes enter this non-authorizing record. Requests, tickets, keys,
+credentials, arbitrary client fields and exception text are excluded. Existing
+v1 lines remain readable and are never rewritten. Idle accept timeouts create
+no request rows. Logging faults cannot mask the original result or exception,
+change a decision or trigger a second send. Abrupt termination can still leave
+no final diagnostic; no terminal or cleanup fact is manufactured.
+
+Listener/bind/authentication, OS ancestry, fresh source/permission checks and
+the existing five-second server/client windows are unchanged. Attempt, proof,
+budget and admission protocols are unchanged. New isolated native interface
+passes and explicit slow/send fault fixtures cannot establish the historical
+timeout cause, settle original114, confirm the original eleven-node unit or
+grant real owner recovery. Historical failures and original owner barriers
+remain; full regression, publication and S2 remain outside this increment.
+
+
+### Bounded workflow budget physical I/O compatibility (2026-11-12)
+
+The maintainer-authorized I07 budget completion increment repairs the observed
+263-UTF16-unit event creation failure in the existing workflow_unit_budget
+supervisor. Its event append/read, directory creation, ledger existence/read,
+checkpoint temporary write/replace and report write use the existing replay
+Win32 extended physical spelling. The module remains independently importable;
+no reverse Skill dependency or global path framework is introduced.
+
+Logical scope, event environment values, argv, identities, contents, cumulative
+costs, original total/idle limits, cancellation and cleanup retain their existing
+contracts. Missing owner directories still make a child event append fail; I/O
+errors are not discarded or treated as an empty ledger. No system setting,
+authentication, listener, protected shared LLM entry or publication changes.
+New isolated native interface evidence does not settle original114, confirm the
+original eleven-node unit, prove historical timeout cause or grant original
+owner recovery. Original failures, budgets and all prior diagnostic evidence
+remain; complete regression, production publication and S2 remain outside scope.
+
+
+### I07 bounded review-loop observation binding (2026-11-12)
+
+The maintainer-authorized review-loop iteration 1 retains the existing I07
+budgets, authority and all historical source/evidence. Physical budget spelling
+is lexically absolute: it does not resolve the final ledger symlink before
+creating the sibling checkpoint and replacing the ledger directory entry.
+No new symlink denial, path framework or operating-system setting is introduced.
+
+Broker timing v2 retains its reason semantics and adds an optional bounded
+error_code independently, so a guard refusal and send failure remain observable
+together. Old v2 rows without that field remain valid. Non-object JSON uses the
+existing TypeError refusal path; unknown client labels remain redacted. Listener,
+authentication, fresh checks, one-send behavior and five-second windows stay fixed.
+
+The isolated test fixture's best-effort capture preserves the original call
+outcome. An incomplete capture cannot supply a complete witness. Its local
+manifest binds actual events/report/ledger bytes, logical source and copy paths,
+node and Attempt scratch through the existing testcase JUnit user_properties.
+The outer reader first verifies the native Attempt, then checks the digest in
+that Attempt's sealed junit.xml and rehashes the copies. No collector, Attempt,
+proof schema, signature or global fingerprint protocol changes. Copies retain
+authorizes=[] and never become budget, owner, pass or recovery authority.
+Nested report exits/reasons, finite costs, actual monotonic event order and final
+ledger continuity are checked within one observed owner. Intentional cancellation
+does not require exit zero. Historical JUnit and copies are never backfilled.
+New isolated evidence cannot settle original114 or confirm the original unit.
+
+
+### Declared target input unavailability (2026-11-16)
+
+The maintainer-authorized `spec-target-input-locality.md` repair keeps the existing
+evidence owner and candidate/root identity. Only explicitly declared implementation,
+fixture, configuration, data or dynamic-input absence after the ordinary
+containment/reparse check, and PackageNotFoundError from one
+named distribution lookup, produce a target-local
+`toolchain.regression-input-unavailable.v1` diagnostic. It is not an executable
+input contract. Every target, obligation, role, required_by edge and exact cause
+is retained. Distribution absence is environment-related; file ownership is
+component only when explicitly known, otherwise unknown. Unknown schema, global
+policy, unsafe/link paths, interpreter failures and unexpected errors retain
+their original refusal boundaries.
+
+Unavailable targets are not dispatched or reserved. Independent targets and
+their authentic reused proof continue, while a required gap prevents complete
+measurement. Explicitly proved unrelated incidental gaps remain reported without
+delaying primary measurement or its existing consumers. Fresh broad snapshots
+and FROZEN proof cannot excuse concrete absence. Obtainable inputs with unknown
+dependency completeness retain the existing genuine fresh execution path.
+
+After a real process finishes, a missing declared input leaves the immutable
+Attempt, raw exit/phases, cleanup and actual settled charges intact. Only its
+group becomes unstable and its current claim incomplete; restoration cannot
+make that negative execution-end fact green. Historical live=False original
+verification keeps its sealed meaning. Existing budgets, broker/bridge ownership,
+publication and original K185/j6 barriers are unchanged. Verification uses new
+isolated fixtures and append-only logs; no full regression, production admission,
+fingerprint publication or S2 continuation is authorized by this increment.
+
+
+### Read-only native v2 success applicability (2026-11-16)
+
+The maintainer-authorized legacy-success-reuse increment consumes completed
+native v2 units through an explicitly versioned legacy-success reference. The
+reference retains the original Session/candidate/context, physical binding,
+producer root, nonce, report, exit, cleanup and budget artifacts. It is not a
+v3/v4 Attempt and never claims that a running original Session is terminal or
+transfers its owner, reservations or execution rights. Pristine success uses the
+direct path. A failure prefix delegates exclusively to the existing original-owner
+historical_resolution check for two confirmations and bound review; unknown or
+unclosed history refuses locally. A valid success retains prior failure counters
+without increment or reset and preserves the reviewed final original bank.
+Discovery follows existing
+registered origins and exact collected child selectors, never an arbitrary log
+scan. Related failures, unsettled banks and held associated owners still refuse.
+
+The evidence owner separates sealed producer provenance from actual target
+dependencies at current applicability. Real imports, explicit declarations,
+fixtures, configuration and dynamic inputs remain compared; collector execution
+rules are independent required inputs. Byte equality or versioned whole-module
+AST compatibility binds imports, try/global rules and every result-producing
+Collector method. Only the exact approved observation AST is excluded. One
+complete hash-bound historical owned adapter has an explicit migration to this
+shared result protocol; an arbitrary matching schema/class name is insufficient.
+Older class-only projection metadata remains historical, never current authority
+for different collector bytes.
+
+New current contracts seal target-input and collector compatibility facts so
+historical live=False reads do not reread changed current target source.
+Source/body/signature/decorator/semantic identity can retain an empty-to-derived
+assertion representation without claiming new behavior; actual helper-byte
+changes still invalidate applicability. Existing additive/succession mappings
+and archives remain unchanged. Source-audited declarations cover the explicit-tempdir
+model_config unit, the Quick Dev and VDD model-routing units, workflow model routing,
+artifact-proof compatibility and the temporary-root task ledger. Actual reuse is
+established only by each shared-verifier batch result; these declarations do not
+claim that all five additional units passed. Other unknown cohorts are not promoted
+by static identity. Startup values required by the existing input contract need
+hash-bound native runtime observations of the relevant values. Current empty
+values cannot reconstruct unknown old values; absent metadata remains a local
+applicability gap even when the original success independently authenticates.
+All coverage/measurement/admission/startup consumers use the same native-original
+and applicability verification. Original failures, costs, K185 owner barriers and
+all prior evidence remain; no new execution, publication or recovery is granted.
+
+
+### Explicit current fresh baseline and Windows status reads (2026-11-16)
+
+A new deterministic run may request --fresh-baseline. It skips historical success
+prefill while retaining current-run equivalent physical grouping and every existing
+unavailable-input, failure-prefix, original-owner, lease, cumulative-budget, retry,
+cleanup and applicability check. Actual fresh claims still require genuine native
+Attempts. The default continues to reuse applicable proof.
+
+The mode is recorded in the run and its immutable origin. Resume inherits that
+mode and offers only completed proof from the same fresh parent chain to the
+shared verifier; pending targets cannot silently consume older historical success.
+Existing terminal-owner and current-applicability requirements still apply.
+
+An ordinary Windows JSON reader can transiently deny atomic replacement. The
+existing atomic writer retries only Windows errors 5/32, at most five attempts
+with 50/100/200/400 ms delays. Persistent failure propagates the original OS error
+and preserves the prior record. This changes no ACL, owner, reservation or budget.
+
+### Explicit independent verification cycle (2026-11-16)
+
+The maintainer may explicitly start a new current verification cycle with
+--new-cycle NAME on the normal run CLI. This supersedes historical failure
+confirmation and cumulative old-cost prerequisites only for that named cycle.
+It implies fresh execution and creates a unique immutable manifest, independent
+lineages and cycle-prefixed banks, retaining 1800 seconds, two failures and three
+attempts per target within the cycle. Prior originals, failure outcomes, costs,
+owner records and leases remain unchanged and hash-referenced, never passed by
+new success. Default runs retain their existing historical policy.
+
+Resume inherits its cycle and verifies only its own parent-chain completed
+proofs. Actual native requests, exit/phase/cleanup records, shared proof readers,
+three-worker ceiling and current-root scope/resource ownership remain mandatory.
+Different execution roots use private scratch and independent budget domains;
+remote old reservations or incomplete old scope metadata alone do not create a
+new-cycle gate. An actually held identical declared shared-resource lock still
+blocks the related job. This mode grants no historical-owner takeover, old lease
+release, admission, publication or business deployment.
+
+### Owned Windows native fixture scratch (2026-11-16)
+
+Current native orchestration uses an exclusively created short directory under
+Windows Temp for disposable pytest fixtures. The same sealed owned-scratch value
+binds --basetemp, TMP/TEMP/TMPDIR and TestChannel's exact authorization boundary;
+the parent directory never becomes an authorized fixture workspace. Native raw
+records keep their original logical logs paths. Older bindings without this
+optional versioned field retain their exact historical argv geometry.
+
+The owner nonce, execution root and output binding are copied into immutable raw
+records. Only a successful exit with confirmed process cleanup, complete reader
+and settled budget permits deleting this owner's private tree through the existing
+checked cleanup algorithm. Failed/unknown executions retain the short tree and
+its logged reference. Changed ownership refuses deletion. This fixes WinError206
+without Windows configuration/ACL changes, broader fixture permissions, changed
+budgets, altered test outcomes or a new publication right.
+
+A refused disposable-tree cleanup keeps its owner/tree and records the exact
+local refusal. It does not weaken ownership/alias guards, pretend the tree was
+removed, alter the confirmed process cleanup fact, or cancel independent jobs.
+
+### Typed full-catalog run observation capacity (2026-11-16)
+
+The deterministic orchestration RUN record embeds the full catalog plan. Its
+dedicated reader accepts at most 64 MiB of raw UTF-8 JSON, including framing and
+newline, and requires the existing RUN schema and logs/root path boundary.
+Status, observer and control share that reader; fresh resume reads its parent
+RUN references through it while preserving exact raw SHA and reference-shape
+validation. This is a typed run contract, separate from the existing decoded
+frozen-context capacity. Generic JSON remains limited to 16 MiB.
+
+This fixes observer failure on the existing 45,536,138-byte full-run record.
+Historical error arrays and originals remain immutable; readback never creates
+an old observation. Notification identity/dedup, pause/cancel behavior, scheduler
+error reporting, execution/budget/owner rules and publication remain unchanged.
+No payload cache, compression, global fingerprint or unbounded reader is added.
+
+### Native fixture cache-prefix startup consistency (2026-11-16)
+
+The existing native recipe uses the two-token interpreter option
+`-X pycache_prefix=<complete absolute path>`. The OS-owned runner ancestry parser
+recognizes at most one such prefix in addition to its existing -B/-u options.
+Missing/relative values, duplicate or unknown -X options and attached shorthand
+remain unsupported. In particular the existing -X utf8 refusal remains.
+Interpreter image, Windows venv parent, canonical root/script/action and actual
+OS ancestry checks retain their original authority.
+
+The isolated fixture invoke helper forwards only the parent's pycache_prefix
+option so its frozen candidate and real child recomputation share that startup
+input. Candidate/runtime/xoptions full equality and drift refusal remain intact;
+no environment field is deleted, normalized away or synthesized. Other -X modes
+receive no new support. This is startup-contract compatibility, not an owner,
+budget, historical recovery, security-setting or publication exemption.
+
+### Typed regression candidate read capacity (2026-11-16)
+
+The candidate payload used by the authenticated regression test channel can
+exceed generic record size because it contains the complete enrolled Skill
+inventories. Its dedicated reader accepts at most 64 MiB of raw UTF-8 JSON,
+including framing/newline, and requires the existing
+`toolchain.skill-baseline-candidate.v1` schema and Skill mapping. Generic JSON
+retains its 16 MiB bound. The live channel preserves the existing canonical
+candidate SHA comparison with the authenticated context; its OS ancestor,
+key/root/entry/fixture and live input checks are unchanged.
+
+The --candidate test input and the existing resource-reentry candidate read use
+the same typed decoder, retaining their original complete candidate equality
+checks and path authority. This read-capacity correction does not admit a Skill,
+revive an old owner, execute a repeated command, publish a fingerprint or weaken
+any source, content, runtime or budget check. Malformed, oversized and changed
+candidate content continues to refuse.
+
+
+### Verification-cycle execution-unit cost ownership (2026-11-17)
+
+The maintainer-authorized regression repair clarifies the bounded unit for newly
+created verification cycles. A selector with non-equivalent consumer obligations
+requires distinct physical executions; these are not retries of one another.
+New cycle manifests declare obligation-group.v1. A stable selector plus its
+obligation members owns its 1800-second cumulative, 600-second idle, two-failure
+and three-attempt allowance. Equivalent obligations still share one execution
+and one cost bank. Retries and candidate changes retain unresolved group costs;
+merging overlapping members cannot discard their banks or original failures.
+All attempts remain in the target lineage and total physical costs stay visible.
+Old manifests without this declaration preserve their selector-scoped semantics.
+No historical result, budget, admission or verification-cycle record is rewritten.
+
+### Clean regression and independent reuse planning (2026-11-17)
+
+The maintainer-authorized regression interface distinguishes two explicit modes.
+Clean measurements execute each consumer's obligations independently and suppress
+historical and same-round result sharing. Reuse planning is a separately callable
+component using the same catalog, raw Attempt verifier and lineage/budget guards;
+consumer order follows actual sharing opportunities with stable ID tie-breaks.
+Consumer stages do not overlap, while reviewed safe work inside a stage may overlap.
+Reuse is confined to one explicit current verification cycle. A new round uses
+--new-cycle; later runs use --cycle and discover only its exact target lineages.
+Explicit terminal source runs must belong to that cycle and are discovery inputs,
+never trusted success claims. Historical or cross-cycle reuse is refused. Existing
+cycle costs, failures and native retry-review authority remain intact. Legacy
+resume cannot downgrade a new-mode candidate into an ordinary ready measurement.
+A complete compatible source may project to an equivalent consumer obligation;
+the derived claim records the original source obligation without rewriting native
+membership. Unknown inputs and unsupported contexts remain local misses/blockers.
+
+New mode execution requires the exact target Git root, an existing HEAD commit,
+a completely clean tracked/untracked worktree and an explicit bounded new or
+existing current cycle. Clean mode always starts an explicitly authorized new cycle.
+Read-only planning reports dirty state. The owner never cleans, stages, stashes or
+commits the checkout. Result paths default from the root, explicit cycle, mode and fresh run nonce;
+all child result/budget paths derive from the same owner. Windows owned scratch v2
+keeps an explicit compilation cache beside its short private temporary tree, avoiding
+nested producer/log/source path multiplication. Historical v1 owner argv and all
+original evidence retain their exact read semantics. Extended physical I/O spelling
+also preserves all predecessor fixture bytes when copying long source paths.
+
+Initially new-mode terminal results are review-required candidates. A recorded LLM
+review binds the concrete plan/result, Git HEAD and exact obligation set. The code
+rechecks raw proof and current inputs; a review cannot override native failure,
+unknown cleanup, scope, isolation, resource or finite budget constraints. This mode
+does not publish a measurement/admission or replace the existing publisher. Future
+rules-only adoption requires an explicit source policy change; no heuristic stability
+threshold or automatic waiver is introduced. The first scoped commit precedes real
+activation. Targeted clean Git fixtures do not authorize another full regression.
+
+Failure diagnostics distinguish process execution, exit/timeout/cleanup, collected
+nodes, missing call phases and failed setup/call/teardown phases. Shared or unknown
+failure scope remains unassigned; it is neither an unexecuted test nor proof that a
+particular consumer Skill caused the failure. Historical reports remain immutable.
+
+
+The source-owned isolation field fixture_location=repository is registered only
+for the two actual VDD CLI integration targets requiring both repository-contained
+workflow outputs and candidate-channel scratch containment. Their Windows owner
+creates a private tree under root/logs/.native-scratch. Other targets retain the
+short external owned tree. Both existing guards remain mandatory; neither an
+arbitrary logs directory nor a model-selected path satisfies scratch authority.
+Test children preserve the already supported Python cache-prefix startup context,
+and fixture markers are read through sealed native_scratch bindings. Termination
+fixtures verify all three budget, scope and lineage lease families, not just three
+budget leases. Local transport mocks use extended physical I/O for long outputs.

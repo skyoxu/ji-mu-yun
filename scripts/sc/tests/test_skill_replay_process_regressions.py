@@ -169,5 +169,34 @@ class SyntaxReuseTests(unittest.TestCase):
             self.assertEqual(baseline, runtime.consumer_manifest(root))
 
 
+
+class TimeoutTransportDiagnosticTests(unittest.TestCase):
+    def test_timeout_retains_observed_output_without_becoming_a_success(self):
+        with tempfile.TemporaryDirectory() as directory:
+            command = [sys.executable, "-c", "import sys,time;print('owned-stdout',flush=True);print('owned-stderr',file=sys.stderr,flush=True);time.sleep(30)"]
+            with self.assertRaises(subprocess.TimeoutExpired) as observed:
+                runtime.capture_process(command, Path(directory), timeout=2)
+            self.assertIn(b'owned-stdout', observed.exception.output)
+            self.assertIn(b'owned-stderr', observed.exception.stderr)
+            self.assertEqual(2, observed.exception.timeout)
+
+
+
+
+class ProductionEnvironmentIsolationTests(unittest.TestCase):
+    def test_production_children_do_not_inherit_fixture_channel_or_python_injection(self):
+        environment = {'PATH': 'owned-search-path', 'TEMP': 'owned-temp',
+                       'JIMUYUN_REGRESSION_CHANNEL': 'untrusted-test-channel',
+                       'PYTHONPATH': 'untrusted-python-path', 'PYTHONSTARTUP': 'untrusted-startup',
+                       'OPENAI_API_KEY': 'untrusted-model-credential'}
+        with patch.dict(runtime.os.environ, environment, clear=True):
+            result = runtime.child_environment()
+        self.assertEqual('owned-search-path', result['PATH'])
+        self.assertEqual('owned-temp', result['TEMP'])
+        for key in ('JIMUYUN_REGRESSION_CHANNEL', 'PYTHONPATH', 'PYTHONSTARTUP', 'OPENAI_API_KEY'):
+            self.assertNotIn(key, result)
+        self.assertEqual('1', result['PYTHONUTF8'])
+
+
 if __name__ == "__main__":
     unittest.main()
