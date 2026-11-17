@@ -264,7 +264,7 @@ def claim_successor(api, location, target_root, selectors, consumers, cycle, out
             or not cycle or cycle == receipt['original_cycle']):
         api.fail('regression-recovery-independent-scope-required')
     if any((target_root/'logs'/name).exists() for name in (
-            'workflow-unit-budgets','skill-regression-cycles','skill-regression-lineages')):
+            'workflow-unit-budgets/skill-baseline','skill-regression-cycles','skill-regression-lineages')):
         api.fail('regression-recovery-fresh-runtime-root-required')
     with ExitStack() as stack:
         actual = _inspect(api, root, file, state, candidate, controls, stack)

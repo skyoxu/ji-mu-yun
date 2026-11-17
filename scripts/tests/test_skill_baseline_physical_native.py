@@ -83,6 +83,9 @@ def test_hard_interruption_recovery_retains_unknown_cost_and_one_isolated_succes
         policy=baseline.read_json(successor/baseline.POLICY)
         policy['shared_roots'].extend(recovery.CONTROL_FILES)
         put(successor,baseline.POLICY,json.dumps(policy))
+        unrelated=put(successor,'logs/workflow-unit-budgets/quick-dev/historical/budget-ledger.json',
+                      '{"spent":{"archived-call":0.25}}')
+        unrelated_bytes=unrelated.read_bytes()
         result=invoke(successor,'orchestrate-run','--mode','clean','--workers','1',
             '--new-cycle','isolated-replacement','--target','tests/test_feature.py::test_alpha',
             '--out','logs/replacement','--interruption-recovery',str(receipt))
@@ -90,6 +93,7 @@ def test_hard_interruption_recovery_retains_unknown_cost_and_one_isolated_succes
         assert json.loads(result.stdout.splitlines()[-1])['status']=='review-required'
         state=baseline.read_json(successor/'logs/replacement/native/run.json')
         assert state['terminal_reason']=='completed' and len(state['attempts'])==2
+        assert unrelated.read_bytes()==unrelated_bytes
         assert all(p.read_bytes()==raw for p,raw in original.items())
         duplicate=invoke(successor,'orchestrate-run','--mode','clean','--workers','1',
             '--new-cycle','another','--target','tests/test_feature.py::test_alpha',
@@ -138,7 +142,7 @@ def test_recovery_claim_rejects_changed_original_and_shared_runtime(tmp_path):
             with pytest.raises(ValueError,match='reservation-binding'):
                 recovery.claim_successor(*args)
         finally:bank.write_bytes(raw)
-        (successor/'logs/workflow-unit-budgets').mkdir()
+        (successor/'logs/workflow-unit-budgets/skill-baseline').mkdir(parents=True)
         with pytest.raises(ValueError,match='fresh-runtime-root-required'):
             recovery.claim_successor(*args)
         assert not (receipt.parent/'successor-claim.json').exists()

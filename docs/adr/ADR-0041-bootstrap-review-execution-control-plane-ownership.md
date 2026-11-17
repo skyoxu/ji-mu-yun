@@ -1770,3 +1770,7 @@ named clean cycle. It uses ordinary finite per-consumer native banks and imports
 no test results. A consumed claim cannot silently retry. Reuse mode, in-place
 continuation, deletion of old leases, synthetic successful termination and
 admission remain outside this recovery authority.
+
+The successor freshness check covers this owner's skill-baseline budget namespace,
+regression cycles and lineages. Other committed historical workflow budget domains
+are retained candidate bytes and are not imported as regression test evidence.

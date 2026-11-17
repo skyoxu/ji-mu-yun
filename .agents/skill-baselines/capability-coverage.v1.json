@@ -3880,13 +3880,13 @@
           "path": "scripts/skill_baseline_recovery.py",
           "function": "recover",
           "line": 235,
-          "sha256": "a20d62b8a8f660063d470e0b9f0cde79205ec0c6eb90681d4a5ff555c28ca6c5"
+          "sha256": "95f11051126693632b0c25a484316fb2ed18130ddaaf0e7b7f669826af02698d"
         },
         {
           "path": "scripts/skill_baseline_recovery.py",
           "function": "claim_successor",
           "line": 252,
-          "sha256": "a20d62b8a8f660063d470e0b9f0cde79205ec0c6eb90681d4a5ff555c28ca6c5"
+          "sha256": "95f11051126693632b0c25a484316fb2ed18130ddaaf0e7b7f669826af02698d"
         }
       ],
       "intent": "Reject changed/unadmitted executable or policy content; require complete native structured tests and real increment. Permit only exact Accepted-ADR-bound, assertion-mapped test-contract succession. Maintain verified Knowledge data bindings independently from unchanged core admission.",
