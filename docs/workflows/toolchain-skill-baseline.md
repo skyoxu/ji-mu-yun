@@ -988,26 +988,31 @@ retained. Existing cycles without the declaration keep their original semantics.
 
 ### Clean execution and evidence reuse
 
-Use `scripts/skill_baseline.py orchestrate-plan --mode clean` for independent full
-measurement planning, then pass the exact requested selectors to `orchestrate-run`
-with an explicit `--new-cycle`. Clean execution shares no results across consumers.
-`--mode reuse` starts an explicitly requested fresh round with `--new-cycle`.
-Continuation uses `--cycle <existing-cycle-name>` on plan/run and discovers only
-that round's exact target lineages. Optional terminal `--source-run` inputs must
-belong to that same cycle. No historical or cross-cycle reuse is allowed.
-The standalone `scripts/skill_regression_orchestrator.py` provides the same
-plan/run/review interface. Existing-cycle costs and failures remain intact;
-`--retry-review` forwards the existing native retry review without replacing the
-initial LLM candidate review. Legacy `resume` refuses new-mode runs. Consumer stages are serial, while
-reviewed internal parallelism and finite unit budgets remain active.
+The canonical `orchestrate-plan/run --mode clean` entry calls the existing
+execution owner through shared mode contracts, without importing the reuse
+component. Every consumer executes independently with no historical or same-round
+proof sharing. It accepts existing dirty Git state without changing it; execution
+still binds its actual candidate, inputs, finite budgets and cleanup.
 
-Both new run modes refuse a dirty target Git worktree before native reservations.
-They never clean or commit it. Output defaults to the root-relative
-`logs/skill-regression/<cycle>/<mode>/<run-nonce>`; all native, ledger and owned temporary paths
-are generated and validated by code. Windows physical I/O spelling and short owned
-compilation caches preserve long-path support without machine-specific paths.
+`orchestrate-plan/run --mode reuse` and the independent
+`scripts/skill_regression_orchestrator.py plan/run` require a clean committed target
+Git worktree before discovery or output. They never clean or commit it. Registered
+target lineage indexes, existing cycle manifests and registered legacy success
+sources provide discovery; optional terminal `--source-run` paths add explicit
+sources. Historical cycle or whole-candidate inequality is not itself rejection.
+Raw proof, complete relevant input/environment/coverage contracts and original
+owner histories determine applicability. Related failures, unsettled or modified
+budgets, unknown cleanup and held owners refuse locally. Unrelated candidate
+changes preserve reuse when the target contract remains applicable.
 
-Terminal native results require an initial real LLM candidate review via
-`orchestrate-review`; the thin Skill documents its bound record. Review does not
-publish admission and cannot override raw evidence or budget/lineage checks. Legacy
-run/resume/status/control protocols and historical raw readers retain their semantics.
+`--new-cycle` selects an explicitly authorized destination cost domain; `--cycle`
+continues an existing one with its finite costs, failures and native retry review.
+Neither chooses the historical source domain. A new reuse cycle cannot reset an
+unresolved related failure in another cycle; the original owner must confirm and
+review it. Source banks and immutable evidence remain unchanged. Consumer stages
+are serial and reviewed internal parallelism remains active.
+
+Both modes use code-generated rooted output, ledger, temporary and cache rules.
+Outputs default to `logs/skill-regression/<cycle>/<mode>/<run-nonce>`. Initial
+terminal candidate review remains distinct from raw proof and native retry review;
+it cannot grant admission. Legacy readers retain their historical semantics.

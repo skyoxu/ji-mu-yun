@@ -173,7 +173,8 @@
     "scripts/tests/test_skill_baseline_physical_native.py",
     "scripts/skill_case_collector.py",
     "scripts/skill_regression_orchestrator.py",
-    "scripts/tests/test_skill_regression_orchestrator.py"
+    "scripts/tests/test_skill_regression_orchestrator.py",
+    "scripts/skill_regression_modes.py"
   ],
   "skills": {
     "quick-dev": {

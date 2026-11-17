@@ -463,7 +463,7 @@ def input_contract(api, root, row):
 def plan(api, root, names, selectors=None, *, workers=3, batch=True, execution_policy=None, verification_cycle=None):
     if type(workers) is not int or workers not in (1,3): api.fail('regression-workers-must-be-one-or-three')
     if execution_policy is not None:
-        from skill_regression_orchestrator import validate_execution_policy
+        from skill_regression_modes import validate_execution_policy
         validate_execution_policy(api, execution_policy, names)
     clean = execution_policy is not None and execution_policy['mode']=='clean'
     registered = api.registered_skills(root)
@@ -722,9 +722,12 @@ def group_inputs_stable(value, group_id):
 def claim(api, root, plan_, obligation, reference, *, fresh=False, current_run=None, live=False):
     if reference.get('schema')==LEGACY_SUCCESS_REFERENCE:
         result=legacy_claim(api,root,plan_,obligation,reference,live=live)
-        if plan_.get('execution_policy',{}).get('mode')=='reuse':
-            result.update(evidence_state='incomplete',next_action='use-current-cycle-evidence')
-            result['reasons']=sorted(set(result['reasons'])|{'regression-reuse-source-outside-current-cycle'})
+        if live and plan_.get('execution_policy',{}).get('mode')=='reuse':
+            from skill_regression_orchestrator import guard_reuse_history
+            try:guard_reuse_history(api,root,obligation)
+            except (ValueError,OSError,KeyError,TypeError) as error:
+                result.update(evidence_state='incomplete',next_action='diagnose-associated-blocker')
+                result['reasons']=sorted(set(result['reasons'])|{str(error)})
         return result
     value=verify_attempt(api,root,reference)
     fresh=bool(current_run and value['binding'].get('run_id')==current_run['run_id']
@@ -732,10 +735,10 @@ def claim(api, root, plan_, obligation, reference, *, fresh=False, current_run=N
         and value['binding']['coverage_request_id']==plan_['coverage_request_id'])
     old=next((g for g in value['groups'].values() if obligation['obligation_id'] in g['members']),None)
     reasons=[]
-    if not fresh and plan_.get('execution_policy',{}).get('mode')=='reuse':
-        expected_cycle=(current_run or {}).get('verification_cycle') or plan_.get('verification_cycle')
-        if not expected_cycle or value['binding'].get('verification_cycle')!=expected_cycle:
-            reasons.append('regression-reuse-source-outside-current-cycle')
+    if live and plan_.get('execution_policy',{}).get('mode')=='reuse':
+        from skill_regression_orchestrator import guard_reuse_history
+        try:guard_reuse_history(api,root,obligation)
+        except (ValueError,OSError,KeyError,TypeError) as error:reasons.append(str(error))
     projected_consumer=None
     current=obligation['input_contract']
     if live:

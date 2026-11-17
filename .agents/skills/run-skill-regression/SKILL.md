@@ -22,15 +22,20 @@ Every consumer executes independently: neither historical nor same-round results
 are shared. Safe concurrency and compatible batching remain inside each consumer.
 Do not substitute the legacy fresh-baseline flag for this clean contract.
 
-For an explicitly requested evidence-reuse run, use `orchestrate-plan --mode reuse`
-and start an explicitly authorized fresh round with
-`orchestrate-run --mode reuse --new-cycle <explicit-cycle-name>`. To continue that
-same round, use `--cycle <existing-cycle-name>` with both plan and run. The owner
-discovers only that round's exact target lineages. Optional repeated
-`--source-run <logs/terminal/run.json>` inputs must belong to that same cycle;
-historical or cross-cycle results are refused. Costs and failed attempts remain
-in the existing cycle. A standard native `--retry-review` may be forwarded on a
-same-cycle reuse run; it does not replace the terminal LLM candidate review.
+For evidence reuse, call `orchestrate-plan --mode reuse` before execution.
+The owner discovers registered target lineages from historical runs and cycles,
+and compatible registered legacy success sources. Optional repeated
+`--source-run <logs/terminal/run.json>` inputs add explicit terminal sources.
+Source selection does not require a matching cycle or whole-candidate fingerprint:
+related input, environment, coverage, isolation and original raw proofs decide
+applicability. Unknown or changed related inputs require execution; unrelated
+candidate changes do not invalidate a complete target contract.
+Run with an explicit `--new-cycle <name>` for the authorized execution cost domain,
+or `--cycle <existing-name>` to retain its costs and native retry-review chain.
+Source cycles and the destination cost domain are distinct. A new destination
+cannot hide an unresolved related failure or reservation in another cycle;
+confirm and review that failure through its original owner. `--retry-review` on
+an existing cycle forwards the native review and does not replace LLM review.
 The code verifies actual applicability, preserves original consumer membership,
 and records any derived equivalent consumer proof separately. Unknown contracts,
 changed inputs, failed phases, unsettled budgets or later failures cannot become
@@ -41,9 +46,11 @@ serially and reviewed internal work may run concurrently.
 The reusable planner is also independently callable as
 `python -B scripts/skill_regression_orchestrator.py plan` or `run` with the same
 arguments. It delegates execution to the same canonical baseline owner.
-New runs require a committed, completely clean target Git worktree, including
-untracked files. Dirty state refuses before reservations or processes; never clean,
-stash, stage or commit automatically. Plan and status remain available for inspection.
+Reuse plan and run require a committed, completely clean target Git worktree,
+including untracked files. Clean plan/run call the execution owner directly,
+without loading this evidence-reuse component, and accept existing dirty state.
+They independently execute every consumer and never import prior results. Dirty state refuses before reservations or processes; never clean,
+stash, stage or commit automatically. Legacy plan and status remain available for inspection; reuse plan refuses dirty state.
 The initial scoped commit must precede activation. Do not run a full scope unless
 the user has separately authorized that execution.
 
@@ -55,8 +62,9 @@ compilation caches use a private owner path. Only source-registered integration
 targets use repository-contained owned scratch to satisfy both existing path guards.
 Other Windows targets retain short external owned trees. Never invent machine paths.
 
-Legacy `resume` refuses new-mode runs. Continue them through the new reuse owner
-with the existing cycle; never create a new cycle to escape a failed unit.
+Legacy `resume` refuses new-mode runs. Continue them through the appropriate explicit owner. A clean repeat starts an
+explicitly authorized fresh clean cycle; reuse confirmations retain their original
+cycle. Never create a reuse cycle to escape a failed unit.
 
 New-mode terminal results are candidates requiring LLM review. Call
 `orchestrate-review --result <logs/orchestration-result.json> --review <logs/review.json>`.

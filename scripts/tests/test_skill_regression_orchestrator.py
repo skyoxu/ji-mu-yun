@@ -10,6 +10,7 @@ sys.path[:0]=[str(Path(__file__).resolve().parents[2]),str(Path(__file__).resolv
 import skill_baseline as api
 import skill_baseline_evidence as evidence
 import skill_regression_orchestrator as orchestrator
+from skill_regression_modes import clean_plan
 from scripts.tests.test_skill_baseline import invoke,put,native_python_flags
 from scripts.tests.test_skill_baseline_physical_native import orchestration_root
 
@@ -39,10 +40,10 @@ def command(root,mode,name,*extra):
 
 def test_dirty_refusal_precedes_outputs_cycles_and_leases(tmp_path):
     root=fixture(tmp_path/'repo');put(root,'untracked.txt','dirty')
-    planned=orchestrator.plan(api,root,['quick-dev','vdd'],TARGETS)
+    planned=clean_plan(api,root,['quick-dev','vdd'],TARGETS)
     assert not planned['git']['clean']
     before={p.relative_to(root).as_posix():p.read_bytes() for p in (root/'logs').rglob('*') if p.is_file()}
-    result=command(root,'clean','refused')
+    result=command(root,'reuse','refused')
     assert result.returncode==1 and 'target-worktree-dirty' in result.stdout
     assert {p.relative_to(root).as_posix():p.read_bytes() for p in (root/'logs').rglob('*') if p.is_file()}==before
     assert not (root/'logs/refused').exists()
@@ -54,8 +55,8 @@ def test_dirty_refusal_precedes_outputs_cycles_and_leases(tmp_path):
 def test_clean_plan_keeps_each_consumer_and_legacy_plan_identity(tmp_path):
     root=fixture(tmp_path/'repo')
     legacy=evidence.plan(api,root,['quick-dev','vdd'],TARGETS)
-    one=orchestrator.plan(api,root,['vdd','quick-dev'],TARGETS)
-    two=orchestrator.plan(api,root,['quick-dev','vdd'],list(reversed(TARGETS)))
+    one=clean_plan(api,root,['vdd','quick-dev'],TARGETS)
+    two=clean_plan(api,root,['quick-dev','vdd'],list(reversed(TARGETS)))
     assert one==two
     assert len(legacy['physical_groups'])==2 and len(one['coverage']['physical_groups'])==4
     assert all(len(g['members'])==1 for g in one['coverage']['physical_groups'].values())
@@ -64,7 +65,7 @@ def test_clean_plan_keeps_each_consumer_and_legacy_plan_identity(tmp_path):
         for oid in one['coverage']['physical_groups'][gid]['members']})==1 for b in one['coverage']['batches'])
     assert 'execution_policy' not in legacy and legacy==evidence.plan(api,root,['quick-dev','vdd'],TARGETS)
     with pytest.raises(ValueError,match='clean-forbids-evidence-sources'):
-        orchestrator.plan(api,root,['quick-dev','vdd'],TARGETS,source_runs=['missing'])
+        clean_plan(api,root,['quick-dev','vdd'],TARGETS,source_runs=['missing'])
 
 
 def test_consumer_order_is_derived_from_sharing_without_named_priority(tmp_path):
@@ -97,7 +98,7 @@ def test_scheduler_drains_stage_and_preserves_internal_parallelism():
     assert result['peak_active_units']==3 and set(recorded[:3])=={'0','1','2'}
 
 
-def test_real_clean_execution_and_same_round_reuse_are_separate(tmp_path):
+def test_real_clean_execution_and_history_reuse_are_separate(tmp_path):
     root=fixture(tmp_path/'repo')
     clean=command(root,'clean','clean')
     assert clean.returncode==1,clean.stdout+clean.stderr
@@ -114,8 +115,8 @@ def test_real_clean_execution_and_same_round_reuse_are_separate(tmp_path):
     reuse=command(root,'reuse','shared')
     assert json.loads(reuse.stdout.splitlines()[-1])['status']=='review-required',reuse.stdout+reuse.stderr
     shared=api.read_json(root/'logs/shared/native/run.json')
-    assert shared['metrics']['process_starts']==1 and len(shared['claims'])==4
-    assert shared['process_owner']['state']=='cleanup-confirmed'
+    assert shared['metrics']['process_starts']==0 and shared['metrics']['reused_claims']==4 and len(shared['claims'])==4
+    assert shared['process_owner']['state']=='not-started'
     assert orchestrator.git_state(api,root)['clean']
 
 
@@ -132,15 +133,15 @@ def test_single_consumer_source_projects_only_verified_equivalent_obligations(tm
     assert len(automatic['reusable_claims'])==4
     import skill_baseline_continuation as continuation
     continuation._cycle_manifest(api,root,'other-round')
-    with pytest.raises(ValueError,match='outside-current-cycle'):
-        orchestrator.plan(api,root,['quick-dev','vdd'],TARGETS,mode='reuse',
-            source_runs=[location],cycle='other-round')
+    other=orchestrator.plan(api,root,['quick-dev','vdd'],TARGETS,mode='reuse',source_runs=[location],cycle='other-round')
+    assert len(other['reusable_claims'])==4
     reused=invoke(root,'orchestrate-run','--mode','reuse','--cycle','producer','--out','logs/consumer',
         '--target',TARGETS[0],'--target',TARGETS[1],'--source-run',location)
     assert json.loads(reused.stdout.splitlines()[-1])['status']=='review-required',reused.stdout+reused.stderr
     state=api.read_json(root/'logs/consumer/native/run.json')
     assert state['metrics']['process_starts']==0 and state['metrics']['reused_claims']==4
     put(root,'shared.py','VALUE=2\n')
+    git(root,'add','.');git(root,'-c','user.name=Regression Fixture','-c','user.email=fixture@example.invalid','commit','-m','changed related input')
     changed=orchestrator.plan(api,root,['quick-dev','vdd'],TARGETS,mode='reuse',source_runs=[location],cycle='producer')
     assert not changed['reusable_claims']
     assert all(v['action']=='execute' for v in changed['actions'].values())
@@ -159,6 +160,11 @@ def test_llm_review_cannot_override_proof_or_result_binding(tmp_path):
     put(root,'logs/review.json',json.dumps(record))
     reviewed=orchestrator.review(api,root,result_location,'logs/review.json')
     assert reviewed['status']=='reviewed-candidate' and reviewed['authorizes']==[]
+    original_result=file.read_bytes();forged=api.read_json(file);forged['mode']='clean';file.write_bytes(api.wire(forged))
+    record['result_sha256']=api.digest(file.read_bytes());put(root,'logs/review.json',json.dumps(record))
+    denied=invoke(root,'orchestrate-review','--result',result_location,'--review','logs/review.json')
+    assert denied.returncode==1 and 'plan-binding' in denied.stdout
+    file.write_bytes(original_result)
     record['result_sha256']='0'*64;put(root,'logs/review.json',json.dumps(record))
     with pytest.raises(ValueError,match='review-binding'):
         orchestrator.review(api,root,result_location,'logs/review.json')
@@ -234,13 +240,12 @@ def test_repository_scoped_native_owner_satisfies_both_boundaries(tmp_path):
         assert evidence.native_cache(binding,directory).parent==scratch.parent
 
 
-def test_reuse_source_requires_an_explicit_current_verification_cycle(tmp_path):
+def test_reuse_sources_do_not_require_the_execution_cycle(tmp_path):
     root=fixture(tmp_path/'repo')
     source=command(root,'clean','producer','--skill','quick-dev')
     assert json.loads(source.stdout.splitlines()[-1])['status']=='review-required'
-    with pytest.raises(ValueError,match='reuse-cycle-required'):
-        orchestrator.plan(api,root,['quick-dev','vdd'],TARGETS,mode='reuse',
-            source_runs=['logs/producer/native/run.json'])
+    value=orchestrator.plan(api,root,['quick-dev','vdd'],TARGETS,mode='reuse',source_runs=['logs/producer/native/run.json'])
+    assert len(value['reusable_claims'])==4
 
 
 def test_same_round_later_failure_blocks_older_success_without_resetting_cost(tmp_path):
@@ -262,7 +267,7 @@ def test_same_round_later_failure_blocks_older_success_without_resetting_cost(tm
     beta=next(oid for oid,o in value['coverage']['obligations'].items() if o['selector']==TARGETS[1])
     alpha=next(oid for oid,o in value['coverage']['obligations'].items() if o['selector']==TARGETS[0])
     assert beta not in value['reusable_claims'] and alpha in value['reusable_claims']
-    assert any('later-failure' in reason or 'confirmations' in reason or 'retry-review' in reason
+    assert any('later-failure' in reason or 'confirmations' in reason or 'retry-review' in reason or 'failure-needs-original-owner' in reason
         for reason in value['actions'][beta]['reasons'])
     starts=[]
     for reference in later['attempts']:
@@ -326,3 +331,122 @@ def test_legacy_resume_cannot_downgrade_new_mode_review_boundary(tmp_path):
         '--out','logs/downgrade','--target',TARGETS[0],'--target',TARGETS[1])
     assert resumed.returncode==1 and 'orchestration-resume-requires-mode-owner' in resumed.stdout
     assert not (root/'logs/downgrade').exists()
+
+
+def test_cli_mode_boundaries_keep_clean_execution_outside_reuse_owner(tmp_path):
+    root=fixture(tmp_path/'repo');put(root,'untracked.txt','retained dirty state')
+    before={p.relative_to(root).as_posix():p.read_bytes() for p in (root/'logs').rglob('*') if p.is_file()}
+    refused=invoke(root,'orchestrate-plan','--mode','reuse','--target',TARGETS[0])
+    assert refused.returncode==1 and 'target-worktree-dirty' in refused.stdout
+    assert {p.relative_to(root).as_posix():p.read_bytes() for p in (root/'logs').rglob('*') if p.is_file()}==before
+    put(root,'scripts/skill_regression_orchestrator.py',"raise AssertionError('Clean execution imported reuse owner')\n")
+    clean_plan=invoke(root,'orchestrate-plan','--mode','clean','--target',TARGETS[0])
+    assert clean_plan.returncode==0,clean_plan.stdout+clean_plan.stderr
+    for name in ['clean-one','clean-two']:
+        result=invoke(root,'orchestrate-run','--mode','clean','--new-cycle',name,'--out','logs/'+name,'--target',TARGETS[0])
+        assert json.loads(result.stdout.splitlines()[-1])['status']=='review-required',result.stdout+result.stderr
+        state=api.read_json(root/('logs/'+name+'/native/run.json'))
+        assert state['metrics']['process_starts']==2 and state['metrics']['reused_claims']==0
+        assert all(c['origin']=='fresh' for c in state['claims'].values())
+    file=root/'logs/clean-two/orchestration-result.json';result=api.read_json(file);state=api.read_json(root/result['run'])
+    assessment={'schema':orchestrator.REVIEW,'plan_id':result['plan_id'],'result_sha256':api.digest(file.read_bytes()),
+        'git_head':result['git']['head'],'obligations':sorted(state['plan']['obligations']),'decision':'accept-candidate',
+        'rationale':'Controlled protocol fixture, no provider call.','reviewer':{'kind':'llm','model':'fixture','run_reference':'logs/fixture-review'},'authorizes':[]}
+    put(root,'logs/clean-review.json',json.dumps(assessment))
+    reviewed=invoke(root,'orchestrate-review','--result','logs/clean-two/orchestration-result.json','--review','logs/clean-review.json')
+    assert reviewed.returncode==0,reviewed.stdout+reviewed.stderr
+    assert (root/'untracked.txt').read_text()=='retained dirty state'
+
+
+@pytest.mark.parametrize("source_mode",["cycle","legacy-index"])
+def test_cli_reuses_cross_cycle_cross_candidate_proofs_without_new_execution(tmp_path,source_mode):
+    root=fixture(tmp_path/'repo')
+    if source_mode=='cycle':
+        assert json.loads(command(root,'clean','producer','--skill','quick-dev').stdout.splitlines()[-1])['status']=='review-required'
+    else:
+        result=invoke(root,'run','--skill','quick-dev','--out','logs/producer/native',*[arg for t in TARGETS for arg in ['--target',t]])
+        assert result.returncode==0,result.stdout+result.stderr
+    source=api.read_json(root/'logs/producer/native/run.json')
+    banks={p.name:p.read_bytes() for p in (root/'logs/workflow-unit-budgets/skill-baseline').glob('*.json')}
+    put(root,'audited-unrelated.json','{"audit":2}')
+    git(root,'add','.');git(root,'-c','user.name=Regression Fixture','-c','user.email=fixture@example.invalid','commit','-m','unrelated candidate change')
+    args=[arg for target in TARGETS for arg in ['--target',target]]
+    for explicit in [[],['--source-run','logs/producer/native/run.json']]:
+        planned=invoke(root,'orchestrate-plan','--mode','reuse',*args,*explicit)
+        assert planned.returncode==0,planned.stdout+planned.stderr
+        value=json.loads(planned.stdout)
+        assert len(value['reusable_claims'])==4 and all(v['action']=='reuse' for v in value['actions'].values())
+    standalone=subprocess.run([sys.executable,*native_python_flags(),str(root/'scripts/skill_regression_orchestrator.py'),'plan',*args],cwd=root,capture_output=True,text=True)
+    assert standalone.returncode==0,standalone.stdout+standalone.stderr
+    assert json.loads(standalone.stdout)['mode']=='reuse' and len(json.loads(standalone.stdout)['reusable_claims'])==4
+    run_args=['--new-cycle','successor','--out','logs/successor',*args,'--source-run','logs/producer/native/run.json']
+    run=(invoke(root,'orchestrate-run','--mode','reuse',*run_args) if source_mode=='cycle' else
+        subprocess.run([sys.executable,*native_python_flags(),str(root/'scripts/skill_regression_orchestrator.py'),'run',*run_args],cwd=root,capture_output=True,text=True))
+    assert json.loads(run.stdout.splitlines()[-1])['status']=='review-required',run.stdout+run.stderr
+    state=api.read_json(root/'logs/successor/native/run.json')
+    assert state['candidate_ref']['candidate_sha256']!=source['candidate_ref']['candidate_sha256']
+    assert state['metrics']['process_starts']==0 and state['metrics']['reused_claims']==4
+    assert state['verification_cycle']!=source['verification_cycle']
+    assert {p.name:p.read_bytes() for p in (root/'logs/workflow-unit-budgets/skill-baseline').glob('*.json')}==banks
+
+
+@pytest.mark.parametrize('fault',['related-input','tampered-proof','unsettled-bank','held-owner','reset-cost'])
+def test_cli_historical_reuse_refuses_invalid_originals(tmp_path,fault):
+    root=fixture(tmp_path/'repo');command(root,'clean','producer','--skill','quick-dev')
+    source=api.read_json(root/'logs/producer/native/run.json');attempt=evidence.verify_attempt(api,root,source['attempts'][0])
+    if fault=='related-input':
+        put(root,'shared.py','VALUE=2\n')
+        git(root,'add','.');git(root,'-c','user.name=Regression Fixture','-c','user.email=fixture@example.invalid','commit','-m','changed target input')
+    elif fault=='tampered-proof':put(root,attempt['artifacts']['stdout.log']['path'],'changed original bytes')
+    elif fault=='held-owner':
+        tid=next(iter(attempt['groups'].values()))['row']['target_id']
+        put(root,'logs/workflow-unit-budgets/skill-baseline/.leases/lineage-producer-'+tid+'.json',
+            json.dumps({'schema':'toolchain.skill-baseline-unit-lease.v1','owner_root':str(root),'pid':99999999,'acquisition_id':'retained-original-owner','output':'logs/producer/native'}))
+    else:
+        from skill_baseline_continuation import _bank_path
+        key=next(iter(attempt['budget_keys'].values()));bank=_bank_path(api,root,key);value=api.read_json(bank)
+        if fault=='unsettled-bank':value['active_attempt']=api.read_json(root/attempt['artifacts']['budget-start.json']['path'])['active_attempt']
+        else:value['spent']=0
+        bank.write_bytes(api.wire(value))
+    planned=invoke(root,'orchestrate-plan','--mode','reuse','--source-run','logs/producer/native/run.json',
+        *[arg for t in TARGETS for arg in ['--target',t]])
+    value=json.loads(planned.stdout)
+    if fault in {'reset-cost','held-owner'}:
+        affected=next(g['selector'] for g in attempt['groups'].values() if g['row']['target_id']==tid) if fault=='held-owner' else next(g['selector'] for gid,g in attempt['groups'].items() if attempt['budget_keys'][gid]==key)
+        assert all(value['actions'][oid]['action']=='blocked' for oid,o in value['coverage']['obligations'].items() if o['selector']==affected)
+        assert all(item['evidence_state']=='passed' for item in value['reusable_claims'].values())
+    else:assert not value['reusable_claims'],{k:x['action'] for k,x in value['actions'].items()}
+    if fault=='related-input':
+        assert planned.returncode==0 and all(x['action']=='execute' for x in value['actions'].values())
+    else:assert planned.returncode==1 and value['status']=='blocked'
+
+
+@pytest.mark.parametrize('later_mode',['cycle','legacy-index','module-cycle'])
+def test_cli_other_cycle_failure_blocks_old_green_without_resetting_budgets(tmp_path,later_mode):
+    root=fixture(tmp_path/'repo');command(root,'clean','producer','--skill','quick-dev')
+    path=root/'tests/test_feature.py';original=path.read_bytes()
+    path.write_text(path.read_text().replace('sum([1,2]) == 3','sum([1,2]) == 4'))
+    if later_mode=='module-cycle':
+        import copy,skill_baseline_catalog as catalog
+        policy=api.read_json(root/api.POLICY);row=copy.deepcopy(policy['catalog']['targets'][0]);row['selector']='tests/test_feature.py';row['target_id']=catalog.target_id(row['selector'])
+        for c in row['consumers']:
+            c['obligation_id']=catalog.obligation_id(row['target_id'],c['consumer']);c['legacy_index']=2;c['legacy_key']=c['consumer']+':2'
+        policy['catalog']['targets'].append(row);put(root,api.POLICY,json.dumps(policy))
+    git(root,'add','.');git(root,'-c','user.name=Regression Fixture','-c','user.email=fixture@example.invalid','commit','-m','failed candidate')
+    if later_mode=='cycle':failed=command(root,'clean','later','--skill','quick-dev')
+    elif later_mode=='legacy-index':failed=invoke(root,'run','--skill','quick-dev','--out','logs/later/native',*[arg for t in TARGETS for arg in ['--target',t]])
+    else:failed=invoke(root,'orchestrate-run','--mode','clean','--new-cycle','later','--skill','quick-dev','--out','logs/later','--target','tests/test_feature.py')
+    assert failed.returncode==1 and api.read_json(root/'logs/later/native/run.json')['terminal_reason']=='partial',failed.stdout+failed.stderr
+    path.write_bytes(original)
+    git(root,'add','.');git(root,'-c','user.name=Regression Fixture','-c','user.email=fixture@example.invalid','commit','-m','restored candidate')
+    banks={p.name:p.read_bytes() for p in (root/'logs/workflow-unit-budgets/skill-baseline').glob('*.json')}
+    args=[arg for t in TARGETS for arg in ['--target',t]]
+    planned=invoke(root,'orchestrate-plan','--mode','reuse','--source-run','logs/producer/native/run.json',*args)
+    value=json.loads(planned.stdout);assert planned.returncode==1 and value['status']=='blocked'
+    assert all(value['actions'][oid]['action']==('blocked' if o['selector']==TARGETS[1] else 'reuse')
+        for oid,o in value['coverage']['obligations'].items())
+    run=invoke(root,'orchestrate-run','--mode','reuse','--new-cycle','must-not-reset','--out','logs/refused',*args,
+        '--source-run','logs/producer/native/run.json')
+    assert json.loads(run.stdout.splitlines()[-1])['status']=='partial',run.stdout+run.stderr
+    state=api.read_json(root/'logs/refused/native/run.json');assert state['metrics']['process_starts']==0
+    assert {p.name:p.read_bytes() for p in (root/'logs/workflow-unit-budgets/skill-baseline').glob('*.json')}==banks

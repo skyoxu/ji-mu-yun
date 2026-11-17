@@ -2435,7 +2435,10 @@ def main():
         if any(not subject_name(n) for n in names):
             fail('invalid-skill-name')
         if args.action.startswith('orchestrate-'):
-            import skill_regression_orchestrator as orchestrator
+            if args.action=='orchestrate-review' or (args.mode or 'clean')=='clean':
+                import skill_regression_modes as orchestrator
+            else:
+                import skill_regression_orchestrator as orchestrator
             api=sys.modules[__name__]
             if args.action=='orchestrate-plan':
                 result=orchestrator.plan(api,ROOT,names,args.target,mode=args.mode or 'clean',workers=args.workers or 3,

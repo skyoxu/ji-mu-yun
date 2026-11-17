@@ -1686,3 +1686,31 @@ Test children preserve the already supported Python cache-prefix startup context
 and fixture markers are read through sealed native_scratch bindings. Termination
 fixtures verify all three budget, scope and lineage lease families, not just three
 budget leases. Local transport mocks use extended physical I/O for long outputs.
+
+
+### Applicable historical reuse and independent clean owner (2026-11-17)
+
+This maintainer-authorized correction supersedes the same-cycle source restriction
+and all-mode dirty-worktree prerequisite in the preceding clean/reuse section.
+The independent reuse component discovers registered historical target lineages,
+known cycle manifests and registered legacy successes, plus explicit terminal run
+sources. Source cycles are evidence provenance, not applicability gates. Complete
+relevant input, environment, coverage, isolation and raw native proof contracts
+permit reuse across cycles and unrelated whole-candidate changes. Unknown or
+changed related contracts remain misses; no static unknown is promoted.
+
+Related original-owner histories remain authoritative across all source cycles.
+Original budget chains/current settlements, reservations, scope and lineage
+ownership, later failures and required confirmations/reviews cannot be discarded.
+The existing verifier supplies these checks. A new reuse destination cost domain
+cannot reset an unresolved related original failure. Confirmation execution stays
+in that original domain; retained source banks and proofs are never rewritten.
+
+Reuse plan and run refuse dirty Git state before discovery/output. Clean plan and
+run call the native owner through shared execution contracts without loading the
+reuse component, accept existing dirty state without cleanup, and share neither
+historical nor same-round proofs between consumers. Existing raw current-input,
+finite-budget and process/cleanup boundaries still apply. Review records bind the
+actual mode; relabeling a reuse result as clean cannot change its prerequisite.
+No historical result is retroactively labeled as validation of this source revision.
+Targeted fixtures do not authorize a third full run, admission, push or merge.

@@ -13,7 +13,7 @@
   "inputs": [
     "Registered consumer, exact catalog selectors and fresh logs output; persisted run for status/resume/control.",
     "Explicit fresh-baseline or named independent-cycle request; resume inherits the persisted mode.",
-    "New clean/reuse mode, explicit new cycle or same-round reuse --cycle, clean committed Git root; same-cycle terminal sources, retained costs, and bound LLM result review when applicable."
+    "Explicit clean/reuse mode and destination execution cycle; historical sources selected by complete target applicability. Reuse plan/run require clean committed Git state; clean execution accepts dirty state without cleanup. Original costs and initial LLM review remain bound."
   ],
   "outputs": [
     "Owner-generated typed plan/run/views/current measurement or explicit blocking result with original references.",
@@ -114,7 +114,7 @@
       "outputs": [
         "Native typed plan, persisted run/views or blocking diagnostic."
       ],
-      "preflight": "Run python -B --version as an interpreter-only check. Source policy and evidence must be available; native execution requires the canonical repository-root OS-owned baseline owner. New execution modes refuse dirty target Git worktrees and require an explicit independent cycle; no checkout cleanup or automatic commit.",
+      "preflight": "Run python -B --version as an interpreter-only check. Source policy and evidence must be available; native execution requires the canonical repository-root OS-owned baseline owner. Reuse plan/run refuse dirty target Git state. Clean actions use the native execution owner without reuse discovery or a clean-worktree prerequisite. Execution requires an explicit bounded destination cycle; no checkout cleanup or automatic commit.",
       "standalone": true,
       "dependencies": [
         "repository-skill-authoring-standard"

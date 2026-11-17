@@ -572,6 +572,7 @@ def small_root(root):
     runner = root / 'scripts/skill_baseline.py'
     runner.parent.mkdir(parents=True)
     runner.write_bytes((ROOT / 'scripts/skill_baseline.py').read_bytes())
+    (root / 'scripts/skill_regression_modes.py').write_bytes((ROOT / 'scripts/skill_regression_modes.py').read_bytes())
     (root / 'scripts/skill_baseline_scheduler.py').write_bytes((ROOT / 'scripts/skill_baseline_scheduler.py').read_bytes())
     (root / 'scripts/skill_baseline_evidence.py').write_bytes((ROOT / 'scripts/skill_baseline_evidence.py').read_bytes())
     (root / 'scripts/skill_baseline_native_bridge.py').write_bytes((ROOT / 'scripts/skill_baseline_native_bridge.py').read_bytes())

@@ -1043,29 +1043,15 @@ def _legacy_success_owner_guard(api,root,obligation,item):
         if 'active_attempt' in bank or (bank.get('failures') and not link.get('resolved_by_original_owner')):
             api.fail('legacy-success-related-failure-or-reservation')
 
-def verify_lineage_claim(api, root, obligation, item, *, live=True, sealed=None):
-    """A later failure/unknown beats an earlier green; no candidate reset."""
-    native=evidence.verify_attempt(api,root,item['attempt'])
-    cycle=native.get('binding',{}).get('verification_cycle')
-    if live and cycle:_cycle_resource_guard(api,root,cycle,obligation['selector'])
-    if live and not cycle:
-        from skill_baseline_native_bridge import guard_linked_failures
-        guard_linked_failures(api,root,obligation.get('selector'),obligation['target_id'])
-    legacy_success=item['attempt'].get('schema')==evidence.LEGACY_SUCCESS_REFERENCE
-    if legacy_success and live:_legacy_success_owner_guard(api,root,obligation,item)
-    history=_lineage(api,root,obligation['target_id'],cycle) if sealed is None else sealed
-    rows=history['attempts']
-    legacy=history.get('legacy_origin')
-    if legacy:
-        from skill_baseline_native_bridge import verify, idle
-        verify(api,root,legacy)
-        if live:idle(api,root,legacy)
+def _verify_lineage_budgets(api,root,history,target_id,*,live=True):
+    """Verify original chains without granting reuse or closing a failure."""
+    rows=history['attempts'];legacy=history.get('legacy_origin');original=None
     folded={legacy['bank_key']:legacy['base_banks'][legacy['bank_key']]} if legacy else {}
     for row in rows:
         _require_authenticated_attempt(api,row)
         original=evidence.verify_attempt(api,root,row['reference'])
         if row['attempt_id']!=original['binding']['attempt_id']:api.fail('regression-lineage-attempt-binding')
-        group=next((g for g in original['groups'].values() if g['row']['target_id']==obligation['target_id']),None)
+        group=next((g for g in original['groups'].values() if g['row']['target_id']==target_id),None)
         if group is None or row['state']!=('incomplete' if not evidence.group_inputs_stable(original,group['group_id']) else original['projections'][group['group_id']]['evidence_state']):
             api.fail('regression-lineage-projection')
         key=original['budget_keys'][group['group_id']]
@@ -1085,6 +1071,27 @@ def verify_lineage_claim(api, root, obligation, item, *, live=True, sealed=None)
     if live:
         for key,end in folded.items():
             if api.read_json(_bank_path(api,root,key))!=end:api.fail('regression-budget-changed-or-unsettled')
+    return original
+
+
+def verify_lineage_claim(api, root, obligation, item, *, live=True, sealed=None):
+    """A later failure/unknown beats an earlier green; no candidate reset."""
+    native=evidence.verify_attempt(api,root,item['attempt'])
+    cycle=native.get('binding',{}).get('verification_cycle')
+    if live and cycle:_cycle_resource_guard(api,root,cycle,obligation['selector'])
+    if live and not cycle:
+        from skill_baseline_native_bridge import guard_linked_failures
+        guard_linked_failures(api,root,obligation.get('selector'),obligation['target_id'])
+    legacy_success=item['attempt'].get('schema')==evidence.LEGACY_SUCCESS_REFERENCE
+    if legacy_success and live:_legacy_success_owner_guard(api,root,obligation,item)
+    history=_lineage(api,root,obligation['target_id'],cycle) if sealed is None else sealed
+    rows=history['attempts']
+    legacy=history.get('legacy_origin')
+    if legacy:
+        from skill_baseline_native_bridge import verify, idle
+        verify(api,root,legacy)
+        if live:idle(api,root,legacy)
+    original=_verify_lineage_budgets(api,root,history,obligation['target_id'],live=live)
     matching=[i for i,row in enumerate(rows) if row['attempt_id']==item['attempt_id']]
     if not matching and not legacy_success:api.fail('regression-claim-lineage-missing')
     position=matching[-1] if matching else -1
@@ -1210,9 +1217,9 @@ def regression_run(api, root, names, selectors, out_name, *, resume_from=None, w
     from skill_baseline_scheduler import execute, budget_lease
     root=Path(root)
     if execution_policy is not None:
-        from skill_regression_orchestrator import git_state,validate_execution_policy
+        from skill_regression_modes import git_state,validate_execution_policy
         validate_execution_policy(api,execution_policy,names)
-        checkout=git_state(api,root,require_clean=True)
+        checkout=git_state(api,root,require_clean=execution_policy['mode']=='reuse')
         if expected_checkout is not None and checkout!=expected_checkout:api.fail('regression-orchestration-checkout-changed')
         if resume_from or bool(new_cycle)==bool(existing_cycle):api.fail('regression-orchestration-cycle-required')
         if execution_policy['mode']=='clean' and existing_cycle:api.fail('regression-clean-requires-new-cycle')
@@ -1220,7 +1227,7 @@ def regression_run(api, root, names, selectors, out_name, *, resume_from=None, w
     elif reuse_references or expected_checkout is not None or existing_cycle:api.fail('regression-orchestration-policy-required')
     selected_cycle=None
     if existing_cycle:
-        from skill_regression_orchestrator import current_cycle
+        from skill_regression_modes import current_cycle
         selected_cycle=current_cycle(api,root,existing_cycle)
     if not selectors:api.fail('regression-explicit-targets-required')
     from skill_baseline_native_bridge import descriptors, idle, related, require_ready, ATTEMPT as BRIDGE_ATTEMPT, OWNER
@@ -1246,7 +1253,7 @@ def regression_run(api, root, names, selectors, out_name, *, resume_from=None, w
         cursor=_run_read(api,root,reference=cursor['parent']) if cursor.get('parent') else None
     out=api.path(root,out_name,exists=False)
     if not out.is_relative_to(root/'logs') or out.exists():api.fail('regression-fresh-logs-output-required')
-    if execution_policy is not None and git_state(api,root,require_clean=True)!=checkout:
+    if execution_policy is not None and git_state(api,root,require_clean=execution_policy['mode']=='reuse')!=checkout:
         api.fail('regression-orchestration-checkout-changed')
     api._cleanup_io_path(out,force=True).mkdir(parents=True)
     run_id=api.secrets.token_hex(24)
@@ -1319,6 +1326,9 @@ def regression_run(api, root, names, selectors, out_name, *, resume_from=None, w
                         api.fail('bridge-exact-original-unit-required')
                     if not set(d['subjects'])<=set(names):api.fail('bridge-original-consumer-domain-required')
                     idle(api,root,d)
+                if execution_policy and execution_policy['mode']=='reuse':
+                    from skill_regression_orchestrator import guard_reuse_history
+                    guard_reuse_history(api,root,next(plan_['obligations'][oid] for oid in group['members']),executing_cycle=cycle)
                 lineage=read_lineage(tid)
                 retained=set()
                 try:ownership.enter_context(budget_lease(api,root,'lineage-'+(cycle['id']+'-' if cycle else '')+tid,out_name,retain_banks=retained))
@@ -1737,16 +1747,16 @@ def _active_v3_bank_scopes(api,root,banks,*,known_only=False):
     return scopes
 
 
-def _related_v3_banks(api,root,selector,target_id):
+def _related_v3_banks(api,root,selector,target_id,*,cycle=None,include_target=False,allow_owned=False):
     """Read owner-indexed original scopes; ordinary sibling assertions stay local."""
     catalog_rows=evidence.catalog_rows(api,root,list(api.registered_skills(root)))
     known={r['target_id']:r['selector'] for r in catalog_rows}
-    folder=root/'logs/skill-regression-lineages'
+    folder=root/('logs/skill-regression-cycles/'+cycle['id']+'/lineages' if cycle else 'logs/skill-regression-lineages')
     if not folder.exists():return []
     results=[]
     for file in sorted(folder.glob('*.json')):
         tid=file.stem
-        if tid==target_id:continue
+        if tid==target_id and not include_target:continue
         try:raw=api.read_json(file)
         except (OSError,ValueError):
             if tid in known and not _scope_overlaps(known[tid],selector):continue
@@ -1768,7 +1778,13 @@ def _related_v3_banks(api,root,selector,target_id):
                 banks=raw.get('banks',[]) if isinstance(raw,dict) else []
                 active=_active_v3_bank_scopes(api,root,[k for k in banks if isinstance(k,str)],known_only=True) if malformed and isinstance(banks,list) else []
                 if active is not None and not any(_scope_overlaps(s,selector) for s in active):continue
-        history=_lineage(api,root,tid)
+        if allow_owned and not malformed and raw.get('selectors') and any(hints) and not any(
+                _scope_overlaps(hint,selector) for hint in hints if hint):
+            # Scope-indexed history avoids authenticating unrelated original trees.
+            # Retained selectors survive relocation; active reservations remain live.
+            active=_active_v3_bank_scopes(api,root,raw['banks'],known_only=True)
+            if active is not None and not any(_scope_overlaps(scope,selector) for scope in active):continue
+        history=_lineage(api,root,tid,cycle)
         originals=[];states=[];banks=set()
         scopes=[known.get(tid,''),*history.get('selectors',[])]
         scopes.extend(_active_v3_bank_scopes(api,root,history['banks']))
@@ -1790,12 +1806,16 @@ def _related_v3_banks(api,root,selector,target_id):
         if not overlaps:continue
         # Verify the actual original-owner history before consuming its review.
         if originals:_logical_scope(api,root,history,originals[-1]['binding']['candidate_sha256'])
+        if allow_owned:_verify_lineage_budgets(api,root,history,tid)
         closed=_reviewed_prefix(api,root,history)
         bad=[row for row,state in states if state!='passed']
         unresolved=any(state!='passed' and history['attempts'].index(row)>=closed for row,state in states)
         active={key for key in history['banks'] if _bank_path(api,root,key).exists() and 'active_attempt' in api.read_json(_bank_path(api,root,key))}
-        lease=root/'logs/workflow-unit-budgets/skill-baseline/.leases'/('lineage-'+tid+'.json')
+        lease=root/'logs/workflow-unit-budgets/skill-baseline/.leases'/('lineage-'+(cycle['id']+'-' if cycle else '')+tid+'.json')
         owner_held=lease.exists()
+        if owner_held and allow_owned:
+            from skill_baseline_scheduler import LEASES
+            owner_held=api.read_json(lease) not in LEASES.get()
         if not bad and not active and not owner_held:continue
         for key in banks|active:
             results.append({'schema':'toolchain.skill-regression-bank-link.v1','selector':known.get(tid,selector),
