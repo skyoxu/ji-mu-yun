@@ -600,3 +600,28 @@ def test_history_guard_reads_catalog_once_across_registered_cycles(tmp_path,monk
     monkeypatch.setattr(evidence,'catalog_rows',observed)
     orchestrator.guard_reuse_history(api,root,{'selector':row['selector'],'target_id':row['target_id']})
     assert len(reads)<=4,reads
+
+
+def test_readonly_unknown_inputs_do_not_hide_a_known_sibling_reservation(tmp_path):
+    source,target,state=external_target(tmp_path)
+    policy=api.read_json(target/api.POLICY)
+    policy['catalog']['targets'][0]['dependency_contract']['status']='unknown'
+    put(target,api.POLICY,json.dumps(policy));git(target,'add','.')
+    git(target,'-c','user.name=Regression Fixture','-c','user.email=fixture@example.invalid',
+        'commit','-m','retain opaque first target')
+    attempt=evidence.verify_attempt(api,source,state['attempts'][0])
+    gid=next(gid for gid,g in attempt['groups'].items() if g['selector']==TARGETS[0])
+    from skill_baseline_continuation import _bank_path
+    bank=_bank_path(api,source,attempt['budget_keys'][gid]);value=api.read_json(bank)
+    value['active_attempt']=api.read_json(source/attempt['artifacts']['budget-start.json']['path'])['active_attempt']
+    bank.write_bytes(api.wire(value));before=bank.read_bytes()
+    p=invoke(target,'orchestrate-plan','--mode','reuse','--evidence-root',str(source),
+        *[a for t in TARGETS for a in ['--target',t]])
+    plan=json.loads(p.stdout);assert p.returncode==1 and plan['status']=='blocked'
+    assert not plan['reusable_claims']
+    assert all(s=={'total':2,'reusable':0,'not_reusable':0,'pending':2} for s in plan['reuse_summary'].values())
+    unknown=[oid for oid,o in plan['coverage']['obligations'].items() if not o['input_contract']['complete']]
+    known=[oid for oid,o in plan['coverage']['obligations'].items() if o['input_contract']['complete']]
+    assert all('historical-proof-not-evaluated-incomplete-inputs' in plan['actions'][oid]['reasons'] for oid in unknown)
+    assert all(plan['actions'][oid]['action']=='blocked' for oid in known)
+    assert bank.read_bytes()==before

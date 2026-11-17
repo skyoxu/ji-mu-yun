@@ -929,36 +929,46 @@ def contracts_compatible(api,root,old,current,row):
 
 
 def legacy_successes(api,root,selector):
-    from skill_baseline_continuation import latest_origin_session
-    results=[];seen=set();folder=root/'logs/frozen-regression-origins'
-    if not folder.exists():return results
+    return legacy_successes_many(api,root,[selector])[selector]
+
+
+def legacy_successes_many(api,root,selectors):
+    """Discover a selector batch against each authenticated origin once."""
+    from skill_baseline_continuation import latest_origin_session,_context_read
+    selectors=sorted(set(selectors));results={s:[] for s in selectors};seen={s:set() for s in selectors}
+    folder=root/'logs/frozen-regression-origins'
+    if not selectors or not folder.exists():return results
     for file in sorted(folder.glob('*.json')):
         origin=api.read_json(file)
         initial=api.read_json(api.path(root,origin['session']))
-        if not any(selector==u['target'] or selector.startswith(u['target']+'::') for u in initial['units'].values()):continue
+        matched=[s for s in selectors if any(s==u['target'] or s.startswith(u['target']+'::')
+            for u in initial['units'].values())]
+        if not matched:continue
         location,session,_=latest_origin_session(api,root,origin)
         if session.get('schema')!=SESSION:continue
-        for key in representatives(session):
-            unit=session['units'][key]
-            if not (selector==unit['target'] or selector.startswith(unit['target']+'::')):continue
-            for index in reversed(range(len(unit['attempts']))):
-                record=unit['attempts'][index]
-                if record.get('outcome')!='passed':continue
-                identity=record['binding']['physical_execution_id']
-                if identity in seen:continue
-                seen.add(identity)
-                reference={'schema':LEGACY_SUCCESS_REFERENCE,'path':location,
-                    'sha256':api.digest(api._cleanup_io_path(api.path(root,location),force=True).read_bytes()),
-                    'unit':key,'attempt':index,'selector':selector}
-                from skill_baseline_continuation import _context_read
-                snapshot=_context_read(api,root,session['context'])
-                for source in ('scripts/skill_case_collector.py','.agents/skills/quick-dev-tdd-adapter/tools/pytest_case_collector.py'):
-                    if (root/source).is_file():
-                        raw=api.path(root,source).read_bytes()
-                        if snapshot['inputs'].get(source,{}).get('sha256')==api.digest(raw):
-                            reference['collector_source']={'path':source,'text':raw.decode('utf-8')}
-                            break
-                results.append(reference)
+        common=None;collector=None
+        for selector in matched:
+            for key in representatives(session):
+                unit=session['units'][key]
+                if not (selector==unit['target'] or selector.startswith(unit['target']+'::')):continue
+                for index in reversed(range(len(unit['attempts']))):
+                    record=unit['attempts'][index]
+                    if record.get('outcome')!='passed':continue
+                    identity=record['binding']['physical_execution_id']
+                    if identity in seen[selector]:continue
+                    seen[selector].add(identity)
+                    if common is None:
+                        common={'schema':LEGACY_SUCCESS_REFERENCE,'path':location,
+                            'sha256':api.digest(api._cleanup_io_path(api.path(root,location),force=True).read_bytes())}
+                        snapshot=_context_read(api,root,session['context'])
+                        for source in ('scripts/skill_case_collector.py','.agents/skills/quick-dev-tdd-adapter/tools/pytest_case_collector.py'):
+                            if (root/source).is_file():
+                                raw=api.path(root,source).read_bytes()
+                                if snapshot['inputs'].get(source,{}).get('sha256')==api.digest(raw):
+                                    collector={'path':source,'text':raw.decode('utf-8')};break
+                    reference={**common,'unit':key,'attempt':index,'selector':selector}
+                    if collector is not None:reference['collector_source']=dict(collector)
+                    results[selector].append(reference)
     return results
 
 

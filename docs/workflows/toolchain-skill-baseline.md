@@ -1037,3 +1037,14 @@ source blockers. A complete contract with no applicable original requires a new
 execution; it is not a Skill failure. Source files and native proofs are never
 rewritten. This option is plan-only; it rejects clean mode, run and review. It does
 not activate external-source execution or publish any Skill admission.
+
+
+Read-only discovery resolves each registered legacy origin once for the requested
+selector batch. Returned original references and their hashes remain unchanged;
+every usable claim still passes native authentication and live budget/failure/owner
+checks. No persistent evidence cache is introduced. Incomplete foreign input
+contracts remain pending with `historical-proof-not-evaluated-incomplete-inputs`;
+their histories are not evaluated for acceptance and the plan grants no execution
+permission. Such pending targets do not delay inspection of independent complete
+targets. A known target still checks a related outstanding reservation even when
+its sibling has an incomplete input contract.

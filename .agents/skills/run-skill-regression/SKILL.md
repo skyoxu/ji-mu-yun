@@ -73,7 +73,9 @@ original location; its native candidate, producer, cycle, budget, failures and
 owner bindings remain unchanged. Source working-tree dirt grants no target
 permission. Do not relocate or edit original receipts to fit the target.
 Only complete target input contracts may borrow proofs from another root;
-unknown contracts remain pending. `reuse_summary` reports per-consumer total,
+unknown contracts remain pending without evaluating foreign proof applicability;
+that pending result grants no execution permission. Complete targets still check
+all selected original failure, budget and owner domains. `reuse_summary` reports per-consumer total,
 reusable, not_reusable and pending obligations. These external-source plans
 are explicitly read-only: the option rejects clean mode, execution and review.
 They grant no execution, LLM review, admission or completion authority.

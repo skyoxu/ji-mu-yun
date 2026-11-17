@@ -73,10 +73,19 @@ def _source_references(api,root,locations,cycle,target_ids):
                     'target_id':tid,'kind':'registered-target-lineage'})
             except (ValueError,OSError,KeyError,TypeError) as error:problems[tid]=str(error)
     known={row['target_id']:row['selector'] for row in evidence.catalog_rows(api,root,list(api.registered_skills(root)))}
-    for tid in sorted(target_ids):
-        try:
-            for reference in evidence.legacy_successes(api,root,known[tid]):add(tid,reference)
-        except (ValueError,OSError,KeyError,TypeError) as error:problems[tid]=str(error)
+    selected={tid:known[tid] for tid in sorted(target_ids) if tid in known}
+    for tid in set(target_ids)-set(selected):problems[tid]='historical-target-metadata-missing'
+    try:
+        legacy=evidence.legacy_successes_many(api,root,list(selected.values()))
+    except (ValueError,OSError,KeyError,TypeError):
+        # Preserve per-target error attribution if one original is damaged.
+        for tid,selector in selected.items():
+            try:
+                for reference in evidence.legacy_successes(api,root,selector):add(tid,reference)
+            except (ValueError,OSError,KeyError,TypeError) as error:problems[tid]=str(error)
+    else:
+        for tid,selector in selected.items():
+            for reference in legacy[selector]:add(tid,reference)
     return {tid:[rows[key] for key in sorted(rows)] for tid,rows in references.items()},sources,problems
 
 
@@ -131,8 +140,11 @@ def plan(api,root,names,selectors=None,*,mode='reuse',workers=3,batch=True,sourc
     references={};sources=[];problems={}
     contexts=[(root,None),*external]
     for producer,state in contexts:
+        selected_ids=(target_ids if producer==root else
+            {o['target_id'] for o in coverage['obligations'].values() if o['input_contract']['complete']})
+        if not selected_ids:continue
         found,registered,errors=_source_references(api,producer,
-            source_runs if producer==root else (),selected_cycle if producer==root else None,target_ids)
+            source_runs if producer==root else (),selected_cycle if producer==root else None,selected_ids)
         for tid,rows in found.items():
             references.setdefault(tid,[]).extend((producer,ref) for ref in rows)
         sources.extend(({**row,'evidence_root':str(producer)} if producer!=root else row) for row in registered)
@@ -145,6 +157,14 @@ def plan(api,root,names,selectors=None,*,mode='reuse',workers=3,batch=True,sourc
             candidate,rejected=applicable(api,root,coverage,obligation,[reference],source_root=producer)
             reasons.extend(rejected)
             if candidate is not None:item=candidate;break
+        if evidence_roots and item is None and not obligation['input_contract']['complete']:
+            # This read-only plan cannot authorize execution or reuse. Do not
+            # authenticate foreign histories for a claim that cannot be used.
+            actions[oid]={'action':'unavailable' if evidence.inputs_unavailable(api,obligation['input_contract'])
+                else 'blocked' if obligation['execution_context'] else 'execute',
+                'reasons':sorted(set(obligation['input_contract']['reasons'])|
+                    {'historical-proof-not-evaluated-incomplete-inputs'}),'authorizes':[]}
+            continue
         action='reuse' if item else 'execute'
         if evidence.inputs_unavailable(api,obligation['input_contract']):action='unavailable';item=None
         if obligation['execution_context']:action='blocked';item=None
