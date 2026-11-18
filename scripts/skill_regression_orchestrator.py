@@ -176,11 +176,17 @@ def guard_related_root(api,target_root,producer,obligation,*,selected_source=Non
     The selected source and destination keep their full owner checks.
     """
     contract=obligation['input_contract'];declaration=contract.get('declaration',{})
+    isolation=obligation.get('isolation',{})
+    reviewed=bool(declaration.get('applicability'))
+    if selected_source is not None and isolation.get('historical_owner_scope')=='independent-workspace':
+        discovery=Path(producer).resolve()
+        reviewed=reviewed or all(not discovery.is_relative_to(owner) and not owner.is_relative_to(discovery)
+            for owner in (Path(target_root).resolve(),Path(selected_source).resolve()))
     independent=(selected_source is not None and Path(producer) not in {Path(target_root),Path(selected_source)}
-        and bool(declaration.get('applicability')) and contract.get('complete')
+        and reviewed and contract.get('complete')
         and declaration.get('services')==[] and declaration.get('dynamic_inputs')==[]
         and not obligation.get('resource_keys') and not obligation.get('execution_context')
-        and obligation.get('isolation',{}).get('state_completeness')=='complete')
+        and isolation.get('state_completeness')=='complete')
     return guard_reuse_history(api,producer,obligation,executing_cycle=executing_cycle,
         **({'independent_owner':True} if independent else {}))
 

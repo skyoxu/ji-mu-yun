@@ -10172,7 +10172,8 @@
           "mode": "owned-native-local-process-and-private-fixture",
           "state_completeness": "complete",
           "parallel_safe": false,
-          "reason": "Private process trees and fixtures; keep deadline and handle-lifetime assertions out of parallel batches."
+          "reason": "Private process trees and fixtures; keep deadline and handle-lifetime assertions out of parallel batches.",
+          "historical_owner_scope": "independent-workspace"
         },
         "grouping_constraints": {
           "legacy_parallel": false,
@@ -11043,7 +11044,8 @@
           "mode": "read-only-package-b-metadata",
           "state_completeness": "complete",
           "parallel_safe": true,
-          "reason": "The exact cases read current and source-declared historical paths. Git performs local reads and each process has private scratch."
+          "reason": "The exact cases read current and source-declared historical paths. Git performs local reads and each process has private scratch.",
+          "historical_owner_scope": "independent-workspace"
         },
         "grouping_constraints": {
           "legacy_parallel": true,
@@ -11238,7 +11240,8 @@
           "mode": "read-only-package-b-metadata",
           "state_completeness": "complete",
           "parallel_safe": true,
-          "reason": "The exact cases read current and source-declared historical paths. Git performs local reads and each process has private scratch."
+          "reason": "The exact cases read current and source-declared historical paths. Git performs local reads and each process has private scratch.",
+          "historical_owner_scope": "independent-workspace"
         },
         "grouping_constraints": {
           "legacy_parallel": true,
@@ -11795,7 +11798,8 @@
           "mode": "read-only-package-b-metadata",
           "state_completeness": "complete",
           "parallel_safe": true,
-          "reason": "The exact cases read current and source-declared historical paths. Git performs local reads and each process has private scratch."
+          "reason": "The exact cases read current and source-declared historical paths. Git performs local reads and each process has private scratch.",
+          "historical_owner_scope": "independent-workspace"
         },
         "grouping_constraints": {
           "legacy_parallel": true,

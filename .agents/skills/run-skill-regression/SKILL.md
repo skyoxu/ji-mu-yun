@@ -114,7 +114,11 @@ remains available; its pending count is not a claim that no compatible proof exi
 
 Selected-source and destination owners always bind. An unselected source's
 independent process lease is reported as retained only when the reviewed input
-and complete state boundary prove no shared mutable resource or service. Actual
+and complete state boundary prove no shared mutable resource or service. A catalog
+isolation declaration may explicitly bind `historical_owner_scope` to
+`independent-workspace` when the reviewed test uses only its own workspace and
+private resources. This declaration applies to disjoint discovery roots. It
+leaves input applicability, including declared environment values, intact. Actual
 active reservations, applicable failures and bank settlements still check every
 source in plan, execution and review. This distinction never deletes a lease or
 declares an interrupted original settled. Active transitive pytest/plugin runtime

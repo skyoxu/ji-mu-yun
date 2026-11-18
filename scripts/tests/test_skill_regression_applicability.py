@@ -282,6 +282,30 @@ def test_only_a_proven_independent_unselected_owner_domain_can_be_passive(monkey
     orchestrator.guard_related_root(SimpleNamespace(),target,producer,obligation,selected_source=selected)
     assert calls[0].get('independent_owner',False) is (fault=='none')
 
+@pytest.mark.parametrize('fault',['none','selected','destination','nested','resource','isolation','input',
+    'service','dynamic','context','unreviewed','missing-source'])
+def test_explicit_history_isolation_preserves_input_and_owner_boundaries(tmp_path,monkeypatch,fault):
+    current=bounded_pair()[1]
+    current['declaration'].pop('applicability')
+    obligation={'input_contract':current,'resource_keys':[],'execution_context':{},
+        'isolation':{'state_completeness':'complete','historical_owner_scope':'independent-workspace'}}
+    target=tmp_path/'target';producer=tmp_path/'discovery';selected=tmp_path/'selected'
+    if fault=='selected':producer=selected
+    elif fault=='destination':producer=target
+    elif fault=='nested':producer=target/'nested'
+    elif fault=='resource':obligation['resource_keys']=['shared-host-state']
+    elif fault=='isolation':obligation['isolation']['state_completeness']='unknown'
+    elif fault=='input':current['complete']=False
+    elif fault=='service':current['declaration']['services']=['external-service']
+    elif fault=='dynamic':current['declaration']['dynamic_inputs']=['shared.json']
+    elif fault=='context':obligation['execution_context']={'owner':'consumer'}
+    elif fault=='unreviewed':obligation['isolation'].pop('historical_owner_scope')
+    elif fault=='missing-source':selected=None
+    calls=[]
+    monkeypatch.setattr(orchestrator,'guard_reuse_history',lambda *args,**kwargs:calls.append(kwargs))
+    orchestrator.guard_related_root(SimpleNamespace(),target,producer,obligation,selected_source=selected)
+    assert calls[0].get('independent_owner',False) is (fault=='none')
+
 
 def test_clean_scoped_measurement_records_inputs_without_loading_reuse_or_sharing_results(tmp_path,monkeypatch):
     import json
