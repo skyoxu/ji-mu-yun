@@ -10045,7 +10045,7 @@
       {
         "target_id": "target-1009b04ba6fcef889d6f8df0af3c3afa170d9cbcb6a2a5d281ad86a9a954f460",
         "selector": "scripts/sc/tests/test_llm_backend.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "shared-local-backend-fixture.v1",
         "actual_owner": "toolchain-component",
         "required_by": [
           "quick-dev",
@@ -10074,13 +10074,20 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             "scripts/sc/tests/test_llm_backend.py"
           ],
-          "implementation": [],
+          "implementation": [
+            "scripts/sc/_llm_backend.py",
+            "scripts/sc/model_config.py",
+            "scripts/sc/skill_replay_runtime.py",
+            "scripts/sc/skill_replay_windows_job.py"
+          ],
           "fixtures": [],
-          "configuration": [],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -10088,18 +10095,84 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: subprocess lifetime, UTF-8 and handle containment use generated Python children owned by the test and private temporary fixtures. External provider transports are replaced by test doubles. SDK availability, credentials and requested models use test data.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/python",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/sc",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/sc/tests",
+              "recursive": false,
+              "kind": "python"
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "examples-controlled-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "environment_keys": [
+            "PYTHONUTF8",
+            "PYTHONIOENCODING",
+            "PYTHONDONTWRITEBYTECODE",
+            "PYTHONNOUSERSITE",
+            "JIMUYUN_RUN_LEGACY_WORKFLOW_TESTS",
+            "OPENAI_BASE_URL",
+            "SystemRoot",
+            "WINDIR",
+            "TEMP",
+            "TMP",
+            "LANG",
+            "LC_ALL"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "reason": "Controlled pytest with the actual Python and Windows subprocess environment. The fake API endpoint selection is bound, and credential values are furnished by the individual test doubles."
         },
         "resource_keys": [],
         "isolation": {
-          "mode": "existing-native-unit",
-          "state_completeness": "unknown",
-          "unknown_targets": "global-serial-barrier"
+          "mode": "owned-native-local-process-and-private-fixture",
+          "state_completeness": "complete",
+          "parallel_safe": false,
+          "reason": "Private process trees and fixtures; keep deadline and handle-lifetime assertions out of parallel batches."
         },
         "grouping_constraints": {
           "legacy_parallel": false,

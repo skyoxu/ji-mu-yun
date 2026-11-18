@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+from skill_baseline_evidence import candidate_identity_cache
 
 POLICY='toolchain.regression-orchestration.v1'
 PLAN='toolchain.regression-orchestration-plan.v1'
@@ -307,6 +308,7 @@ def applicable(api,root,coverage,obligation,references,*,source_root=None):
     return None,sorted(set(rejected))
 
 
+@candidate_identity_cache()
 def plan(api,root,names,selectors=None,*,mode='reuse',workers=3,batch=True,source_runs=(),cycle=None,evidence_roots=()):
     import skill_baseline_evidence as evidence
     git_state(api,root,require_clean=True)
@@ -422,7 +424,8 @@ def plan(api,root,names,selectors=None,*,mode='reuse',workers=3,batch=True,sourc
         'sources':sources,'actions':actions,'decisions':decisions,'reusable_claims':accepted,
         'stages':[{'consumer':name,'batch_ids':[b['batch_id'] for b in coverage['batches']
             if b['consumer_stage']==name]} for name in order],
-        'review_mode':'llm','status':'blocked' if any(x['action']=='blocked' for x in actions.values()) else coverage['status'],'authorizes':[]}
+        'decision_mode':'deterministic','review_mode':'llm',
+        'status':'blocked' if any(x['action']=='blocked' for x in actions.values()) else coverage['status'],'authorizes':[]}
     if evidence_roots:
         summary={name:{'total':0,'reusable':0,'not_reusable':0,'pending':0} for name in names}
         for oid,obligation in coverage['obligations'].items():
@@ -442,6 +445,7 @@ def plan(api,root,names,selectors=None,*,mode='reuse',workers=3,batch=True,sourc
     return result
 
 
+@candidate_identity_cache()
 def run(api,root,names,selectors,out_name,*,mode='reuse',workers=3,batch=True,source_runs=(),new_cycle=None,cycle=None,retry_review=None,evidence_roots=()):
     from skill_baseline_continuation import regression_run
     root=Path(root).resolve()

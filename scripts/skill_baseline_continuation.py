@@ -1968,9 +1968,10 @@ def latest_origin_session(api,root,origin):
         visited.add(current)
         file=api.path(root,current)
         if not file.is_relative_to(root/'logs'):api.fail('regression-origin-child-location')
-        raw=api.read_json(file)
         session=evidence.read_session(api,root,current)
-        if (session.get('candidate_sha256')!=api.digest(api.wire(session['candidate']))
+        subject=(session['candidate_ref']['candidate_sha256'] if session.get('schema')==evidence.SESSION
+            else api.digest(api.wire(session['candidate'])))
+        if (session.get('candidate_sha256')!=subject
             or session.get('context_sha256')!=origin.get('context_sha256')
             or _read(api,root,session['origin'])!=origin):api.fail('regression-related-origin-integrity')
         item={'session':_reference(api,root,file)}

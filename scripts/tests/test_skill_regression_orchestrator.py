@@ -991,6 +991,30 @@ def test_history_blob_snapshot_binds_effective_git_show_bytes(tmp_path):
     assert not reasons and after['git_refs'][0]['blob']['sha256']==api.digest(b'replacement\x00blob')
     assert before!=after and git(root,'rev-parse','HEAD').strip()==commit
 
+def test_candidate_identity_cache_preserves_live_hash_and_fresh_objects(tmp_path,monkeypatch):
+    import skill_baseline_evidence as evidence
+    candidate={'schema':'test-candidate.v1','nested':{'value':1}}
+    reference=evidence.store_candidate(api,tmp_path,candidate)
+    file=tmp_path/reference['path'];wire=api.wire;serialized=[]
+    def counted(value):
+        serialized.append(value)
+        return wire(value)
+    monkeypatch.setattr(api,'wire',counted)
+    with evidence.candidate_identity_cache():
+        first=evidence.read_candidate(api,tmp_path,reference)
+        first['nested']['value']=2
+        assert evidence.read_candidate(api,tmp_path,reference)==candidate
+        with pytest.raises(ValueError,match='shared-candidate-subject'):
+            evidence.read_candidate(api,tmp_path,{**reference,'candidate_sha256':'0'*64})
+        assert len(serialized)==1
+        file.write_bytes(wire(first)+b'\n')
+        with pytest.raises(ValueError,match='shared-candidate-corrupt'):
+            evidence.read_candidate(api,tmp_path,reference)
+    file.write_bytes(wire(candidate)+b'\n')
+    with evidence.candidate_identity_cache():
+        assert evidence.read_candidate(api,tmp_path,reference)==candidate
+    assert len(serialized)==2
+
 def test_unselected_requirement_does_not_block_healthy_scope(tmp_path):
     root=fixture(tmp_path/'repo');policy=api.read_json(root/api.POLICY)
     policy['catalog']['targets'][1]['environment_profile']['executables']=[{'name':'missing-unselected-regression-tool','probe_args':['--version'],'stdout_prefix':'fixture '}]

@@ -272,6 +272,7 @@ def finish_run(api,root,out,proposed,checkout):
             'blocked' if state['terminal_reason'] in {'unknown','blocked'} else 'partial',
         'native_state':state['state'],'native_terminal_reason':state['terminal_reason'],
         'review_mode':'llm','execution_diagnostics':execution_diagnostics(api,root,state),'authorizes':[]}
+    if proposed.get('decision_mode')=='deterministic':result['decision_mode']='deterministic'
     api.atomic(out/'orchestration-result.json',result);return result
 
 

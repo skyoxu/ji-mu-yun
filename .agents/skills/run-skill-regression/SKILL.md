@@ -132,15 +132,19 @@ An unstarted pending consumer stays unexecuted; it is never promoted to success.
 Missing exits, an event without its attempt, unknown states or active reservations
 still prevent related settlement.
 
-New-mode terminal results are candidates requiring LLM review. Call
+Use the deterministic `decisions` and `actions` for routine reuse planning and
+composition. The optional investigation of an unresolved input or possible
+incorrect reuse may supply original evidence for a fresh machine decision.
+
+Before formal admission materialization, review the completed candidate. Call
 `orchestrate-review --result <logs/orchestration-result.json> --review <logs/review.json>`.
 The review schema is `toolchain.regression-orchestration-review.v1`: bind `plan_id`,
 `result_sha256`, `git_head`, sorted exact `obligations`, `decision: accept-candidate`,
 nonempty `rationale`, `reviewer` containing `kind: llm`, `model`, `run_reference`, and
 `authorizes: []`. It records a real review reference; do not synthesize one.
 The owner rechecks current candidate inputs and every raw proof and lineage.
-A review cannot override missing, failed, unknown or changed evidence. Initially
-there is no automatic rules-only adoption. A reviewed candidate grants no admission.
+A review cannot override missing, failed, unknown or changed evidence.
+A reviewed candidate grants no admission.
 
 ## Deterministic launch validation
 

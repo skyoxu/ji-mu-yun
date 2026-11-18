@@ -1,9 +1,22 @@
 """Immutable shared inputs and explicit physical execution coverage contracts."""
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 import hashlib,json,re
 
 SESSION='toolchain.frozen-regression-session.v2'
 CERTIFICATE='toolchain.frozen-regression-certificate.v2'
+_CANDIDATE_IDENTITIES=ContextVar('regression_candidate_identities',default=None)
+
+
+@contextmanager
+def candidate_identity_cache():
+    """Memoize only canonical identities, within one orchestration operation."""
+    token=_CANDIDATE_IDENTITIES.set({})
+    try:
+        yield
+    finally:
+        _CANDIDATE_IDENTITIES.reset(token)
 
 def target_cases(skill,target):
     values={key:value for key,value in skill['suite']['cases'].items()
@@ -78,9 +91,16 @@ def read_candidate(api,root,reference):
     expected='logs/frozen-regression-inputs/'+reference['sha256']+'.json'
     if reference['path']!=expected:api.fail('shared-candidate-location')
     raw=api._cleanup_io_path(api.path(root,expected),force=True).read_bytes()
-    if api.digest(raw)!=reference['sha256']:api.fail('shared-candidate-corrupt')
+    raw_identity=api.digest(raw)
+    if raw_identity!=reference['sha256']:api.fail('shared-candidate-corrupt')
     candidate=json.loads(raw)
-    if api.digest(api.wire(candidate))!=reference['candidate_sha256']:
+    identities=_CANDIDATE_IDENTITIES.get()
+    key=(id(api),raw_identity)
+    subject=identities.get(key) if identities is not None else None
+    if subject is None:
+        subject=api.digest(api.wire(candidate))
+        if identities is not None:identities[key]=subject
+    if subject!=reference['candidate_sha256']:
         api.fail('shared-candidate-subject')
     return candidate
 
@@ -670,7 +690,8 @@ def verify_attempt(api, root, reference):
     if _id(api,value['groups'])!=value['binding'].get('group_contract_sha256'):
         api.fail('regression-original-input-binding')
     origin=read_candidate(api,root,value['origin_candidate'])
-    if _id(api,origin)!=value['binding']['candidate_sha256']:api.fail('regression-original-candidate')
+    if value['origin_candidate']['candidate_sha256']!=value['binding']['candidate_sha256']:
+        api.fail('regression-original-candidate')
     for old in value['groups'].values():
         if inputs_unavailable(api,old['input_contract']):api.fail('regression-unavailable-original-inputs')
         for oid in old['members']:
