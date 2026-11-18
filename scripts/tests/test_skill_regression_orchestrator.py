@@ -646,7 +646,7 @@ def test_readonly_partial_source_catalog_does_not_block_another_original(tmp_pat
     assert all(s=={'total':2,'reusable':2,'not_reusable':0,'pending':0} for s in plan['reuse_summary'].values())
 
 
-@pytest.mark.parametrize('fault',['none','failure','reservation','owner','missing','resolved'])
+@pytest.mark.parametrize('fault',['none','failure','reservation','owner','missing','resolved','reset-cost'])
 def test_cli_reuse_plan_preserves_original_frozen_budget_guards(tmp_path,fault):
     """ADR-0041: old owner bank facts do not need v3 convenience flags."""
     from contextlib import nullcontext
@@ -686,6 +686,9 @@ def test_cli_reuse_plan_preserves_original_frozen_budget_guards(tmp_path,fault):
         value=api.read_json(bank);value['active_attempt']=start['active_attempt']
         bank.write_bytes(api.wire(value))
     elif fault=='missing':bank.unlink()
+    elif fault=='reset-cost':
+        value=api.read_json(bank);assert value['spent']>0
+        value['spent']=0;bank.write_bytes(api.wire(value))
     retained={p.relative_to(root).as_posix():p.read_bytes() for p in (root/'logs').rglob('*') if p.is_file()}
     owned=budget_lease(api,root,bank.stem,'logs/held-owner') if fault=='owner' else nullcontext()
     with owned:

@@ -59,6 +59,9 @@ def guard_reuse_history(api,root,obligation,*,executing_cycle=False):
         if 'active_attempt' in value:api.fail('regression-related-original-unsettled')
         if value.get('failures') and not row.get('resolved_by_original_owner'):
             api.fail('regression-related-original-failure-needs-original-owner')
+        if row.get('session'):
+            from skill_baseline_continuation import validate_session
+            validate_session(api,root,row['session']['path'],historical=True,check_budgets=True)
 
 
 def _source_references(api,root,locations,cycle,target_ids,*,target_selectors=None):
