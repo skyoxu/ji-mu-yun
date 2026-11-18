@@ -89,12 +89,17 @@
       "path": ".agents/skill-baselines/test-contract-history/20261110-authority-succession/current-quality.5b831252.py.txt",
       "sha256": "5b83125281ed640b7790c18d1e65e3003f72aa750449d0a2996afa193ac75e18",
       "source_path": "scripts/tests/test_current_toolchain_quality_contract.py"
+    },
+    {
+      "path": ".agents/skill-baselines/test-contract-history/20261118-utf8-startup/test_skill_baseline.pre-3ffa.py.txt",
+      "sha256": "6892d4a31b0923f684c06b366c044ceb0e2c10fb33cc4e37fca18e38dacf0479",
+      "source_path": "scripts/tests/test_skill_baseline.py"
     }
   ],
   "authority": {
     "path": "docs/adr/ADR-0041-bootstrap-review-execution-control-plane-ownership.md",
     "section": "### Explicit test-contract succession (2026-11-08)",
-    "sha256": "0807b6304be1be1d994e1853c983bcb3eee5274bcb0921a45d732b060361b03a"
+    "sha256": "7645b7bc4b2bcb321c5fd47520c9d50659c6d5443796d93ffdde023b5047d7d2"
   },
   "authorizes": [],
   "entries": [
@@ -12217,8 +12222,190 @@
         "quick-dev",
         "vdd"
       ]
+    },
+    {
+      "assertion_map": [
+        {
+          "disposition": "superseded",
+          "old_assertion_sha256": "01284f7b47b75357c5c94a047042335ba48b91cebe932a759c49b5d6fd787178",
+          "reason": "Retain the original predicate in this archive; its obsolete UTF-8 rejection is replaced by a supported-startup positive plus invalid-startup negatives under the accepted launch contract.",
+          "witnesses": [
+            {
+              "assertions": [
+                "01284f7b47b75357c5c94a047042335ba48b91cebe932a759c49b5d6fd787178",
+                "19714b83650486920fed290f4cc761cf37704cabc4a14ab44161dc18722d713b",
+                "4421a09e44e4d8a206fbc95961d51ef97041078acb833d7bd6130d5b4d024da4",
+                "4e97ebbdc493ea01e8a14cc24712b93bb66852b6abdb519d489ffa3f7ac746e8",
+                "cd4fd24fd60312d82d89eb72912376ef77d011e54f1bd56f1a118efa28885f8e",
+                "dc55c0efc8110b37a5b081bb234c030506c3344a80635eacf6d500aa94893d14",
+                "ec02d469e3372810891ba46309de9c3328b41a8791191757a8e05f21d6eef4b7"
+              ],
+              "key": "scripts/tests/test_skill_baseline.py::test_native_runner_preflight_rejects_unsupported_launcher_before_any_budget",
+              "semantic_sha256": "4457ace13413e55da48cafc1bcfa36478f36519d49feeb5602d9cda94afa7a4d"
+            }
+          ]
+        },
+        {
+          "disposition": "superseded",
+          "old_assertion_sha256": "19714b83650486920fed290f4cc761cf37704cabc4a14ab44161dc18722d713b",
+          "reason": "Retain the original predicate in this archive; its obsolete UTF-8 rejection is replaced by a supported-startup positive plus invalid-startup negatives under the accepted launch contract.",
+          "witnesses": [
+            {
+              "assertions": [
+                "01284f7b47b75357c5c94a047042335ba48b91cebe932a759c49b5d6fd787178",
+                "19714b83650486920fed290f4cc761cf37704cabc4a14ab44161dc18722d713b",
+                "4421a09e44e4d8a206fbc95961d51ef97041078acb833d7bd6130d5b4d024da4",
+                "4e97ebbdc493ea01e8a14cc24712b93bb66852b6abdb519d489ffa3f7ac746e8",
+                "cd4fd24fd60312d82d89eb72912376ef77d011e54f1bd56f1a118efa28885f8e",
+                "dc55c0efc8110b37a5b081bb234c030506c3344a80635eacf6d500aa94893d14",
+                "ec02d469e3372810891ba46309de9c3328b41a8791191757a8e05f21d6eef4b7"
+              ],
+              "key": "scripts/tests/test_skill_baseline.py::test_native_runner_preflight_rejects_unsupported_launcher_before_any_budget",
+              "semantic_sha256": "4457ace13413e55da48cafc1bcfa36478f36519d49feeb5602d9cda94afa7a4d"
+            }
+          ]
+        },
+        {
+          "disposition": "superseded",
+          "old_assertion_sha256": "4421a09e44e4d8a206fbc95961d51ef97041078acb833d7bd6130d5b4d024da4",
+          "reason": "Retain the original predicate in this archive; its obsolete UTF-8 rejection is replaced by a supported-startup positive plus invalid-startup negatives under the accepted launch contract.",
+          "witnesses": [
+            {
+              "assertions": [
+                "01284f7b47b75357c5c94a047042335ba48b91cebe932a759c49b5d6fd787178",
+                "19714b83650486920fed290f4cc761cf37704cabc4a14ab44161dc18722d713b",
+                "4421a09e44e4d8a206fbc95961d51ef97041078acb833d7bd6130d5b4d024da4",
+                "4e97ebbdc493ea01e8a14cc24712b93bb66852b6abdb519d489ffa3f7ac746e8",
+                "cd4fd24fd60312d82d89eb72912376ef77d011e54f1bd56f1a118efa28885f8e",
+                "dc55c0efc8110b37a5b081bb234c030506c3344a80635eacf6d500aa94893d14",
+                "ec02d469e3372810891ba46309de9c3328b41a8791191757a8e05f21d6eef4b7"
+              ],
+              "key": "scripts/tests/test_skill_baseline.py::test_native_runner_preflight_rejects_unsupported_launcher_before_any_budget",
+              "semantic_sha256": "4457ace13413e55da48cafc1bcfa36478f36519d49feeb5602d9cda94afa7a4d"
+            }
+          ]
+        },
+        {
+          "disposition": "superseded",
+          "old_assertion_sha256": "cd4fd24fd60312d82d89eb72912376ef77d011e54f1bd56f1a118efa28885f8e",
+          "reason": "Retain the original predicate in this archive; its obsolete UTF-8 rejection is replaced by a supported-startup positive plus invalid-startup negatives under the accepted launch contract.",
+          "witnesses": [
+            {
+              "assertions": [
+                "01284f7b47b75357c5c94a047042335ba48b91cebe932a759c49b5d6fd787178",
+                "19714b83650486920fed290f4cc761cf37704cabc4a14ab44161dc18722d713b",
+                "4421a09e44e4d8a206fbc95961d51ef97041078acb833d7bd6130d5b4d024da4",
+                "4e97ebbdc493ea01e8a14cc24712b93bb66852b6abdb519d489ffa3f7ac746e8",
+                "cd4fd24fd60312d82d89eb72912376ef77d011e54f1bd56f1a118efa28885f8e",
+                "dc55c0efc8110b37a5b081bb234c030506c3344a80635eacf6d500aa94893d14",
+                "ec02d469e3372810891ba46309de9c3328b41a8791191757a8e05f21d6eef4b7"
+              ],
+              "key": "scripts/tests/test_skill_baseline.py::test_native_runner_preflight_rejects_unsupported_launcher_before_any_budget",
+              "semantic_sha256": "4457ace13413e55da48cafc1bcfa36478f36519d49feeb5602d9cda94afa7a4d"
+            }
+          ]
+        },
+        {
+          "disposition": "superseded",
+          "old_assertion_sha256": "dc55c0efc8110b37a5b081bb234c030506c3344a80635eacf6d500aa94893d14",
+          "reason": "Retain the original predicate in this archive; its obsolete UTF-8 rejection is replaced by a supported-startup positive plus invalid-startup negatives under the accepted launch contract.",
+          "witnesses": [
+            {
+              "assertions": [
+                "01284f7b47b75357c5c94a047042335ba48b91cebe932a759c49b5d6fd787178",
+                "19714b83650486920fed290f4cc761cf37704cabc4a14ab44161dc18722d713b",
+                "4421a09e44e4d8a206fbc95961d51ef97041078acb833d7bd6130d5b4d024da4",
+                "4e97ebbdc493ea01e8a14cc24712b93bb66852b6abdb519d489ffa3f7ac746e8",
+                "cd4fd24fd60312d82d89eb72912376ef77d011e54f1bd56f1a118efa28885f8e",
+                "dc55c0efc8110b37a5b081bb234c030506c3344a80635eacf6d500aa94893d14",
+                "ec02d469e3372810891ba46309de9c3328b41a8791191757a8e05f21d6eef4b7"
+              ],
+              "key": "scripts/tests/test_skill_baseline.py::test_native_runner_preflight_rejects_unsupported_launcher_before_any_budget",
+              "semantic_sha256": "4457ace13413e55da48cafc1bcfa36478f36519d49feeb5602d9cda94afa7a4d"
+            }
+          ]
+        },
+        {
+          "disposition": "superseded",
+          "old_assertion_sha256": "ec02d469e3372810891ba46309de9c3328b41a8791191757a8e05f21d6eef4b7",
+          "reason": "Retain the original predicate in this archive; its obsolete UTF-8 rejection is replaced by a supported-startup positive plus invalid-startup negatives under the accepted launch contract.",
+          "witnesses": [
+            {
+              "assertions": [
+                "01284f7b47b75357c5c94a047042335ba48b91cebe932a759c49b5d6fd787178",
+                "19714b83650486920fed290f4cc761cf37704cabc4a14ab44161dc18722d713b",
+                "4421a09e44e4d8a206fbc95961d51ef97041078acb833d7bd6130d5b4d024da4",
+                "4e97ebbdc493ea01e8a14cc24712b93bb66852b6abdb519d489ffa3f7ac746e8",
+                "cd4fd24fd60312d82d89eb72912376ef77d011e54f1bd56f1a118efa28885f8e",
+                "dc55c0efc8110b37a5b081bb234c030506c3344a80635eacf6d500aa94893d14",
+                "ec02d469e3372810891ba46309de9c3328b41a8791191757a8e05f21d6eef4b7"
+              ],
+              "key": "scripts/tests/test_skill_baseline.py::test_native_runner_preflight_rejects_unsupported_launcher_before_any_budget",
+              "semantic_sha256": "4457ace13413e55da48cafc1bcfa36478f36519d49feeb5602d9cda94afa7a4d"
+            }
+          ]
+        }
+      ],
+      "id": "utf8-startup-20261118-1",
+      "new": {
+        "key": "scripts/tests/test_skill_baseline.py::test_native_runner_preflight_rejects_unsupported_launcher_before_any_budget",
+        "semantic_sha256": "4457ace13413e55da48cafc1bcfa36478f36519d49feeb5602d9cda94afa7a4d"
+      },
+      "old": {
+        "archive": ".agents/skill-baselines/test-contract-history/20261118-utf8-startup/test_skill_baseline.pre-3ffa.py.txt",
+        "key": "scripts/tests/test_skill_baseline.py::test_native_runner_preflight_rejects_unsupported_launcher_before_any_budget",
+        "semantic_sha256": "aa8acd296a79d28946477506426638d00b20c1e1e0c19560188756b2ae27e809"
+      },
+      "preserved_protections": [
+        "Unsupported interpreter modes, malformed or duplicate options, relative cache paths and unverifiable OS identity still refuse.",
+        "Executable, canonical script/root, nonce, candidate and exact xoptions bindings remain unchanged.",
+        "The negative creates no output or budget; the successful tiny-fixture measurement does not publish admission."
+      ],
+      "rationale": "ADR-0041 deterministic launch prerequisites supersede the cache-only UTF-8 refusal. A real CLI freezes and measures the same supported UTF-8 startup; unsupported development mode remains a pre-budget rejection. This does not waive original input, authority or publication checks.",
+      "skills": [
+        "quick-dev",
+        "vdd"
+      ]
+    },
+    {
+      "assertion_map": [
+        {
+          "disposition": "superseded",
+          "old_assertion_sha256": "7be0ed981730d534dbea79073d090950eb5c0cb80b1a5037be66982592737bc8",
+          "reason": "Retain the original predicate in this archive; its obsolete UTF-8 rejection is replaced by a supported-startup positive plus invalid-startup negatives under the accepted launch contract.",
+          "witnesses": [
+            {
+              "assertions": [
+                "7be0ed981730d534dbea79073d090950eb5c0cb80b1a5037be66982592737bc8"
+              ],
+              "key": "scripts/tests/test_skill_baseline.py::test_runner_ancestor_only_accepts_complete_absolute_pycache_prefix",
+              "semantic_sha256": "4a456b5485e4974b7e7d57d05dd13ac42bd02eadfbbfb95fdf61551a59ea9b50"
+            }
+          ]
+        }
+      ],
+      "id": "utf8-startup-20261118-2",
+      "new": {
+        "key": "scripts/tests/test_skill_baseline.py::test_runner_ancestor_only_accepts_complete_absolute_pycache_prefix",
+        "semantic_sha256": "4a456b5485e4974b7e7d57d05dd13ac42bd02eadfbbfb95fdf61551a59ea9b50"
+      },
+      "old": {
+        "archive": ".agents/skill-baselines/test-contract-history/20261118-utf8-startup/test_skill_baseline.pre-3ffa.py.txt",
+        "key": "scripts/tests/test_skill_baseline.py::test_runner_ancestor_only_accepts_complete_absolute_pycache_prefix",
+        "semantic_sha256": "a3e1e022e82ff0a42c93c04c8782868da3d02aa4fc8ad7d286de0765c9cfafe4"
+      },
+      "preserved_protections": [
+        "Unsupported interpreter modes, malformed or duplicate options, relative cache paths and unverifiable OS identity still refuse.",
+        "Executable, canonical script/root, nonce, candidate and exact xoptions bindings remain unchanged.",
+        "The negative creates no output or budget; the successful tiny-fixture measurement does not publish admission."
+      ],
+      "rationale": "ADR-0041 deterministic launch prerequisites supersede the cache-only UTF-8 refusal. A real CLI freezes and measures the same supported UTF-8 startup; unsupported development mode remains a pre-budget rejection. This does not waive original input, authority or publication checks.",
+      "skills": [
+        "quick-dev",
+        "vdd"
+      ]
     }
   ],
   "schema": "toolchain.test-contract-migrations.v1",
-  "version": "20261108-decoupling-v3-imported-raises-source-bound-and-io-supplement-1-physical-fixture-read-1-stdlib-budget-fixture-proposal-frozen-continuation-20261109-c07-non-authority-20261109-live-job-observation-physical-published-byte-read-portable-published-fixture-reads-complete-physical-fixture-successors-owned-skill-identity-20261110-actual-admitted-source-20261110-mixed-owned-runtime-20261110-authority-current-successors-20261110-owning-component-witness-format-literal-assertion-wrapper-generic-private-scratch-boundary-20261111"
+  "version": "2026-11-18-utf8-startup-v1"
 }

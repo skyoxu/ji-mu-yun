@@ -1588,15 +1588,17 @@ The existing native recipe uses the two-token interpreter option
 `-X pycache_prefix=<complete absolute path>`. The OS-owned runner ancestry parser
 recognizes at most one such prefix in addition to its existing -B/-u options.
 Missing/relative values, duplicate or unknown -X options and attached shorthand
-remain unsupported. In particular the existing -X utf8 refusal remains.
+remain unsupported. The original -X utf8 refusal in this cache-only contract is
+superseded by the deterministic regression launch prerequisites below.
 Interpreter image, Windows venv parent, canonical root/script/action and actual
 OS ancestry checks retain their original authority.
 
 The isolated fixture invoke helper forwards only the parent's pycache_prefix
 option so its frozen candidate and real child recomputation share that startup
 input. Candidate/runtime/xoptions full equality and drift refusal remain intact;
-no environment field is deleted, normalized away or synthesized. Other -X modes
-receive no new support. This is startup-contract compatibility, not an owner,
+no environment field is deleted, normalized away or synthesized. Except for the
+explicit UTF-8 forms below, other -X modes receive no new support. This is
+startup-contract compatibility, not an owner,
 budget, historical recovery, security-setting or publication exemption.
 
 ### Typed regression candidate read capacity (2026-11-16)
@@ -1862,6 +1864,14 @@ The child/grandchild probe exercises default file reads and text decoding. An
 already UTF-8 parent propagates PYTHONUTF8=1 through the shared native environment
 constructor; conflicting child I/O configuration is rejected, not hidden. Merely
 setting an environment variable after interpreter startup is insufficient.
+The OS-owned ancestry parser accepts one separated `-X utf8` or `-X utf8=1`
+alongside at most one complete absolute cache prefix. Duplicate UTF-8 options,
+`utf8=0`, attached shorthand and other interpreter modes remain unsupported.
+Tests preserve the prior negative contract as an immutable source archive,
+replace the obsolete UTF-8 refusal with an unsupported-mode refusal, and freeze
+the positive candidate through the same actual UTF-8 CLI that executes it.
+This succession changes no root, executable, ancestry, nonce, budget or publisher
+authority and creates no admission from a test-only measurement.
 
 Declarations live on catalog environment profiles and bind their source inputs,
 resolved executable bytes and required Git subtrees into the existing target
@@ -1948,3 +1958,25 @@ Within one obligation's planning pass, a source's observed blocked history skips
 repeated authentication of its later references. Those references are explicitly
 not evaluated, never marked compatible or passed. This is not a persistent trust
 cache: the final all-root resource pass and execution/review rechecks remain live.
+
+### Explicit reviewed measurement materialization (2026-11-18)
+
+`orchestrate-materialize --result <result> --review <review> --out <new-output>`
+is an explicit evidence-only bridge from a completed clean/reuse candidate to the
+existing v2 measurement contract. Ordinary execution and `orchestrate-review`
+remain non-publishing; their automatic-measurement boundary stays in place.
+The bridge reuses the current candidate review, complete required-consumer
+coverage, native attempt, lineage, predecessor, transition and derived-publication
+checks. It cannot concatenate arbitrary run claims, waive unknown dependencies,
+promote failures, change producer membership or grant workflow authority.
+
+The measurement retains hashed result/review/run references and the original
+coverage and attempt provenance, including environment facts and failure history.
+Native report/request/exit transport copies retain exact source bytes and nonce;
+external references resolve through the existing original-root validator. The
+existing `admit` entry rechecks reviewed provenance and original native proof.
+Output must be a new directory under `logs`; prior output is never overwritten.
+First admission requires explicit `--bootstrap` and the existing empty-store,
+all-subject and source-history checks. Existing predecessors retain normal
+transition checks. Materialization grants no admission or component qualification.
+Publication remains a separate explicit operation with all existing validations.

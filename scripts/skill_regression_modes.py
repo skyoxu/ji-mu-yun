@@ -147,6 +147,96 @@ def review(api,root,result_location,review_location):
         'result':result_location,'review':review_location,'authorizes':[]}
 
 
+MATERIALIZATION='toolchain.reviewed-regression-materialization.v1'
+
+
+def verify_materialization(api,root,measured):
+    """ADR-0041: review provenance is rechecked by the existing admit entry."""
+    from skill_baseline_continuation import _read
+    binding=measured.get('reviewed_materialization')
+    if (not isinstance(binding,dict) or set(binding)!={'schema','result','review','run','authorizes'}
+            or binding.get('schema')!=MATERIALIZATION or binding.get('authorizes')!=[]):
+        api.fail('regression-materialization-binding')
+    result=_read(api,root,binding['result']);_read(api,root,binding['review'])
+    state=_read(api,root,binding['run'])
+    if result.get('run')!=binding['run']['path']:api.fail('regression-materialization-run-binding')
+    review(api,root,binding['result']['path'],binding['review']['path'])
+    from skill_baseline_continuation import _reference
+    origin=_reference(api,root,api.path(root,binding['run']['path']).parent/'run-origin.json')
+    coverage=measured.get('coverage',{})
+    required={k:v for k,v in state['claims'].items() if state['plan']['obligations'][k]['required']}
+    if (coverage.get('reviewed_materialization')!=binding
+            or coverage.get('plan')!=state['plan'] or coverage.get('claims')!=required
+            or coverage.get('run_origin')!=origin or measured.get('predecessor')!=state['predecessor']):
+        api.fail('regression-materialization-coverage-binding')
+    return binding
+
+
+def materialize(api,root,result_location,review_location,output,*,bootstrap=False):
+    """ADR-0041: explicitly seal verified combined evidence; never publish."""
+    import skill_baseline_evidence as evidence
+    from skill_baseline_continuation import _reference,_read,_ready_measurement
+    from skill_regression_orchestrator import original_reference
+    root=Path(root).resolve();out=api.path(root,output,exists=False)
+    if not out.is_relative_to(root/'logs') or out==root/'logs':api.fail('regression-output-outside-logs')
+    if out.exists():api.fail('record-already-exists')
+    references={}
+    for key,location in [('result',result_location),('review',review_location)]:
+        file=api.path(root,location)
+        if not file.is_relative_to(root/'logs'):api.fail('regression-materialization-source-outside-logs')
+        references[key]=_reference(api,root,file)
+    result=_read(api,root,references['result'])
+    references['run']=_reference(api,root,api.path(root,result['run']))
+    state=_read(api,root,references['run'])
+    review(api,root,result_location,review_location)
+    if state['plan'].get('execution_policy',{}).get('mode') not in {'clean','reuse'}:
+        api.fail('regression-materialization-mode')
+    enrolled=evidence.read_candidate(api,root,state['candidate_ref']);pointer=state['predecessor']
+    if pointer!=api.current(root):api.fail('measurement-candidate-or-predecessor-changed')
+    if bootstrap:
+        store=api.path(root,api.STORE,exists=False)
+        if (pointer is not None or set(enrolled['skills'])!=set(api.registered_skills(root))
+                or (store.exists() and any(store.iterdir()))):api.fail('measurement-bootstrap-invalid')
+        history=api.bootstrap_history(root,enrolled)
+    else:
+        if pointer is None:api.fail('measurement-predecessor-missing')
+        if not set(enrolled['skills'])<=set(pointer.get('platforms',{}).get(api.platform_key(),{})):
+            api.fail('measurement-platform-baseline-missing')
+        history=None
+    native=api.path(root,result['run']).parent
+    measured=_ready_measurement(api,root,native,enrolled,pointer,state['plan'],state['claims'])
+    if measured is None:api.fail('regression-materialization-incomplete-coverage')
+    measured.update(bootstrap=bootstrap,history=history,
+        reviewed_materialization={'schema':MATERIALIZATION,**references,'authorizes':[]})
+    measured['coverage']['reviewed_materialization']=measured['reviewed_materialization']
+    if bootstrap:measured['increments']={}
+    # Keep exact native bytes for transport; coverage retains original producers,
+    # environments, failures, budgets and attempt references without relabeling.
+    payloads=[]
+    for name,units in measured['units'].items():
+        for index,unit in enumerate(units):
+            claim=measured['coverage']['claims'][unit['coverage_obligation']]
+            original=evidence.verify_attempt(api,root,claim['attempt'])
+            producer,_=original_reference(api,root,claim['attempt'])
+            directory=out/name/str(index)
+            for filename in ('case-report.json','exit.json','request.json'):
+                ref=original['artifacts'][filename];raw=api.path(producer,ref['path']).read_bytes()
+                if api.digest(raw)!=ref['sha256']:api.fail('regression-materialization-artifact-changed')
+                payloads.append((directory/filename,raw))
+            unit['source']=(directory/'case-report.json').relative_to(root).as_posix()
+    verify_materialization(api,root,measured)
+    if enrolled!=api.candidate(root,list(enrolled['skills'])) or pointer!=api.current(root):
+        api.fail('measurement-candidate-or-predecessor-changed')
+    # Exclusive directory creation prevents overwriting prior or racing evidence.
+    physical=api._cleanup_io_path(out,force=True);physical.mkdir(parents=True,exist_ok=False)
+    for file,raw in payloads:
+        file=api._cleanup_io_path(file,force=True);file.parent.mkdir(parents=True,exist_ok=True)
+        with file.open('xb') as stream:stream.write(raw)
+    api.atomic(out/'measurement.json',measured)
+    return {'status':'measured-only','measurement':(out/'measurement.json').relative_to(root).as_posix(),
+            'authorizes':[]}
+
+
 def clean_plan(api,root,names,selectors=None,*,workers=3,batch=True,source_runs=(),cycle=None,mode='clean'):
     import skill_baseline_evidence as evidence
     if mode!='clean':api.fail('regression-clean-mode-required')

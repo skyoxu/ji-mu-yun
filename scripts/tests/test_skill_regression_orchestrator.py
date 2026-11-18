@@ -852,11 +852,16 @@ def test_cli_controlled_external_context_projects_only_derived_repository_paths(
     """ADR-0041: authenticate both sealed contexts; retain actual environment changes."""
     import os
     monkeypatch.setenv('JMY_REUSE_CONTEXT','original')
-    monkeypatch.setenv('PYTHONUTF8',str(sys.flags.utf8_mode))
+    # Fixture owners use the supported CLI startup independently of pytest's mode.
+    # The negative changes the actual next owner, not an ineffective parent env.
+    startup=['env']
+    def actual_invoke(root,*args):
+        return _preflight_invoke(root,*args,startup=startup[0])
+    monkeypatch.setattr(sys.modules[__name__],'invoke',actual_invoke)
     source,target,state=external_target(tmp_path,controlled=True)
     if fault=='declared-env':monkeypatch.setenv('JMY_REUSE_CONTEXT','changed')
     elif fault=='path':monkeypatch.setenv('PATH',os.environ['PATH']+os.pathsep+str(tmp_path/'different-search-root'))
-    elif fault=='startup':monkeypatch.setenv('PYTHONUTF8',str(1-sys.flags.utf8_mode))
+    elif fault=='startup':startup[0]='off'
     elif fault=='related-input':
         put(target,'shared.py','VALUE=2\n');git(target,'add','.')
         git(target,'-c','user.name=Regression Fixture','-c','user.email=fixture@example.invalid','commit','-m','changed related source')

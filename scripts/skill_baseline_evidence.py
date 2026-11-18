@@ -944,7 +944,11 @@ def verify_current_proof(api,root,coverage,admission,index,row,report):
     if len(matches)!=1:api.fail('regression-proof-obligation')
     oid=matches[0];item=coverage['claims'][oid]
     original=verify_attempt(api,root,item['attempt'])
-    expected=api.read_json(api.path(root,original['artifacts']['case-report.json']['path']))
+    producer=root
+    if item['attempt'].get('schema')=='toolchain.regression-external-attempt-reference.v1':
+        from skill_regression_orchestrator import original_reference
+        producer,_=original_reference(api,root,item['attempt'])
+    expected=api.read_json(api.path(producer,original['artifacts']['case-report.json']['path']))
     if (row.get('coverage_obligation')!=oid or row.get('physical_execution_id')!=item['attempt_id']
         or row['nonce']!=original['nonce'] or report!=expected):api.fail('regression-proof-claim-mismatch')
 
