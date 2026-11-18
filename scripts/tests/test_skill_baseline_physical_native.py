@@ -284,7 +284,7 @@ def test_beta():
 
 def test_current_plan_deterministic_equivalence_and_unknown_are_local(tmp_path):
     import skill_baseline_evidence as evidence
-    root=orchestration_root(tmp_path/'repo')
+    root=orchestration_root(tmp_path/'repo',bootstrap=False)
     selectors=['tests/test_feature.py::test_alpha','tests/test_feature.py::test_beta']
     one=evidence.plan(baseline,root,['quick-dev','vdd'],selectors)
     two=evidence.plan(baseline,root,['quick-dev','vdd'],list(reversed(selectors)))
@@ -373,7 +373,7 @@ def test_current_batch_projects_assertion_but_not_shared_teardown(tmp_path):
 
 def test_current_inputs_reject_related_changes_and_namespace_shadow(tmp_path):
     import skill_baseline_evidence as evidence
-    root=orchestration_root(tmp_path/'repo')
+    root=orchestration_root(tmp_path/'repo',bootstrap=False)
     p=evidence.plan(baseline,root,['quick-dev'],['tests/test_feature.py::test_alpha'])
     old=next(iter(p['obligations'].values()))['input_contract']
     put(root,'unrelated.txt','independent\n')

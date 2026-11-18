@@ -7,6 +7,7 @@ only from the pinned Git ref; the worktree is never promoted as fact.
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import re
 import subprocess
@@ -114,10 +115,10 @@ class CommittedBlobBatch:
     def __enter__(self):
         return self
 
-    def _single(self, path: str) -> bytes:
+    def _single(self, path: str, *, timeout=None) -> bytes:
         return subprocess.check_output(
             ["git", "-C", str(self.root), "cat-file", "blob", f"{self.commit}:{path}"],
-            stderr=subprocess.PIPE,
+            stderr=subprocess.PIPE, timeout=timeout,
         )
 
     def read(self, path: str) -> bytes:
@@ -132,10 +133,15 @@ class CommittedBlobBatch:
         child = self.process
         child.stdin.write(f"{self.commit}:{path}\n".encode("utf-8"))
         child.stdin.flush()
-        header = child.stdout.readline(512)
+        kind, payload = self._response(child.stdout)
+        return payload if kind == b"blob" else self._single(path)
+
+    @staticmethod
+    def _response(stream):
+        header = stream.readline(512)
         fields = header.rstrip(b"\n").split(b" ")
         if header.endswith(b" missing\n"):
-            return self._single(path)
+            return None, None
         if (not header.endswith(b"\n") or len(fields) != 3
                 or not re.fullmatch(rb"[0-9a-f]{40}", fields[0])
                 or not fields[2].isdigit()):
@@ -143,16 +149,31 @@ class CommittedBlobBatch:
         size = int(fields[2])
         chunks = []
         while size:
-            block = child.stdout.read(min(size, 65536))
+            block = stream.read(min(size, 65536))
             if not block:
                 raise ValueError("truncated_git_blob_batch")
             chunks.append(block)
             size -= len(block)
-        if child.stdout.read(1) != b"\n":
+        if stream.read(1) != b"\n":
             raise ValueError("invalid_git_blob_batch_separator")
-        if fields[1] != b"blob":
-            return self._single(path)
-        return b"".join(chunks)
+        return fields[1], b"".join(chunks)
+
+    def read_many(self, paths: Iterable[str], *, timeout: float) -> dict[str, bytes]:
+        """ADR-0044: read a finite set over a single bounded binary transport."""
+        paths = list(dict.fromkeys(paths))
+        ordinary = [path for path in paths if not any(c in path for c in ("\n", "\r", "\0"))]
+        result = {}
+        if ordinary:
+            query = "".join(f"{self.commit}:{path}\n" for path in ordinary).encode("utf-8")
+            output = subprocess.check_output(["git", "-C", str(self.root), "cat-file", "--batch"],
+                input=query, stderr=subprocess.PIPE, timeout=timeout)
+            stream = io.BytesIO(output)
+            for path in ordinary:
+                kind, payload = self._response(stream)
+                result[path] = payload if kind == b"blob" else self._single(path, timeout=timeout)
+            if stream.read(1):
+                raise ValueError("unexpected_git_blob_batch_output")
+        return {path: result[path] if path in result else self._single(path, timeout=timeout) for path in paths}
 
     def __exit__(self, kind, value, traceback):
         child = self.process

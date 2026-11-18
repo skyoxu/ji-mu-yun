@@ -10,7 +10,7 @@ from scripts.tests.test_i07_native_bridge import api,c,e,bridge,catalog,pair,put
 @pytest.mark.parametrize('fault',['scope-list','scope-dict','scope-scalar','schema-list','decode','read','empty'])
 def test_loop2_scope_hints_and_link_io_remain_local(tmp_path,monkeypatch,fault):
     from scripts.tests.test_skill_baseline_physical_native import orchestration_root
-    root=orchestration_root(tmp_path/'current')
+    root=orchestration_root(tmp_path/'current',bootstrap=False)
     a,b=api.policy(root)['catalog']['targets']
     if fault.startswith('scope-') or fault=='schema-list':
         hint={'scope-list':[],'scope-dict':{},'scope-scalar':17,'schema-list':a['target_id']}[fault]

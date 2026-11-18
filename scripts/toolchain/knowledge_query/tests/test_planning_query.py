@@ -192,6 +192,7 @@ def _prepare_published_main_fixture(root, *, current_controls=False):
     if root == ROOT.resolve() or (root / '.git').exists():
         raise ValueError('publication fixture requires a fresh non-repository root')
     import publish_knowledge_catalog as publication
+    from _knowledge_catalog_builder import CommittedBlobBatch
     # The cloned object store is read-only shared; refs/index are fixture-owned.
     subprocess.run(['git', 'clone', '--shared', '--bare', str(ROOT), str(root / '.git')],
                    capture_output=True, check=True, timeout=15)
@@ -203,9 +204,7 @@ def _prepare_published_main_fixture(root, *, current_controls=False):
     names.update(('AGENTS.md', 'knowledge/planning-query.toml'))
     names.update(_git(root, 'ls-tree', '-r', '--name-only', _PUBLISHED_FIXTURE_MAIN,
                       'knowledge/contracts').splitlines())
-    for name in sorted(names):
-        payload = subprocess.check_output(['git', '-C', str(ROOT), 'show',
-                                          _PUBLISHED_FIXTURE_MAIN + ':' + name], timeout=10)
+    for name, payload in CommittedBlobBatch(ROOT, _PUBLISHED_FIXTURE_MAIN).read_many(sorted(names), timeout=10).items():
         _put(root, name, payload)
     fixture_main = _PUBLISHED_FIXTURE_MAIN
     if current_controls:

@@ -985,6 +985,7 @@ def route_transitions(root: Path, requested_target: str, frozen: dict, capabilit
             raise ValueError("Prior Route Consumer set differs; an exception requires C3 approval")
         route_ids = {"Prior Route": canonical({"commit": commit, "manifest": prior_manifest}), "Candidate Route": canonical(frozen)}
         baselines, calls, transitions = {}, [], []
+        factory_blobs = {}
 
         def invoke(location, entry, stage, fixture):
             remaining_timeout(TIMEOUT_SECONDS, "Consumer-" + stage)
@@ -1005,8 +1006,12 @@ def route_transitions(root: Path, requested_target: str, frozen: dict, capabilit
                 target_root, invocation_target, expected = package, str(package), oracle["diagnostic"]
             caller_binding = None
             if consumer in KNOWLEDGE_CHECKS:
-                source = relative(location, entry["path"])
-                if git_blob_identities(root, commit, [entry["path"]])[entry["path"]] != sha(source.read_bytes()):
+                caller_path = entry["path"]
+                source = relative(location, caller_path)
+                # ADR-0041: only the fixed commit is memoized inside this replay.
+                if caller_path not in factory_blobs:
+                    factory_blobs.update(git_blob_identities(root, commit, [caller_path]))
+                if factory_blobs[caller_path] != sha(source.read_bytes()):
                     raise ValueError("existing Consumer factory changed; review its change authority before replay")
                 specification = importlib.util.spec_from_file_location("tc_d1_knowledge_caller", source)
                 module = importlib.util.module_from_spec(specification)
