@@ -453,8 +453,16 @@ def test_cli_other_cycle_failure_blocks_old_green_without_resetting_budgets(tmp_
 
 
 # ADR-0041: plan-only external evidence preserves native producer ownership.
-def external_target(tmp_path, source_mode='cycle'):
+def external_target(tmp_path, source_mode='cycle', *, controlled=False):
     source=fixture(tmp_path/'producer')
+    if controlled:
+        policy=api.read_json(source/api.POLICY)
+        for row in policy['catalog']['targets']:
+            row['environment_profile'].update(execution_mode=evidence.CONTROLLED_PYTEST,
+                environment_keys=['JMY_REUSE_CONTEXT'])
+        put(source,api.POLICY,json.dumps(policy))
+        git(source,'add','.');git(source,'-c','user.name=Regression Fixture',
+            '-c','user.email=fixture@example.invalid','commit','-m','controlled source profile')
     if source_mode=='cycle':
         produced=command(source,'clean','producer','--skill','quick-dev')
     else:
@@ -825,3 +833,41 @@ def test_planning_checks_each_original_history_once_per_obligation(tmp_path,monk
     value=orchestrator.plan(api,target,['quick-dev','vdd'],TARGETS,evidence_roots=[str(source)])
     assert len(value['reusable_claims'])==4
     assert len(calls)==8,{'guard_calls':len(calls),'expected_original_domains':8}
+
+
+@pytest.mark.parametrize('fault',['none','declared-env','path','startup','related-input','tampered-proof'])
+def test_cli_controlled_external_context_projects_only_derived_repository_paths(tmp_path,monkeypatch,fault):
+    """ADR-0041: authenticate both sealed contexts; retain actual environment changes."""
+    import os
+    monkeypatch.setenv('JMY_REUSE_CONTEXT','original')
+    monkeypatch.setenv('PYTHONUTF8','0')
+    source,target,state=external_target(tmp_path,controlled=True)
+    if fault=='declared-env':monkeypatch.setenv('JMY_REUSE_CONTEXT','changed')
+    elif fault=='path':monkeypatch.setenv('PATH',os.environ['PATH']+os.pathsep+str(tmp_path/'different-search-root'))
+    elif fault=='startup':monkeypatch.setenv('PYTHONUTF8','1')
+    elif fault=='related-input':
+        put(target,'shared.py','VALUE=2\n');git(target,'add','.')
+        git(target,'-c','user.name=Regression Fixture','-c','user.email=fixture@example.invalid','commit','-m','changed related source')
+    elif fault=='tampered-proof':
+        reference=state['attempts'][0];put(source,reference['path'],'{}')
+    before={p.relative_to(source).as_posix():p.read_bytes() for p in (source/'logs').rglob('*') if p.is_file()}
+    result=invoke(target,'orchestrate-plan','--mode','reuse','--evidence-root',str(source),
+        *[a for t in TARGETS for a in ['--target',t]])
+    assert result.returncode==(1 if fault=='tampered-proof' else 0),result.stderr
+    value=json.loads(result.stdout)
+    assert len(value['reusable_claims'])==(4 if fault=='none' else 0),value['actions']
+    assert {p.relative_to(source).as_posix():p.read_bytes() for p in (source/'logs').rglob('*') if p.is_file()}==before
+    assert orchestrator.git_state(api,target)['clean']
+    if fault=='none':
+        result=command(target,'reuse','projected','--evidence-root',str(source))
+        assert json.loads(result.stdout.splitlines()[-1])['status']=='review-required',result.stderr
+        native=api.read_json(target/'logs/projected/native/run.json')
+        assert native['metrics']['process_starts']==0 and native['metrics']['reused_claims']==4
+        location='logs/projected/orchestration-result.json';file=target/location;value=api.read_json(file)
+        record={'schema':orchestrator.REVIEW,'authorizes':[],'plan_id':value['plan_id'],
+            'result_sha256':api.digest(file.read_bytes()),'git_head':value['git']['head'],
+            'decision':'accept-candidate','reviewer':{'kind':'llm','model':'controlled-fixture',
+                'run_reference':'controlled-fixture-only'},'rationale':'Fixture protocol only; no real review.',
+            'obligations':sorted(native['plan']['obligations'])}
+        put(target,'logs/review.json',json.dumps(record))
+        assert orchestrator.review(api,target,location,'logs/review.json')['status']=='reviewed-candidate'

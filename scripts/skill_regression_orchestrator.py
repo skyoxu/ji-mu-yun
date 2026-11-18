@@ -154,7 +154,7 @@ def external_claim(api,root,coverage,obligation,reference,*,live):
     if not current['complete']:api.fail('regression-external-reference-incomplete-inputs')
     guard_reuse_history(api,root,obligation)
     guard_reuse_history(api,producer,obligation)
-    item=evidence.claim(api,producer,coverage,{**obligation,'input_contract':current},original,live=False)
+    item=evidence.claim(api,producer,coverage,{**obligation,'input_contract':current},original,live=False,target_root=root)
     verify_lineage_claim(api,producer,obligation,item)
     return {**item,'attempt':reference,'references':[reference],'historical_evidence_root':str(producer)}
 
@@ -177,7 +177,7 @@ def applicable(api,root,coverage,obligation,references,*,source_root=None):
             # The plan's existing all-root pass checks live history for every
             # obligation afterward, including sources not selected. Live run
             # and review keep the external-claim checks unchanged.
-            item=evidence.claim(api,producer,coverage,obligation,reference,live=not external)
+            item=evidence.claim(api,producer,coverage,obligation,reference,live=not external,target_root=root)
             if item['evidence_state']!='passed':
                 rejected.extend(item['reasons']);continue
             verify_lineage_claim(api,producer,obligation,item)

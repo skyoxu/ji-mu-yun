@@ -1803,3 +1803,20 @@ only genuinely new execution costs belong to the explicit destination cycle.
 Unrelated selectors remain independent. No original evidence is copied, rewritten
 or appended, and no result becomes admission. Clean mode rejects external sources
 and continues to invoke its native owner without loading the reuse component.
+
+
+### Verified controlled environment root projection (2026-11-18)
+
+Controlled-pytest.v2 derives PYTHONPATH from the selected repository root and
+installed distribution roots. Different original and target repository paths
+therefore produce different sealed environment digests even with identical
+execution inputs. Applicability may compare those derived paths only when both
+complete native contracts have the same controlled profile, interpreter bytes,
+distribution bytes, startup flags and remaining environment fields. Using the
+authenticated original producer root and actual target root, the verifier must
+reproduce each sealed digest independently from the current selected environment.
+PATH, declared variables and startup values remain part of both exact digests;
+no historical variable is inferred from a missing receipt or normalized away.
+This applies to plan, native reuse execution and candidate review. Unknown
+contracts, changed namespaces, unsettled original owners, budgets and failures
+retain their existing blockers. Original proofs are never edited or relocated.

@@ -232,6 +232,17 @@ STARTUP_ENVIRONMENT = ('PYTEST_DISABLE_PLUGIN_AUTOLOAD','PYTEST_ADDOPTS','PYTEST
     'PYTHONCASEOK','PYTHONHASHSEED','JIMUYUN_RUN_LEGACY_WORKFLOW_TESTS')
 
 
+def environment_keys(profile):
+    """ADR-0041: share exactly the sealed environment selection, including PATH."""
+    declared=profile.get('environment_keys',[])
+    keys=set(declared if isinstance(declared,list) else [])|{
+        'PYTEST_DISABLE_PLUGIN_AUTOLOAD','PYTEST_ADDOPTS','PYTEST_PLUGINS',
+        'PYTHONPATH','PYTHONHOME','PYTHONHASHSEED','PYTHONCASEOK','PATH'}
+    if profile.get('execution_mode') in {CONTROLLED_PYTEST,LEGACY_CONTROLLED_PYTEST}:
+        keys.update(STARTUP_ENVIRONMENT)
+    return sorted(keys)
+
+
 def execution_environment(api,root,profile,base):
     """A typed source declaration; never interpret metadata as a command."""
     import os
@@ -440,9 +451,7 @@ def input_contract(api, root, row):
     effective_env=execution_environment(api,root,profile,os.environ)
     env_keys = profile.get('environment_keys',[])
     if not isinstance(env_keys,list): reasons.append('unknown-environment-keys'); env_keys=[]
-    env_keys=sorted(set(env_keys)|{'PYTEST_DISABLE_PLUGIN_AUTOLOAD','PYTEST_ADDOPTS','PYTEST_PLUGINS',
-        'PYTHONPATH','PYTHONHOME','PYTHONHASHSEED','PYTHONCASEOK','PATH'})
-    if controlled:env_keys=sorted(set(env_keys)|set(STARTUP_ENVIRONMENT))
+    env_keys=environment_keys(profile)
     environment = {'platform':platform.platform(),'python':platform.python_version(),
         'executable':str(Path(sys.executable).resolve()),
         'executable_sha256':executable_sha256,
@@ -726,7 +735,7 @@ def group_inputs_stable(value, group_id):
     return value.get('inputs_stable') is True
 
 
-def claim(api, root, plan_, obligation, reference, *, fresh=False, current_run=None, live=False):
+def claim(api, root, plan_, obligation, reference, *, fresh=False, current_run=None, live=False, target_root=None):
     if reference.get('schema')=='toolchain.regression-external-attempt-reference.v1':
         from skill_regression_orchestrator import external_claim
         return external_claim(api,root,plan_,obligation,reference,live=live)
@@ -776,7 +785,8 @@ def claim(api, root, plan_, obligation, reference, *, fresh=False, current_run=N
             if source is not None:
                 old=group;projected_consumer=source;break
     if old is None: reasons.append('origin-obligation-missing')
-    elif not contracts_compatible(api,root,old['input_contract'],current,old['row']): reasons.append('effective-inputs-changed')
+    elif not contracts_compatible(api,target_root or root,old['input_contract'],current,old['row'],
+            producer_root=Path(value['binding']['producer_root'])): reasons.append('effective-inputs-changed')
     if old is not None:
         old_consumer=projected_consumer or next((c for c in old['row']['consumers'] if c['obligation_id']==obligation['obligation_id']),{})
         if old_consumer.get('execution_context',{})!=obligation['execution_context']:
@@ -918,10 +928,35 @@ def _target_files(api,root,row):
     return api.dependency_closure(root,api.files(root,sorted(sources)))
 
 
-def contracts_compatible(api,root,old,current,row):
+def controlled_root_environment_equal(api,producer_root,target_root,old,current):
+    """Verify two sealed digests from the same actual context, varying only root.
+
+    No historical variable value is invented or ignored. The authenticated
+    producer root and the current target must each reproduce their own digest.
+    A real PATH, startup flag, distribution or declared-variable change fails.
+    """
+    import os
+    profile=current.get('profile',{})
+    if (profile.get('execution_mode')!=CONTROLLED_PYTEST or old.get('profile')!=profile
+            or not old.get('complete') or not current.get('complete')):return False
+    before=old.get('environment',{});after=current.get('environment',{})
+    if ({k:v for k,v in before.items() if k!='environment_sha256'}!=
+            {k:v for k,v in after.items() if k!='environment_sha256'}):return False
+    for root,sealed in ((producer_root,before),(target_root,after)):
+        if root is None:return False
+        environment=execution_environment(api,Path(root),profile,os.environ)
+        observed=_id(api,{k:environment.get(k) for k in environment_keys(profile)})
+        if observed!=sealed.get('environment_sha256'):return False
+    return True
+
+
+def contracts_compatible(api,root,old,current,row,*,producer_root=None):
     if old==current:return True
     left={k:v for k,v in old.items() if k not in {'files','cases','target_files','collector_semantics','collector_semantics_version'}}
     right={k:v for k,v in current.items() if k not in {'files','cases','target_files','collector_semantics','collector_semantics_version'}}
+    if left.get('environment')!=right.get('environment') and controlled_root_environment_equal(
+            api,producer_root,root,old,current):
+        left['environment']=right['environment']
     if left!=right or set(old['cases'])!=set(current['cases']):return False
     if any(not case_inputs_equal(old['cases'][k],v) for k,v in current['cases'].items()):return False
     # Full original producer contracts stay sealed. Only the proven target

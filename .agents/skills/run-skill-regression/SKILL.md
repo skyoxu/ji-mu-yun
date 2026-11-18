@@ -30,6 +30,10 @@ Source selection does not require a matching cycle or whole-candidate fingerprin
 related input, environment, coverage, isolation and original raw proofs decide
 applicability. Unknown or changed related inputs require execution; unrelated
 candidate changes do not invalidate a complete target contract.
+For the controlled Python profile, a different repository path is acceptable only when the
+verifier independently reproduces both sealed environment digests using their
+original roots. Actual PATH, declared environment and startup changes still
+refuse reuse; missing old values are never invented.
 Run with an explicit `--new-cycle <name>` for the authorized execution cost domain,
 or `--cycle <existing-name>` to retain its costs and native retry-review chain.
 Source cycles and the destination cost domain are distinct. A new destination
