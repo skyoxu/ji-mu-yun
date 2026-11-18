@@ -6826,7 +6826,7 @@
       {
         "target_id": "target-03a87fbbc3f065fc18e6c0d1b8f0e6ffeca35e46832ce5b9988ecb2c8fa7c242",
         "selector": ".agents/skills/vdd-execution-plan/scripts/tests/test_clarification_state_concurrency.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "private-clarification-cli-fixture.v1",
         "actual_owner": "vdd",
         "required_by": [
           "vdd"
@@ -6844,13 +6844,17 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/vdd-execution-plan/scripts/tests/test_clarification_state_concurrency.py"
           ],
-          "implementation": [],
+          "implementation": [
+            ".agents/skills/vdd-execution-plan/scripts/clarification_state.py"
+          ],
           "fixtures": [],
-          "configuration": [],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -6858,18 +6862,73 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: every CLI operation supplies a caller-generated temporary project and local state. The exact clarification script uses process-local Python standard-library operations and no external authority, live provider or real publication state is accessed.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts/tests",
+              "recursive": false,
+              "kind": "python"
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "examples-controlled-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "environment_keys": [
+            "APPDATA",
+            "HOME",
+            "JIMUYUN_RUN_LEGACY_WORKFLOW_TESTS",
+            "LANG",
+            "LC_ALL",
+            "PYTHONDONTWRITEBYTECODE",
+            "PYTHONIOENCODING",
+            "PYTHONNOUSERSITE",
+            "PYTHONUTF8",
+            "SYSTEMROOT",
+            "TEMP",
+            "TMP",
+            "USERPROFILE",
+            "WINDIR"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts",
+            ".agents/skills/vdd-execution-plan/scripts"
+          ],
+          "reason": "Controlled pytest and its actual Python executable, including environment keys used by the private CLI child and its temporary storage."
         },
         "resource_keys": [],
         "isolation": {
-          "mode": "existing-native-unit",
-          "state_completeness": "unknown",
-          "unknown_targets": "global-serial-barrier"
+          "mode": "owned-native-private-cli-fixture",
+          "state_completeness": "complete",
+          "parallel_safe": false,
+          "historical_owner_scope": "independent-workspace",
+          "reason": "The project, state files and processes are private to the generated fixture."
         },
         "grouping_constraints": {
           "legacy_parallel": false,
@@ -6895,7 +6954,7 @@
       {
         "target_id": "target-2de3d964362a9f42555ac9bdf3a879bda31816fe9746fce95841d4b05d37086c",
         "selector": ".agents/skills/vdd-execution-plan/scripts/tests/test_clarification_state_review_regressions.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "private-clarification-cli-fixture.v1",
         "actual_owner": "vdd",
         "required_by": [
           "vdd"
@@ -6913,13 +6972,17 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/vdd-execution-plan/scripts/tests/test_clarification_state_review_regressions.py"
           ],
-          "implementation": [],
+          "implementation": [
+            ".agents/skills/vdd-execution-plan/scripts/clarification_state.py"
+          ],
           "fixtures": [],
-          "configuration": [],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -6927,18 +6990,73 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: every CLI operation supplies a caller-generated temporary project and local state. The exact clarification script uses process-local Python standard-library operations and no external authority, live provider or real publication state is accessed.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts/tests",
+              "recursive": false,
+              "kind": "python"
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "examples-controlled-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "environment_keys": [
+            "APPDATA",
+            "HOME",
+            "JIMUYUN_RUN_LEGACY_WORKFLOW_TESTS",
+            "LANG",
+            "LC_ALL",
+            "PYTHONDONTWRITEBYTECODE",
+            "PYTHONIOENCODING",
+            "PYTHONNOUSERSITE",
+            "PYTHONUTF8",
+            "SYSTEMROOT",
+            "TEMP",
+            "TMP",
+            "USERPROFILE",
+            "WINDIR"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts",
+            ".agents/skills/vdd-execution-plan/scripts"
+          ],
+          "reason": "Controlled pytest and its actual Python executable, including environment keys used by the private CLI child and its temporary storage."
         },
         "resource_keys": [],
         "isolation": {
-          "mode": "existing-native-unit",
-          "state_completeness": "unknown",
-          "unknown_targets": "global-serial-barrier"
+          "mode": "owned-native-private-cli-fixture",
+          "state_completeness": "complete",
+          "parallel_safe": false,
+          "historical_owner_scope": "independent-workspace",
+          "reason": "The project, state files and processes are private to the generated fixture."
         },
         "grouping_constraints": {
           "legacy_parallel": false,
@@ -15635,7 +15753,7 @@
       {
         "target_id": "target-b1b424068665436c1f933582731baaec5a268f24927b1ae14b0cad6cab6caddc",
         "selector": "scripts/sc/tests/test_skill_replay_process_regressions.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "shared-owned-replay-process-fixture.v1",
         "actual_owner": "toolchain-component",
         "required_by": [
           "quick-dev",
@@ -15664,32 +15782,108 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             "scripts/sc/tests/test_skill_replay_process_regressions.py"
           ],
-          "implementation": [],
+          "implementation": [
+            "scripts/sc/skill_replay_runtime.py",
+            "scripts/sc/skill_replay_windows_job.py"
+          ],
           "fixtures": [],
-          "configuration": [],
-          "data": [],
+          "configuration": [
+            "conftest.py"
+          ],
+          "data": [
+            "scripts/sc/validate_skill_quality.py"
+          ],
           "resolution": [],
           "interpreter_plugins": [],
           "collector_rules": [
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: the module exercises native cleanup and syntax processing with generated local Python commands, private processes and temporary file trees. The only additional repository source read as data is the quality validator. The optional native trace setting is bound in the environment.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/python",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/sc",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/sc/tests",
+              "recursive": false,
+              "kind": "python"
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "examples-controlled-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "environment_keys": [
+            "APPDATA",
+            "HOME",
+            "JIMUYUN_RUN_LEGACY_WORKFLOW_TESTS",
+            "LANG",
+            "LC_ALL",
+            "PYTHONDONTWRITEBYTECODE",
+            "PYTHONIOENCODING",
+            "PYTHONNOUSERSITE",
+            "PYTHONUTF8",
+            "SYSTEMROOT",
+            "TC_D1_NATIVE_TRACE_DIR",
+            "TEMP",
+            "TMP",
+            "USERPROFILE",
+            "WINDIR"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "reason": "Controlled pytest plus the actual inherited native process environment. The optional trace location affects the execution and is bound."
         },
         "resource_keys": [],
         "isolation": {
-          "mode": "existing-native-unit",
-          "state_completeness": "unknown",
-          "unknown_targets": "global-serial-barrier"
+          "mode": "owned-native-process-and-private-fixture",
+          "state_completeness": "complete",
+          "parallel_safe": false,
+          "reason": "Time-sensitive descendant cleanup and local fixture writes. External tracing may introduce shared state, so no independent history owner declaration is made."
         },
         "grouping_constraints": {
           "legacy_parallel": false,
