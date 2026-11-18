@@ -1700,6 +1700,12 @@ def regression_run(api, root, names, selectors, out_name, *, resume_from=None, w
 def _write_ready_measurement(api,root,out,enrolled,pointer,plan_,claims):
     """Publish immutable current measurement as soon as necessary work is ready."""
     if plan_.get('execution_policy'):return  # New modes produce reviewed candidates only.
+    measured=_ready_measurement(api,root,out,enrolled,pointer,plan_,claims)
+    if measured is not None and not (out/'measurement.json').exists():api.atomic(out/'measurement.json',measured)
+
+
+def _ready_measurement(api,root,out,enrolled,pointer,plan_,claims):
+    """ADR-0041: assemble verified coverage without publication or execution."""
     if plan_['unknown_selectors']:return
     required={k:v for k,v in claims.items() if plan_['obligations'][k]['required']}
     coverage={'schema':evidence.COVERAGE,'plan':plan_,'candidate_sha256':api.digest(api.wire(enrolled)),
@@ -1715,7 +1721,6 @@ def _write_ready_measurement(api,root,out,enrolled,pointer,plan_,claims):
     evidence.verify_coverage(api,root,coverage,enrolled)
     if enrolled!=api.candidate(root,list(enrolled['skills'])) or (pointer!=api.current(root) and not _published_run(api,root,out,enrolled)):
         api.fail('regression-current-identity-changed-before-measurement')
-    if (out/'measurement.json').exists():return
     increments={};bindings=api._publication_bindings(root,enrolled)
     for name in enrolled['skills']:
         ref=(pointer or {}).get('platforms',{}).get(api.platform_key(),{}).get(name)
@@ -1734,7 +1739,7 @@ def _write_ready_measurement(api,root,out,enrolled,pointer,plan_,claims):
     measured={'schema':evidence.MEASUREMENT,'candidate':enrolled,'predecessor':pointer,'bootstrap':False,
         'increments':increments,'history':None,'units':units,'coverage':coverage}
     if bindings:measured['derived_publications']=bindings
-    api.atomic(out/'measurement.json',measured)
+    return measured
 
 
 def _scope_overlaps(left,right):

@@ -1888,3 +1888,25 @@ validator-owned constants. Shared Git storage and nested roots refuse. Existing
 refs are never reset; HEAD and worktree bytes remain unchanged. Ordinary preflight
 is read-only except private bounded probe scratch. No fetch, merge, automatic
 install, global environment change, source receipt rewrite or admission is granted.
+
+### Explicit reviewed measurement materialization (2026-11-18)
+
+`orchestrate-materialize --result <result> --review <review> --out <new-output>`
+is an explicit evidence-only bridge from a completed clean/reuse candidate to the
+existing v2 measurement contract. Ordinary execution and `orchestrate-review`
+remain non-publishing; their automatic-measurement boundary stays in place.
+The bridge reuses the current candidate review, complete required-consumer
+coverage, native attempt, lineage, predecessor, transition and derived-publication
+checks. It cannot concatenate arbitrary run claims, waive unknown dependencies,
+promote failures, change producer membership or grant workflow authority.
+
+The measurement retains hashed result/review/run references and the original
+coverage and attempt provenance, including environment facts and failure history.
+Native report/request/exit transport copies retain exact source bytes and nonce;
+external references resolve through the existing original-root validator. The
+existing `admit` entry rechecks reviewed provenance and original native proof.
+Output must be a new directory under `logs`; prior output is never overwritten.
+First admission requires explicit `--bootstrap` and the existing empty-store,
+all-subject and source-history checks. Existing predecessors retain normal
+transition checks. Materialization grants no admission or component qualification.
+Publication remains a separate explicit operation with all existing validations.

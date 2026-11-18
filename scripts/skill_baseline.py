@@ -2336,6 +2336,9 @@ def admit_measurement(root, measurement_path):
     if coverage:
         from skill_baseline_evidence import verify_coverage
         verify_coverage(sys.modules[__name__],root,coverage,enrolled)
+        if coverage['plan'].get('execution_policy'):
+            from skill_regression_modes import verify_materialization
+            verify_materialization(sys.modules[__name__],root,value)
     continued_units = value['units'] if coverage else None
     if not value.get('continuation') and not coverage:
         if path(root, 'logs/frozen-regression-origins/' + digest(wire({'candidate': enrolled, 'platform': platform_key()})) + '.json', exists=False).exists():
@@ -2391,7 +2394,7 @@ def admit_measurement(root, measurement_path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['candidate', 'test', 'check', 'admit', 'plan', 'status', 'run', 'resume', 'control', 'orchestrate-plan', 'orchestrate-run', 'orchestrate-review', 'recover', 'preflight'])
+    parser.add_argument('action', choices=['candidate', 'test', 'check', 'admit', 'plan', 'status', 'run', 'resume', 'control', 'orchestrate-plan', 'orchestrate-run', 'orchestrate-review', 'orchestrate-materialize', 'recover', 'preflight'])
     parser.add_argument('--prepare-git-from',type=Path)
     parser.add_argument('--skill', default='all', help='Registered subject ID, or all current subjects.')
     parser.add_argument('--candidate', type=Path)
@@ -2456,7 +2459,7 @@ def main():
             from skill_baseline_recovery import recover
             result=recover(sys.modules[__name__],args.run)
         elif args.action.startswith('orchestrate-'):
-            if args.action=='orchestrate-review' or (args.mode or 'clean')=='clean':
+            if args.action in {'orchestrate-review','orchestrate-materialize'} or (args.mode or 'clean')=='clean':
                 import skill_regression_modes as orchestrator
             else:
                 import skill_regression_orchestrator as orchestrator
@@ -2468,6 +2471,14 @@ def main():
             elif args.action=='orchestrate-review':
                 if not args.result or not args.review:fail('regression-result-and-review-required')
                 result=orchestrator.review(api,ROOT,args.result,args.review)
+            elif args.action=='orchestrate-materialize':
+                if not args.result or not args.review or not args.out:fail('regression-result-review-and-output-required')
+                if any((args.target,args.mode,args.source_run,args.cycle,args.new_cycle,args.resume_from,args.fresh_baseline,
+                        args.retry_target,args.retry_review,args.frozen_session,args.frozen_target,args.frozen_inputs,
+                        args.component,args.enroll,args.defer_admission,args.diagnostic_target,args.resource_recovery,
+                        args.run,args.control,args.candidate,args.measurement,args.no_batch)) or args.workers is not None:
+                    fail('regression-materialization-options-conflict')
+                result=orchestrator.materialize(api,ROOT,args.result,args.review,args.out,bootstrap=args.bootstrap)
             else:
                 if any((args.resume_from,args.fresh_baseline,args.retry_target,args.frozen_session,
                         args.frozen_target,args.frozen_inputs,args.component,args.bootstrap,args.enroll,

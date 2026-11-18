@@ -2220,3 +2220,129 @@ def test_primary_measurement_publication_has_durable_backing_state(tmp_path,monk
         ['tests/test_feature.py::test_alpha','tests/test_feature.py::test_beta'],
         'logs/publish-state',workers=1)
     assert result['status']=='ready' and len(observed)==1
+
+
+@pytest.fixture(scope='module')
+def reviewed_materialization_source(tmp_path_factory):
+    """ADR-0041: real two-consumer reuse of immutable external native proof."""
+    from scripts.tests.test_skill_regression_orchestrator import external_target,TARGETS
+    source,root,_=external_target(tmp_path_factory.mktemp('materialization'))
+    history=baseline.read_json(source/baseline.policy(source)['bootstrap_history'])
+    for row in history['skills'].values():
+        ref=row['source_analysis'];raw=(source/ref['path']).read_bytes()
+        assert baseline.digest(raw)==ref['sha256']
+        destination=root/ref['path'];destination.parent.mkdir(parents=True,exist_ok=True)
+        destination.write_bytes(raw)
+    before={p:p.read_bytes() for p in (source/'logs').rglob('*') if p.is_file()}
+    result=invoke(root,'orchestrate-run','--mode','reuse','--workers','1','--new-cycle','consumer',
+        '--out','logs/consumer','--evidence-root',str(source),
+        *[a for t in TARGETS for a in ['--target',t]])
+    assert json.loads(result.stdout.splitlines()[-1])['status']=='review-required',result.stdout+result.stderr
+    location='logs/consumer/orchestration-result.json';value=baseline.read_json(root/location)
+    state=baseline.read_json(root/value['run'])
+    assert state['metrics']['process_starts']==0 and len(state['claims'])==4
+    record={'schema':'toolchain.regression-orchestration-review.v1','authorizes':[],
+        'plan_id':value['plan_id'],'result_sha256':baseline.digest((root/location).read_bytes()),
+        'git_head':value['git']['head'],'decision':'accept-candidate',
+        'reviewer':{'kind':'llm','model':'controlled-fixture','run_reference':'fixture-only'},
+        'rationale':'Exercise provenance validation; no production approval claimed.',
+        'obligations':sorted(state['plan']['obligations'])}
+    put(root,'logs/review.json',json.dumps(record))
+    yield source,root,location,state,before
+    assert all(p.read_bytes()==raw for p,raw in before.items())
+    assert baseline.current(root) is None and not (root/baseline.COMPONENT_STORE).exists()
+
+
+def test_reviewed_materialization_real_cli_external_proofs_and_admit_validation(
+        reviewed_materialization_source,monkeypatch):
+    source,root,location,state,before=reviewed_materialization_source
+    result=invoke(root,'orchestrate-materialize','--result',location,'--review','logs/review.json',
+                  '--out','logs/materialized-positive','--bootstrap')
+    assert result.returncode==0,result.stdout+result.stderr
+    response=json.loads(result.stdout);assert response['status']=='measured-only' and response['authorizes']==[]
+    measurement=baseline.read_json(root/response['measurement'])
+    assert set(measurement['units'])=={'quick-dev','vdd'}
+    assert sum(map(len,measurement['units'].values()))==4
+    assert all(c['historical_evidence_root']==str(source) for c in measurement['coverage']['claims'].values())
+    assert baseline.current(root) is None
+    calls=[]
+    def intercept(*args,**kwargs):
+        calls.append((args,kwargs));return {'status':'validated-without-publication'}
+    monkeypatch.setattr(baseline,'publish_admission',intercept)
+    assert baseline.admit_measurement(root,response['measurement'])['status']=='validated-without-publication'
+    assert len(calls)==1 and all(p.read_bytes()==raw for p,raw in before.items())
+
+
+def test_reviewed_clean_materialization_requires_full_scope_and_keeps_automatic_boundary(tmp_path):
+    from scripts.tests.test_skill_regression_orchestrator import fixture,command,TARGETS
+    from skill_regression_modes import materialize
+    root=fixture(tmp_path/'repo')
+    for label,targets in [('partial',TARGETS[:1]),('complete',TARGETS)]:
+        result=invoke(root,'orchestrate-run','--mode','clean','--workers','1',
+            '--new-cycle',label,'--out','logs/'+label,*[a for t in targets for a in ['--target',t]])
+        assert json.loads(result.stdout.splitlines()[-1])['status']=='review-required',result.stdout+result.stderr
+        location='logs/'+label+'/orchestration-result.json';value=baseline.read_json(root/location)
+        state=baseline.read_json(root/value['run'])
+        assert not (root/'logs'/label/'native/measurement.json').exists()
+        record={'schema':'toolchain.regression-orchestration-review.v1','authorizes':[],
+            'plan_id':value['plan_id'],'result_sha256':baseline.digest((root/location).read_bytes()),
+            'git_head':value['git']['head'],'decision':'accept-candidate',
+            'reviewer':{'kind':'llm','model':'controlled-fixture','run_reference':'fixture-only'},
+            'rationale':'Validate exact native scope without production admission.',
+            'obligations':sorted(state['plan']['obligations'])}
+        review='logs/'+label+'-review.json';put(root,review,json.dumps(record))
+        output='logs/'+label+'-measurement'
+        if label=='partial':
+            with pytest.raises(ValueError,match='incomplete-coverage'):
+                materialize(baseline,root,location,review,output,bootstrap=True)
+            assert not (root/output).exists()
+        else:
+            measured=materialize(baseline,root,location,review,output,bootstrap=True)
+            assert measured['status']=='measured-only'
+            assert len(baseline.read_json(root/measured['measurement'])['coverage']['claims'])==4
+        assert baseline.current(root) is None
+
+
+@pytest.mark.parametrize('fault',['review','claim','candidate','source-proof','existing','outside','missing-bootstrap'])
+def test_reviewed_materialization_refuses_invalid_sources_without_output(reviewed_materialization_source,fault):
+    from skill_regression_modes import materialize
+    source,root,location,state,_=reviewed_materialization_source
+    saved={};output='logs/materialize-refused-'+fault
+    try:
+        if fault=='review':file=root/'logs/review.json';raw=b'{}'
+        elif fault=='claim':
+            file=root/'logs/consumer/native/run.json';value=baseline.read_json(file)
+            next(iter(value['claims'].values()))['evidence_state']='failed';raw=baseline.wire(value)
+        elif fault=='candidate':file=root/'shared.py';raw=b'VALUE=42\n'
+        elif fault=='source-proof':
+            ref=next(iter(state['claims'].values()))['attempt']['reference']
+            import skill_baseline_evidence as evidence
+            attempt=evidence.verify_attempt(baseline,source,ref)
+            file=source/attempt['artifacts']['case-report.json']['path'];raw=b'{}'
+        elif fault=='existing':(root/output).mkdir();file=None
+        elif fault=='outside':output='forbidden-output';file=None
+        else:file=None
+        if file is not None:saved[file]=file.read_bytes();file.write_bytes(raw)
+        with pytest.raises((ValueError,KeyError)):
+            materialize(baseline,root,location,'logs/review.json',output,bootstrap=fault!='missing-bootstrap')
+        if fault!='existing':assert not (root/output).exists()
+        assert baseline.current(root) is None
+    finally:
+        for file,raw in saved.items():file.write_bytes(raw)
+
+
+@pytest.mark.parametrize('fault',['binding-removed','review-changed','transport-changed'])
+def test_reviewed_measurement_admit_revalidates_provenance_without_publishing(
+        reviewed_materialization_source,monkeypatch,fault):
+    from skill_regression_modes import materialize
+    _,root,location,_,_=reviewed_materialization_source
+    result=materialize(baseline,root,location,'logs/review.json','logs/materialized-'+fault,bootstrap=True)
+    file=root/result['measurement'];value=baseline.read_json(file);review=root/'logs/review.json';original=review.read_bytes()
+    monkeypatch.setattr(baseline,'publish_admission',lambda *a,**k:pytest.fail('invalid measurement reached publisher'))
+    try:
+        if fault=='binding-removed':del value['reviewed_materialization'];file.write_bytes(baseline.wire(value))
+        elif fault=='review-changed':review.write_bytes(b'{}')
+        else:(root/value['units']['vdd'][0]['source']).write_bytes(b'{}')
+        with pytest.raises(ValueError):baseline.admit_measurement(root,result['measurement'])
+        assert baseline.current(root) is None
+    finally:review.write_bytes(original)
