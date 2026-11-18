@@ -1971,6 +1971,21 @@ repeated authentication of its later references. Those references are explicitly
 not evaluated, never marked compatible or passed. This is not a persistent trust
 cache: the final all-root resource pass and execution/review rechecks remain live.
 
+### Fresh staged sharing for an explicitly authorized round
+
+The canonical owner accepts `fresh-shared` as a distinct mode. It plans
+separate first and second consumer groups, uses a new finite cycle and rejects
+prior run, prior cycle, legacy and external evidence sources. Reviewed complete
+same-selector groups without external services, dynamic inputs or shared
+mutable resources may nominate the first consumer as a same-run producer.
+Stages drain in their deterministic order. Only an authenticated, passing
+native attempt from this exact run, candidate and plan may satisfy the next
+consumer. A failed or unavailable transfer leaves the second physical job
+eligible for dispatch under its original independent group budget. The proof
+retains the original consumer membership, identifies the equivalent receiving
+obligation and counts same-run reuse independently of historical adoption.
+The existing clean and historical reuse modes retain their own boundaries.
+
 ### Explicit reviewed measurement materialization (2026-11-18)
 
 `orchestrate-materialize --result <result> --review <review> --out <new-output>`

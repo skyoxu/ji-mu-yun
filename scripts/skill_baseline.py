@@ -2419,7 +2419,7 @@ def main():
     parser.add_argument('--no-batch', action='store_true')
     parser.add_argument('--fresh-baseline', action='store_true', help='New run only: execute eligible targets now; resume inherits only this baseline completed proof.')
     parser.add_argument('--new-cycle', help='New run only: named independent bounded verification cycle; preserves all historical results and costs.')
-    parser.add_argument('--mode', choices=['clean','reuse'])
+    parser.add_argument('--mode', choices=['clean','fresh-shared','reuse'])
     parser.add_argument('--cycle', help='Continue one explicit existing cycle in new reuse mode; never reset its costs.')
     parser.add_argument('--source-run', action='append', help='Explicit terminal evidence source for reuse mode.')
     parser.add_argument('--evidence-root', action='append', type=Path, help='Original repository root of readonly registered historical evidence; reuse plan or run.')
@@ -2465,7 +2465,7 @@ def main():
             from skill_baseline_recovery import recover
             result=recover(sys.modules[__name__],args.run)
         elif args.action.startswith('orchestrate-'):
-            if args.action in {'orchestrate-review','orchestrate-materialize'} or (args.mode or 'clean')=='clean':
+            if args.action in {'orchestrate-review','orchestrate-materialize'} or args.mode!='reuse':
                 import skill_regression_modes as orchestrator
             else:
                 import skill_regression_orchestrator as orchestrator

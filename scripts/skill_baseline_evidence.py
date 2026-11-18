@@ -528,7 +528,8 @@ def plan(api, root, names, selectors=None, *, workers=3, batch=True, execution_p
         validate_execution_policy(api, execution_policy, names)
     if reuse_evidence_roots and (not execution_policy or execution_policy['mode']!='reuse'):
         api.fail('regression-external-reference-reuse-only')
-    clean = execution_policy is not None and execution_policy['mode']=='clean'
+    mode = (execution_policy or {}).get('mode')
+    clean = mode in {'clean','fresh-shared'}
     registered = api.registered_skills(root)
     if not names or not set(names)<=set(registered): api.fail('regression-unknown-consumer')
     rows = sorted(catalog_rows(api,root,names),key=lambda r:r['target_id'])
@@ -561,7 +562,7 @@ def plan(api, root, names, selectors=None, *, workers=3, batch=True, execution_p
                 'resource_keys':row.get('resource_keys'),'grouping_constraints':row.get('grouping_constraints')}
         from skill_baseline_native_bridge import current_equivalence, BLOCKER
         native_blocker=None
-        try:native_equivalence=None if inputs_unavailable(api,contract) else current_equivalence(api,root,row,contract)
+        try:native_equivalence=None if mode=='fresh-shared' or inputs_unavailable(api,contract) else current_equivalence(api,root,row,contract)
         except (ValueError,OSError,KeyError,TypeError) as error:
             native_equivalence=None
             native_blocker={'schema':BLOCKER,'reasons':[str(error)],'authorizes':[]}
@@ -578,6 +579,7 @@ def plan(api, root, names, selectors=None, *, workers=3, batch=True, execution_p
             if native_equivalence and not clean:physical[gid]['bridge_equivalence']=native_equivalence
             if native_blocker:physical[gid]['bridge_blocker']=native_blocker
     batches = []
+    shareable = {}
     for gid,group in sorted(physical.items()):
         row = group['row']; isolation = row.get('isolation',{}); constraints=row.get('grouping_constraints',{})
         if inputs_unavailable(api,group['input_contract']):
@@ -587,7 +589,14 @@ def plan(api, root, names, selectors=None, *, workers=3, batch=True, execution_p
             rejections.append({'selector':group['selector'],'group_id':gid,'reason':'unsupported-execution-context'})
             continue
         from skill_baseline_native_bridge import descriptors, related
-        bridge_scope=any(related(d,selector=group['selector'],target_ids={row['target_id']}) for d in descriptors(api,root))
+        bridge_scope=mode!='fresh-shared' and any(related(d,selector=group['selector'],target_ids={row['target_id']})
+            for d in descriptors(api,root))
+        declaration=group['input_contract'].get('declaration',{})
+        if (mode=='fresh-shared' and group['input_contract']['complete'] and not bridge_scope
+                and not group.get('bridge_blocker') and isolation.get('state_completeness')=='complete'
+                and declaration.get('services')==[] and declaration.get('dynamic_inputs')==[]
+                and not row.get('resource_keys') and obligations[group['members'][0]]['required']):
+            shareable.setdefault(row['target_id'],[]).append(group['members'][0])
         compatible = (batch and not bridge_scope and group['input_contract']['complete'] and
             isolation.get('state_completeness')=='complete' and constraints.get('batch')=='compatible'
             and constraints.get('order_independent') is True and not row.get('resource_keys'))
@@ -614,6 +623,14 @@ def plan(api, root, names, selectors=None, *, workers=3, batch=True, execution_p
         'workers':workers,'obligations':obligations,'physical_groups':physical,'batches':batches,
         'rejections':rejections,'status':'blocked' if unknown else 'planned','authorizes':[]}
     if execution_policy:result['execution_policy']=execution_policy
+    if mode=='fresh-shared':
+        stage_order=execution_policy['consumer_order']
+        sources={}
+        for members in shareable.values():
+            ordered=sorted(members,key=lambda oid:stage_order.index(obligations[oid]['consumer']))
+            if ordered and obligations[ordered[0]]['consumer']==stage_order[0]:
+                sources.update({oid:ordered[0] for oid in ordered[1:]})
+        result['same_run_sources']=sources
     if verification_cycle is not None:result['verification_cycle']=verification_cycle
     if reuse_evidence_roots:result['reuse_evidence_roots']=sorted({str(Path(p).resolve()) for p in reuse_evidence_roots})
     result['coverage_request_id']=_id(api,result)
@@ -795,6 +812,9 @@ def _execution_isolation(isolation):
 
 
 def claim(api, root, plan_, obligation, reference, *, fresh=False, current_run=None, live=False, target_root=None):
+    same_run_mode=plan_.get('execution_policy',{}).get('mode')=='fresh-shared'
+    if same_run_mode and reference.get('schema'):
+        api.fail('regression-fresh-shared-original-must-be-native')
     if reference.get('schema')=='toolchain.regression-external-attempt-reference.v1':
         from skill_regression_orchestrator import external_claim
         return external_claim(api,root,plan_,obligation,reference,live=live)
@@ -811,6 +831,7 @@ def claim(api, root, plan_, obligation, reference, *, fresh=False, current_run=N
     fresh=bool(current_run and value['binding'].get('run_id')==current_run['run_id']
         and value['binding']['candidate_sha256']==current_run['candidate_sha256']
         and value['binding']['coverage_request_id']==plan_['coverage_request_id'])
+    if same_run_mode and not fresh:api.fail('regression-fresh-shared-original-must-be-current-run')
     old=next((g for g in value['groups'].values() if obligation['obligation_id'] in g['members']),None)
     reasons=[]
     if live and plan_.get('execution_policy',{}).get('mode')=='reuse':
@@ -834,12 +855,14 @@ def claim(api, root, plan_, obligation, reference, *, fresh=False, current_run=N
             if not native_frozen:reasons.append('frozen-current-context-changed')
             if live and 'execution_stability' not in value:
                 reasons.append('frozen-current-end-boundary-missing')
-    if old is None and plan_.get('execution_policy',{}).get('mode')=='reuse' and current['complete']:
+    source_id=plan_.get('same_run_sources',{}).get(obligation['obligation_id']) if same_run_mode else None
+    if old is None and current['complete'] and (source_id or plan_.get('execution_policy',{}).get('mode')=='reuse'):
         # ADR-0041: derive applicability; never rewrite the producer's membership.
         for group in value['groups'].values():
             if (group['row']['target_id']!=obligation['target_id'] or group['selector']!=obligation['selector']
                     or not group['input_contract']['complete']):continue
             source=next((c for c in group['row']['consumers'] if c['obligation_id'] in group['members']
+                and (source_id is None or c['obligation_id']==source_id)
                 and c.get('execution_context',{})==obligation['execution_context']),None)
             if source is not None:
                 old=group;projected_consumer=source;break
@@ -902,7 +925,8 @@ def claim(api, root, plan_, obligation, reference, *, fresh=False, current_run=N
         cause=owner if owner in {'mixed','unknown'} else ('skill' if owner==obligation['consumer']
             else 'component' if owner in {'shared','toolchain-component'} or obligation['role']=='component' else 'unknown')
     result={'schema':'toolchain.skill-regression-claim.v3','coverage_request_id':plan_['coverage_request_id'],
-        'obligation_id':obligation['obligation_id'],'origin':'fresh' if fresh else 'reused',
+        'obligation_id':obligation['obligation_id'],'origin':'same-run-reused' if same_run_mode and projected_consumer else
+            'fresh' if fresh else 'reused',
         'attempt':reference,'attempt_id':value['binding']['attempt_id'],
         'input_contract_sha256':_id(api,current), 'nodes':projected['nodes'],
         'phase_count':len(projected['phases']), 'evidence_state':('failed' if reasons==['failed'] else 'incomplete') if reasons else 'passed',
@@ -940,13 +964,15 @@ def verify_coverage(api, root, value, enrolled, *, live=True):
                      reuse_evidence_roots=plan_.get('reuse_evidence_roots',()))
         required_now={k:o for k,o in current['obligations'].items() if o['required']}
         required_then={k:o for k,o in obligations.items() if o['required']}
-        if required_now!=required_then:api.fail('regression-current-inputs-changed')
+        if required_now!=required_then or current.get('same_run_sources')!=plan_.get('same_run_sources'):
+            api.fail('regression-current-inputs-changed')
     for oid,item in value['claims'].items():
         actual=claim(api,root,plan_,obligations[oid],item['attempt'],current_run=current_run,live=live)
         if actual!=item or actual['evidence_state']!='passed':api.fail('regression-claim-invalid:'+oid)
         from skill_baseline_continuation import verify_lineage_claim
         verify_lineage_claim(api,root,obligations[oid],item,live=live,
-            sealed=None if live else value['lineages'][obligations[oid]['target_id']])
+            sealed=None if live else value['lineages'][obligations[oid]['target_id']],
+            separate_members=plan_.get('execution_policy',{}).get('mode')=='fresh-shared')
     return value
 
 

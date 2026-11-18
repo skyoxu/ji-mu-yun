@@ -1071,7 +1071,7 @@ def _verify_lineage_budgets(api,root,history,target_id,*,live=True):
     return original
 
 
-def verify_lineage_claim(api, root, obligation, item, *, live=True, sealed=None):
+def verify_lineage_claim(api, root, obligation, item, *, live=True, sealed=None,separate_members=False):
     """A later failure/unknown beats an earlier green; no candidate reset."""
     if item['attempt'].get('schema')=='toolchain.regression-external-attempt-reference.v1':
         from skill_regression_orchestrator import original_reference,guard_reuse_history
@@ -1094,11 +1094,16 @@ def verify_lineage_claim(api, root, obligation, item, *, live=True, sealed=None)
         verify(api,root,legacy)
         if live:idle(api,root,legacy)
     original=_verify_lineage_budgets(api,root,history,obligation['target_id'],live=live)
+    if separate_members and cycle and cycle.get('budget_unit')=='obligation-group.v1' and any(
+            row['state']!='passed' for row in rows):
+        member=item.get('equivalent_source_obligation',obligation['obligation_id'])
+        rows=[row for row in rows if any(member in group['members'] for group in
+            evidence.verify_attempt(api,root,row['reference'])['groups'].values())]
     matching=[i for i,row in enumerate(rows) if row['attempt_id']==item['attempt_id']]
     if not matching and not legacy_success:api.fail('regression-claim-lineage-missing')
     position=matching[-1] if matching else -1
     if any(row['state']!='passed' for row in rows[position+1:]):api.fail('regression-later-failure-or-unknown')
-    closed=_reviewed_prefix(api,root,history,live=live)
+    closed=_reviewed_prefix(api,root,history,live=live) if rows is history['attempts'] else 0
     if (legacy and not closed) or any(r['state']!='passed' for r in rows[closed:]):
         if len(rows)<(2 if legacy else 3) or [r['state'] for r in rows[-2:]]!=['passed','passed']:
             api.fail('regression-two-confirmations-required')
@@ -1219,14 +1224,15 @@ def regression_run(api, root, names, selectors, out_name, *, resume_from=None, w
     from contextlib import ExitStack
     from skill_baseline_scheduler import LEASES, budget_lease, execute, inherit_owner_leases
     root=Path(root)
+    mode=(execution_policy or {}).get('mode')
     if execution_policy is not None:
         from skill_regression_modes import git_state,validate_execution_policy
         validate_execution_policy(api,execution_policy,names)
         checkout=git_state(api,root,require_clean=execution_policy['mode']=='reuse')
         if expected_checkout is not None and checkout!=expected_checkout:api.fail('regression-orchestration-checkout-changed')
         if resume_from or bool(new_cycle)==bool(existing_cycle):api.fail('regression-orchestration-cycle-required')
-        if execution_policy['mode']=='clean' and existing_cycle:api.fail('regression-clean-requires-new-cycle')
-        if execution_policy['mode']=='clean' and reuse_references:api.fail('regression-clean-forbids-evidence-sources')
+        if mode in {'clean','fresh-shared'} and existing_cycle:api.fail('regression-'+mode+'-requires-new-cycle')
+        if mode in {'clean','fresh-shared'} and reuse_references:api.fail('regression-'+mode+'-forbids-evidence-sources')
     elif reuse_references or expected_checkout is not None or existing_cycle:api.fail('regression-orchestration-policy-required')
     if reuse_evidence_roots:
         if not execution_policy or execution_policy['mode']!='reuse':api.fail('regression-external-reference-reuse-only')
@@ -1291,6 +1297,9 @@ def regression_run(api, root, names, selectors, out_name, *, resume_from=None, w
         'claims':claims,'attempts':new_attempts,'process_owner':{'pid':os.getpid(),'state':'not-started','processes_started':0},
         'notifications':{'delivery':'not-configured','fallback_interval_seconds':300,'ready_event_id':None},
         'upload':{'status':'not-applicable','reason':'No upload chain exists'},'authorizes':[]}
+    control_timing={'run_state_write_seconds':0.0,'result_processing_inclusive_seconds':0.0,
+                    'attempt_and_lineage_inclusive_seconds':0.0,
+                    'observer_seconds':0.0}
     def save():
         state['views'],ready=_result_views(plan_,claims)
         ready=ready and not plan_['unknown_selectors']
@@ -1302,7 +1311,9 @@ def regression_run(api, root, names, selectors, out_name, *, resume_from=None, w
                 'run_origin':_reference(api,root,out/'run-origin.json'),'policy':api.policy(root),'claims':{k:v for k,v in claims.items() if plan_['obligations'][k]['required']},
                 'lineages':{tid:read_lineage(tid) for tid in {o['target_id'] for o in plan_['obligations'].values() if o['required']}},'authorizes':[]})
         # ADR-0041: persist backing claims before advertising their measurement.
+        started=time.monotonic()
         api.atomic(out/'run.json',state,replace=(out/'run.json').exists())
+        control_timing['run_state_write_seconds']+=time.monotonic()-started
         if ready and not execution_policy:_write_ready_measurement(api,root,out,enrolled,pointer,plan_,claims)
     # The controller claim is never stolen by PID or time. A crash keeps it.
     state['views'],_=_result_views(plan_,claims)
@@ -1423,7 +1434,7 @@ def regression_run(api, root, names, selectors, out_name, *, resume_from=None, w
                     except (ValueError,OSError,KeyError,TypeError):
                         continue
         save();state['state']='running';save()
-        jobs=[]
+        dispatch_started=time.monotonic();jobs=[]
         for entry in plan_['batches']:
             pending=[gid for gid in entry['groups'] if groups[gid]['row']['target_id'] not in blocked_tids and any(oid not in claims for oid in groups[gid]['members'])]
             if not pending:continue
@@ -1513,18 +1524,36 @@ def regression_run(api, root, names, selectors, out_name, *, resume_from=None, w
             value=api.read_json(p)
             if value.get('run_id')!=run_id or value.get('action') not in {'pause','cancel'}:return 'cancel'
             return value['action']
+        control_timing['dispatch_preparation_seconds']=time.monotonic()-dispatch_started
         coordinator_acquisitions=LEASES.get()
+        same_run_sources=plan_.get('same_run_sources',{})
         def worker(job,slot):
+            input_started=time.monotonic()
             try:
                 # Recheck before any native reservation. A missing member cannot
                 # suppress independent members of its previously planned batch.
                 job['unavailable_groups']={}
+                job['same_run_claims']={}
                 for gid,group in list(job['groups'].items()):
                     current=evidence.input_contract(api,root,group['row'])
                     if evidence.inputs_unavailable(api,current):
                         job['unavailable_groups'][gid]={'group':group,'input_contract':current}
                         del job['groups'][gid]
-                if job['unavailable_groups']:
+                        continue
+                    oid=group['members'][0]
+                    source=claims.get(same_run_sources.get(oid),{})
+                    if source.get('origin')=='fresh' and source.get('evidence_state')=='passed':
+                        try:
+                            item=evidence.claim(api,root,plan_,plan_['obligations'][oid],source['attempt'],
+                                current_run=origin,live=True)
+                            if item['evidence_state']=='passed' and item['origin']=='same-run-reused':
+                                verify_lineage_claim(api,root,plan_['obligations'][oid],item,separate_members=True)
+                                job['same_run_claims'][oid]=item
+                                del job['groups'][gid]
+                        except (ValueError,OSError,KeyError,TypeError):
+                            # The second consumer retains its own dispatch and budget when proof cannot transfer.
+                            pass
+                if job['unavailable_groups'] or job['same_run_claims']:
                     if not job['groups']:return {'unavailable':True}
                     job['keys']={gid:key for gid,key in job['keys'].items() if gid in job['groups']}
                     job['selectors']=list(dict.fromkeys(g['selector'] for g in job['groups'].values()))
@@ -1560,6 +1589,7 @@ def regression_run(api, root, names, selectors, out_name, *, resume_from=None, w
                     job['binding']['linked_budget_remaining'][key]=1800-sum(b['spent'] for b in banks)
             except (ValueError,OSError,KeyError,TypeError) as error:
                 return {'blocked':str(error),'resource_keys':[]}
+            finally:job['input_preparation_seconds']=time.monotonic()-input_started
             repository_scoped=any(g['row'].get('isolation',{}).get('fixture_location')=='repository'
                 for g in job['groups'].values())
             with owned_native_scratch(api,root,job['directory'],job['binding'],repository_scoped=repository_scoped) as scratch:
@@ -1591,6 +1621,7 @@ def regression_run(api, root, names, selectors, out_name, *, resume_from=None, w
                             api.atomic(job['directory']/'controller-error.json',{'type':type(error).__name__,'message':str(error)})
                 return job['directory']
         def completed(job,directory):
+            claims.update(job.get('same_run_claims',{}))
             for item in job.get('unavailable_groups',{}).values():
                 for oid in item['group']['members']:
                     claims[oid]=evidence.unavailable_claim(api,{**plan_['obligations'][oid],'input_contract':item['input_contract']})
@@ -1623,6 +1654,7 @@ def regression_run(api, root, names, selectors, out_name, *, resume_from=None, w
             if 'input-stability.json' in references:
                 value['execution_stability']=_read(api,root,references['input-stability.json'])
             api.atomic(directory/'attempt.json',value);ref=_reference(api,root,directory/'attempt.json')
+            authentication_started=time.monotonic()
             observation=None
             try:
                 evidence.verify_attempt(api,root,ref)
@@ -1660,10 +1692,11 @@ def regression_run(api, root, names, selectors, out_name, *, resume_from=None, w
                         continue
                     item=evidence.claim(api,root,plan_,plan_['obligations'][oid],ref,current_run=origin,live=True)
                     if item['evidence_state']=='passed':
-                        try:verify_lineage_claim(api,root,plan_['obligations'][oid],item)
+                        try:verify_lineage_claim(api,root,plan_['obligations'][oid],item,separate_members=mode=='fresh-shared')
                         except ValueError as error:
                             item.update(evidence_state='incomplete',reasons=[str(error)],next_action='confirm-and-review-original-failure')
                     claims[oid]=item
+            control_timing['attempt_and_lineage_inclusive_seconds']+=time.monotonic()-authentication_started
             save()
         # ADR-0041: legacy selector priorities apply only to eligible whole batches.
         priorities={selector:index for index,selector in enumerate(
@@ -1671,11 +1704,21 @@ def regression_run(api, root, names, selectors, out_name, *, resume_from=None, w
         independent=sorted((j for j in jobs if j['parallel'] and
             all(selector in priorities for selector in j['selectors'])),
             key=lambda j:min(priorities[selector] for selector in j['selectors']))
-        summary=execute(jobs,worker,completed,workers=workers,
+        def timed_completed(job,output):
+            started=time.monotonic()
+            try:completed(job,output)
+            finally:control_timing['result_processing_inclusive_seconds']+=time.monotonic()-started
+        def timed_observe(trigger):
+            started=time.monotonic()
+            try:regression_observe(api,root,(out/'run.json').relative_to(root).as_posix(),trigger)
+            finally:control_timing['observer_seconds']+=time.monotonic()-started
+        summary=execute(jobs,worker,timed_completed,workers=workers,
             parallel_targets=[j['target'] for j in jobs if j['parallel']],
             independent_targets=[j['target'] for j in independent],
             stage_order=execution_policy['consumer_order'] if execution_policy else None,
-            control=control,observe=lambda trigger:regression_observe(api,root,(out/'run.json').relative_to(root).as_posix(),trigger))
+            control=control,observe=timed_observe)
+        control_timing['worker_input_preparation_sum_seconds']=sum(job.get('input_preparation_seconds',0) for job in jobs)
+        summary['control_timing']={k:round(v,6) for k,v in control_timing.items()}
         # Metrics count actual owner observations, never authenticate missing context.
         physical=physical_observations
         unique_reused={c['attempt_id'] for c in claims.values() if c['origin']=='reused'}
@@ -1692,6 +1735,8 @@ def regression_run(api, root, names, selectors, out_name, *, resume_from=None, w
             phase_events=sum(len(api.read_json(api.path(root,a['artifacts']['case-report.json']['path']))['events'])
                 for a in physical if 'case-report.json' in a['artifacts']),
             model_interventions=0,nested_case_accounting='Only directly collected nodes; inner fixtures remain raw originals')
+        if mode=='fresh-shared':
+            summary['same_run_reused_claims']=sum(c['origin']=='same-run-reused' for c in claims.values())
         state['metrics']=summary
         if enrolled!=api.candidate(root,names) or (pointer!=api.current(root) and not _published_run(api,root,out,enrolled)):
             api.fail('regression-current-identity-changed')

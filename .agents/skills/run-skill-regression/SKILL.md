@@ -22,6 +22,18 @@ Every consumer executes independently: neither historical nor same-round results
 are shared. Safe concurrency and compatible batching remain inside each consumer.
 Do not substitute the legacy fresh-baseline flag for this clean contract.
 
+When the maintainer authorizes one fresh round with sharing between the two
+consumers, use `--mode fresh-shared`. Preview the exact scope with
+`orchestrate-plan` and start it only with `orchestrate-run --new-cycle <name>`
+after separate full-run authorization. The `same_run_sources` field lists the
+eligible first-to-second transfers. A transfer needs a newly completed native
+pass from that exact run, unchanged inputs, authenticated cleanup, and the
+original budget settlement. The second consumer runs its own applicable tests
+when a transfer is unavailable. Both stages remain serial with review-approved
+parallelism inside each stage. This mode rejects prior run, prior cycle, and
+external evidence source options. `same_run_reused_claims` counts actual shares
+separately from historical reuse.
+
 For evidence reuse, call `orchestrate-plan --mode reuse` before execution.
 When collecting a clean scoped proof for later composition, pass
 `--require-composable-inputs` to the clean plan and run. It checks the scoped

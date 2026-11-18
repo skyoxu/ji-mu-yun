@@ -132,6 +132,48 @@ def test_real_clean_execution_and_history_reuse_are_separate(tmp_path):
     assert orchestrator.git_state(api,root)['clean']
 
 
+@pytest.mark.parametrize('failed',[False,True])
+def test_fresh_shared_never_uses_history_and_repeats_failed_producer(tmp_path,failed):
+    root=fixture(tmp_path/'repo')
+    # The canonical fresh owner may not even import the history planner.
+    put(root,'scripts/skill_regression_orchestrator.py','raise AssertionError("history discovery used")\n')
+    historical=command(root,'clean','historical','--no-batch')
+    assert json.loads(historical.stdout.splitlines()[-1])['native_terminal_reason']=='completed'
+    old=api.read_json(root/'logs/historical/native/run.json')
+    assert old['metrics']['process_starts']==4
+    if failed:
+        source=root/'tests/test_feature.py'
+        source.write_text(source.read_text(encoding='utf-8').replace('assert value in {1,2}',
+            'assert value == 0'),encoding='utf-8')
+    result=command(root,'fresh-shared','owned','--no-batch')
+    runtime=json.loads(result.stdout.splitlines()[-1])
+    assert runtime['mode']=='fresh-shared'
+    state=api.read_json(root/runtime['run'])
+    assert state['terminal_reason']==('partial' if failed else 'completed')
+    assert state['metrics']['process_starts']==(3 if failed else 2)
+    assert state['metrics']['historical_attempts']==state['metrics']['reused_claims']==0
+    assert state['metrics']['same_run_reused_claims']==(1 if failed else 2)
+    assert set(row['path'] for row in old['attempts']).isdisjoint(row['path'] for row in state['attempts'])
+    origin=api.read_json(root/'logs/owned/native/run-origin.json')
+    coverage=state['plan']
+    for oid,claim in state['claims'].items():
+        obligation=coverage['obligations'][oid]
+        if obligation['selector']==TARGETS[0] and failed:
+            assert claim['origin']=='fresh' and claim['evidence_state']=='failed'
+        if claim['origin']=='same-run-reused':
+            source_id=coverage['same_run_sources'][oid]
+            assert obligation['consumer']=='vdd' and coverage['obligations'][source_id]['consumer']=='quick-dev'
+            assert claim['attempt']==state['claims'][source_id]['attempt']
+            assert claim==evidence.claim(api,root,coverage,obligation,claim['attempt'],current_run=origin,live=True)
+        with pytest.raises(ValueError,match='original-must-be-current-run'):
+            evidence.claim(api,root,coverage,obligation,old['attempts'][0],current_run=origin)
+    for options in (('--source-run','logs/historical/native/run.json'),('--cycle','historical')):
+        denied=invoke(root,'orchestrate-plan','--mode','fresh-shared','--target',TARGETS[0],*options)
+        assert denied.returncode==1 and 'fresh-shared-forbids-evidence-sources' in denied.stdout
+    denied=invoke(root,'orchestrate-plan','--mode','fresh-shared','--target',TARGETS[0],'--evidence-root',str(root))
+    assert denied.returncode==1 and 'evidence-roots-reuse-plan-or-run-only' in denied.stdout
+
+
 def test_single_consumer_source_projects_only_verified_equivalent_obligations(tmp_path):
     root=fixture(tmp_path/'repo')
     source=command(root,'clean','producer','--skill','quick-dev')

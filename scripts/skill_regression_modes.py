@@ -8,6 +8,7 @@ POLICY='toolchain.regression-orchestration.v1'
 PLAN='toolchain.regression-orchestration-plan.v1'
 RESULT='toolchain.regression-orchestration-result.v1'
 REVIEW='toolchain.regression-orchestration-review.v1'
+FRESH_MODES={'clean','fresh-shared'}
 
 def git_state(api, root, *, require_clean=False):
     root=Path(root).resolve()
@@ -27,7 +28,7 @@ def git_state(api, root, *, require_clean=False):
 
 def validate_execution_policy(api, value, names):
     if (not isinstance(value,dict) or set(value)!={'schema','mode','consumer_order'}
-            or value.get('schema')!=POLICY or value.get('mode') not in {'clean','reuse'}
+            or value.get('schema')!=POLICY or value.get('mode') not in FRESH_MODES|{'reuse'}
             or not isinstance(value.get('consumer_order'),list)
             or len(set(value['consumer_order']))!=len(value['consumer_order'])
             or set(value['consumer_order'])!=set(names)):
@@ -141,7 +142,7 @@ def review(api,root,result_location,review_location):
                 guard_related_root(api,root,producer,obligation,selected_source=selected_source)
         actual=evidence.claim(api,root,state['plan'],obligation,item['attempt'],current_run=origin,live=True)
         if actual!=item or item['evidence_state']!='passed':api.fail('regression-orchestration-review-native-proof')
-        verify_lineage_claim(api,root,obligation,item)
+        verify_lineage_claim(api,root,obligation,item,separate_members=value['mode']=='fresh-shared')
     # A review is a candidate outcome, not publisher or admission authority.
     return {'schema':RESULT,'status':'reviewed-candidate','plan_id':value['plan_id'],
         'result':result_location,'review':review_location,'authorizes':[]}
@@ -189,7 +190,7 @@ def materialize(api,root,result_location,review_location,output,*,bootstrap=Fals
     references['run']=_reference(api,root,api.path(root,result['run']))
     state=_read(api,root,references['run'])
     review(api,root,result_location,review_location)
-    if state['plan'].get('execution_policy',{}).get('mode') not in {'clean','reuse'}:
+    if state['plan'].get('execution_policy',{}).get('mode') not in FRESH_MODES|{'reuse'}:
         api.fail('regression-materialization-mode')
     enrolled=evidence.read_candidate(api,root,state['candidate_ref']);pointer=state['predecessor']
     if pointer!=api.current(root):api.fail('measurement-candidate-or-predecessor-changed')
@@ -240,10 +241,10 @@ def materialize(api,root,result_location,review_location,output,*,bootstrap=Fals
 def clean_plan(api,root,names,selectors=None,*,workers=3,batch=True,source_runs=(),cycle=None,mode='clean',
                require_composable_inputs=False):
     import skill_baseline_evidence as evidence
-    if mode!='clean':api.fail('regression-clean-mode-required')
-    if source_runs or cycle:api.fail('regression-clean-forbids-evidence-sources')
+    if mode not in FRESH_MODES:api.fail('regression-clean-mode-required')
+    if source_runs or cycle:api.fail('regression-'+mode+'-forbids-evidence-sources')
     root=Path(root).resolve();names=sorted(names)
-    policy={'schema':POLICY,'mode':'clean','consumer_order':names}
+    policy={'schema':POLICY,'mode':mode,'consumer_order':names}
     coverage=evidence.plan(api,root,names,selectors,workers=workers,batch=batch,execution_policy=policy)
     if require_composable_inputs:
         if coverage['unknown_selectors']:
@@ -253,9 +254,10 @@ def clean_plan(api,root,names,selectors=None,*,workers=3,batch=True,source_runs=
             if not contract['complete'] or obligation['execution_context']:
                 reasons=contract['reasons'] or ['unsupported-execution-context']
                 api.fail('regression-composable-inputs-required:'+obligation['selector']+':'+','.join(reasons))
-    result={'schema':PLAN,'mode':'clean','git':git_state(api,root),'coverage':coverage,'verification_cycle':None,
+    result={'schema':PLAN,'mode':mode,'git':git_state(api,root),'coverage':coverage,'verification_cycle':None,
         'sources':[],'actions':{oid:{'action':'unavailable' if evidence.inputs_unavailable(api,o['input_contract']) else
-            'blocked' if o['execution_context'] else 'execute','reasons':[],'authorizes':[]}
+            'blocked' if o['execution_context'] else 'execute-or-same-run-reuse' if oid in coverage.get('same_run_sources',{})
+            else 'execute','reasons':[],'authorizes':[]}
             for oid,o in coverage['obligations'].items()},'reusable_claims':{},
         'stages':[{'consumer':name,'batch_ids':[b['batch_id'] for b in coverage['batches'] if b['consumer_stage']==name]}
             for name in names],'review_mode':'llm','status':coverage['status'],'authorizes':[]}
@@ -280,14 +282,14 @@ def clean_run(api,root,names,selectors,out_name,*,workers=3,batch=True,new_cycle
               retry_review=None,mode='clean',require_composable_inputs=False):
     from skill_baseline_continuation import regression_run
     root=Path(root).resolve()
-    if mode!='clean':api.fail('regression-clean-mode-required')
+    if mode not in FRESH_MODES:api.fail('regression-clean-mode-required')
     if not selectors or not new_cycle:api.fail('regression-orchestration-explicit-targets-and-cycle-required')
-    if retry_review:api.fail('regression-clean-forbids-retry-review')
+    if retry_review:api.fail('regression-'+mode+'-forbids-retry-review')
     require_ready(api,root,names,selectors)
-    proposed=clean_plan(api,root,names,selectors,workers=workers,batch=batch,source_runs=source_runs,cycle=cycle,
+    proposed=clean_plan(api,root,names,selectors,mode=mode,workers=workers,batch=batch,source_runs=source_runs,cycle=cycle,
         require_composable_inputs=require_composable_inputs)
     if proposed['coverage']['unknown_selectors']:api.fail('regression-orchestration-unknown-selectors')
-    out=output_path(api,root,new_cycle,'clean',out_name)
+    out=output_path(api,root,new_cycle,mode,out_name)
     if out.exists():api.fail('regression-fresh-logs-output-required')
     regression_run(api,root,names,selectors,(out/'native').relative_to(root).as_posix(),workers=workers,
         batch=batch,new_cycle=new_cycle,execution_policy=proposed['coverage']['execution_policy'],expected_checkout=proposed['git'])
