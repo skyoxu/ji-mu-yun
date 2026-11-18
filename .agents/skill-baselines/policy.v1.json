@@ -3600,7 +3600,7 @@
       {
         "target_id": "target-2a64f145f0a851c763cf4e5866c2f41699d53575159c42fa277ed26835d87b43",
         "selector": ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_shadow_0707_contract.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "source-audited-local-inputs.v1",
         "actual_owner": "quick-dev",
         "required_by": [
           "quick-dev"
@@ -3618,32 +3618,76 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_shadow_0707_contract.py"
           ],
           "implementation": [],
           "fixtures": [],
-          "configuration": [],
-          "data": [],
+          "configuration": [
+            "conftest.py"
+          ],
+          "data": [
+            "execution-plans/2026-07-07-phase-a-frontend-gdd-to-module-workflow-hardening/fixtures/tdd-adapter-shadow.v1.json"
+          ],
           "resolution": [],
           "interpreter_plugins": [],
           "collector_rules": [
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: the unchanged test imports only Python standard-library modules and reads one exact Git-tracked UTF-8 JSON fixture. It performs no writes and calls no external process or service.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools/tests",
+              "recursive": false,
+              "kind": "python"
+            }
+          ],
+          "applicability": "audited-read-path.v1"
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "examples-controlled-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "environment_keys": [
+            "PYTHONUTF8",
+            "PYTHONIOENCODING",
+            "PYTHONDONTWRITEBYTECODE",
+            "PYTHONNOUSERSITE",
+            "JIMUYUN_RUN_LEGACY_WORKFLOW_TESTS"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "reason": "R2 bounded recipe verified: automatic site startup disabled, fresh owned bytecode-read state, explicit repository pytest configuration/conftest boundary, declared distributions and actual source-backed runtime observation."
         },
         "resource_keys": [],
         "isolation": {
-          "mode": "existing-native-unit",
-          "state_completeness": "unknown",
-          "unknown_targets": "global-serial-barrier"
+          "mode": "owned-native-pure-or-private-fixture",
+          "state_completeness": "complete",
+          "parallel_safe": true,
+          "reason": "ADR-0041: the unchanged test imports only Python standard-library modules and reads one exact Git-tracked UTF-8 JSON fixture. It performs no writes and calls no external process or service."
         },
         "grouping_constraints": {
           "legacy_parallel": false,
@@ -3660,16 +3704,12 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
-        },
-        "reuse_review": {
-          "status": "needs-review",
-          "reason": "The source has exactly three unconditional predicates: fixture is a file, schema_version equals rmap.tdd-adapter-shadow.v1, authoritative is false. The bound native call passed and the current fixture has those same observed values. Full old JSON hash is missing but is not needed for these three predicates."
         }
       },
       {
         "target_id": "target-dd0ae41752d67174cae4b33b5b4e7076ad992c512e1e92eb879e2433fbb0627d",
         "selector": ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_shadow_0711_contract.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "source-audited-local-inputs.v1",
         "actual_owner": "quick-dev",
         "required_by": [
           "quick-dev"
@@ -3687,32 +3727,76 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_shadow_0711_contract.py"
           ],
           "implementation": [],
           "fixtures": [],
-          "configuration": [],
-          "data": [],
+          "configuration": [
+            "conftest.py"
+          ],
+          "data": [
+            "execution-plans/2026-07-11-phase-frontend-boundary-hardening-execution-plan/fixtures/tdd-adapter-shadow.v1.json"
+          ],
           "resolution": [],
           "interpreter_plugins": [],
           "collector_rules": [
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: the unchanged test imports only Python standard-library modules and reads one exact Git-tracked UTF-8 JSON fixture. It performs no writes and calls no external process or service.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools/tests",
+              "recursive": false,
+              "kind": "python"
+            }
+          ],
+          "applicability": "audited-read-path.v1"
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "examples-controlled-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "environment_keys": [
+            "PYTHONUTF8",
+            "PYTHONIOENCODING",
+            "PYTHONDONTWRITEBYTECODE",
+            "PYTHONNOUSERSITE",
+            "JIMUYUN_RUN_LEGACY_WORKFLOW_TESTS"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "reason": "R2 bounded recipe verified: automatic site startup disabled, fresh owned bytecode-read state, explicit repository pytest configuration/conftest boundary, declared distributions and actual source-backed runtime observation."
         },
         "resource_keys": [],
         "isolation": {
-          "mode": "existing-native-unit",
-          "state_completeness": "unknown",
-          "unknown_targets": "global-serial-barrier"
+          "mode": "owned-native-pure-or-private-fixture",
+          "state_completeness": "complete",
+          "parallel_safe": true,
+          "reason": "ADR-0041: the unchanged test imports only Python standard-library modules and reads one exact Git-tracked UTF-8 JSON fixture. It performs no writes and calls no external process or service."
         },
         "grouping_constraints": {
           "legacy_parallel": false,
@@ -3729,10 +3813,6 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
-        },
-        "reuse_review": {
-          "status": "needs-review",
-          "reason": "The source has exactly three unconditional predicates: fixture is a file, schema_version equals rmap.tdd-adapter-shadow.v1, authoritative is false. The bound native call passed and the current fixture has those same observed values. Full old JSON hash is missing but is not needed for these three predicates."
         }
       },
       {
@@ -8283,7 +8363,7 @@
       {
         "target_id": "target-b927018fa5be67001bf87924df07a9440ef5c688849361bf37864cb853887134",
         "selector": ".agents/skills/vdd-execution-plan/scripts/tests/test_task_extension_manifest.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "source-audited-local-inputs.v1",
         "actual_owner": "vdd",
         "required_by": [
           "vdd"
@@ -8301,13 +8381,19 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/vdd-execution-plan/scripts/tests/test_task_extension_manifest.py"
           ],
-          "implementation": [],
+          "implementation": [
+            ".agents/skills/vdd-execution-plan/scripts/task_bindings.py",
+            "scripts/task_extension_inputs.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_phase_source_scope.py"
+          ],
           "fixtures": [],
-          "configuration": [],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -8315,18 +8401,64 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: every binding, manifest, source fixture and tested file mutation is generated in the private pytest temporary root. The declared helper reads and parses those bytes without importing task code or starting subprocesses. Interpreter and platform are recorded; no live project state is read.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts/tests",
+              "recursive": false,
+              "kind": "python"
+            }
+          ],
+          "applicability": "audited-read-path.v1"
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "examples-controlled-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "environment_keys": [
+            "PYTHONUTF8",
+            "PYTHONIOENCODING",
+            "PYTHONDONTWRITEBYTECODE",
+            "PYTHONNOUSERSITE",
+            "JIMUYUN_RUN_LEGACY_WORKFLOW_TESTS"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts",
+            ".agents/skills/vdd-execution-plan/scripts"
+          ],
+          "reason": "R2 bounded recipe verified: automatic site startup disabled, fresh owned bytecode-read state, explicit repository pytest configuration/conftest boundary, declared distributions and actual source-backed runtime observation."
         },
         "resource_keys": [],
         "isolation": {
-          "mode": "existing-native-unit",
-          "state_completeness": "unknown",
-          "unknown_targets": "global-serial-barrier"
+          "mode": "owned-native-pure-or-private-fixture",
+          "state_completeness": "complete",
+          "parallel_safe": true,
+          "reason": "ADR-0041: every binding, manifest, source fixture and tested file mutation is generated in the private pytest temporary root. The declared helper reads and parses those bytes without importing task code or starting subprocesses. Interpreter and platform are recorded; no live project state is read."
         },
         "grouping_constraints": {
           "legacy_parallel": false,
@@ -8343,10 +8475,6 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
-        },
-        "reuse_review": {
-          "status": "needs-review",
-          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -15427,7 +15555,7 @@
       {
         "target_id": "target-3b8f086e56a6c061fdb6250344d9ac6fa7a9f3b628d03302557f1a3a583f6389",
         "selector": "scripts/tests/test_knowledge_binding_diagnostics.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "source-audited-local-inputs.v1",
         "actual_owner": "toolchain-component",
         "required_by": [
           "quick-dev",
@@ -15456,13 +15584,17 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             "scripts/tests/test_knowledge_binding_diagnostics.py"
           ],
-          "implementation": [],
+          "implementation": [
+            "scripts/knowledge_binding.py"
+          ],
           "fixtures": [],
-          "configuration": [],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -15470,18 +15602,58 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: the test generates byte fixtures in its own pytest temporary root and substitutes native publication inspection for every case. Diagnostics and the rejected update execute only against those generated inputs, with no real publisher, subprocess or shared state.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/tests",
+              "recursive": false,
+              "kind": "python"
+            }
+          ],
+          "applicability": "audited-read-path.v1"
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "examples-controlled-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "environment_keys": [
+            "PYTHONUTF8",
+            "PYTHONIOENCODING",
+            "PYTHONDONTWRITEBYTECODE",
+            "PYTHONNOUSERSITE",
+            "JIMUYUN_RUN_LEGACY_WORKFLOW_TESTS"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "reason": "R2 bounded recipe verified: automatic site startup disabled, fresh owned bytecode-read state, explicit repository pytest configuration/conftest boundary, declared distributions and actual source-backed runtime observation."
         },
         "resource_keys": [],
         "isolation": {
-          "mode": "existing-native-unit",
-          "state_completeness": "unknown",
-          "unknown_targets": "global-serial-barrier"
+          "mode": "owned-native-pure-or-private-fixture",
+          "state_completeness": "complete",
+          "parallel_safe": true,
+          "reason": "ADR-0041: the test generates byte fixtures in its own pytest temporary root and substitutes native publication inspection for every case. Diagnostics and the rejected update execute only against those generated inputs, with no real publisher, subprocess or shared state."
         },
         "grouping_constraints": {
           "legacy_parallel": false,
@@ -15498,10 +15670,6 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
-        },
-        "reuse_review": {
-          "status": "needs-review",
-          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
