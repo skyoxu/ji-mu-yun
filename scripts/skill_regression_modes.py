@@ -1,7 +1,8 @@
 """ADR-0041: shared regression execution contracts; no evidence discovery."""
-from pathlib import Path
+from pathlib import Path,PurePosixPath
 import json
 import subprocess
+import ast,codecs,importlib.metadata,os,re,shutil,sys,tempfile,time
 
 POLICY='toolchain.regression-orchestration.v1'
 PLAN='toolchain.regression-orchestration-plan.v1'
@@ -180,6 +181,7 @@ def clean_run(api,root,names,selectors,out_name,*,workers=3,batch=True,new_cycle
     if mode!='clean':api.fail('regression-clean-mode-required')
     if not selectors or not new_cycle:api.fail('regression-orchestration-explicit-targets-and-cycle-required')
     if retry_review:api.fail('regression-clean-forbids-retry-review')
+    require_ready(api,root,names,selectors)
     proposed=clean_plan(api,root,names,selectors,workers=workers,batch=batch,source_runs=source_runs,cycle=cycle)
     if proposed['coverage']['unknown_selectors']:api.fail('regression-orchestration-unknown-selectors')
     out=output_path(api,root,new_cycle,'clean',out_name)
@@ -192,3 +194,207 @@ def clean_run(api,root,names,selectors,out_name,*,workers=3,batch=True,new_cycle
 # Canonical clean actions share execution/reporting contracts, not discovery.
 plan=clean_plan
 run=clean_run
+
+
+SCHEMA='toolchain.regression-launch-preflight.v1'
+
+class PreflightFailure(ValueError):
+    def __init__(self,report):
+        self.preflight=report
+        super().__init__('SKILL_ADMISSION:regression-launch-preflight-failed')
+
+def _capture(command,root,environment,*,input_data=None):
+    from sc.skill_replay_runtime import start_owned,close_owned
+    with tempfile.TemporaryDirectory(prefix='sr-pf-') as directory:
+        base=Path(directory);out=base/'stdout';err=base/'stderr';data=base/'stdin'
+        data.write_bytes(input_data or b'')
+        with out.open('wb') as stdout,err.open('wb') as stderr,data.open('rb') as stdin:
+            options={'cwd':root,'env':environment,'stdin':stdin,'stdout':stdout,'stderr':stderr,'shell':False}
+            process=start_owned(command,**options)
+            deadline=time.monotonic()+10
+            try:
+                while process.poll() is None:
+                    if out.stat().st_size+err.stat().st_size>65536:raise ValueError('preflight-probe-output-limit')
+                    if time.monotonic()>=deadline:raise subprocess.TimeoutExpired(command,10)
+                    job=getattr(process,'_tc_d1_job',None)
+                    if job is not None:job.observe()
+                    try:process.wait(timeout=.01 if job is not None else .05)
+                    except subprocess.TimeoutExpired:pass
+            finally:close_owned(process)
+        if out.stat().st_size+err.stat().st_size>65536:raise ValueError('preflight-probe-output-limit')
+        return subprocess.CompletedProcess(command,process.returncode,out.read_bytes().decode('utf-8'),err.read_bytes().decode('utf-8'))
+
+def _constant(api,root,reference):
+    if not isinstance(reference,dict) or set(reference)!={'source','constant'}:api.fail('regression-preflight-source-constant-shape')
+    file=api.path(root,reference['source']);tree=ast.parse(file.read_text(encoding='utf-8'))
+    values=[n.value.value for n in tree.body if isinstance(n,ast.Assign) and isinstance(n.value,ast.Constant)
+        and isinstance(n.value.value,str) and any(isinstance(t,ast.Name) and t.id==reference['constant'] for t in n.targets)]
+    if len(values)!=1:api.fail('regression-preflight-source-constant-unavailable')
+    return values[0]
+
+def source_inputs(profile):
+    result=set()
+    for item in profile.get('git_refs',[]):
+        for key in ('path_from','tree_from'):
+            value=item.get(key,{})
+            if isinstance(value,dict) and isinstance(value.get('source'),str):result.add(value['source'])
+    for item in profile.get('python_requirements',[]):
+        if isinstance(item,dict) and isinstance(item.get('source'),str):result.add(item['source'])
+    return result
+
+def _git_spec(api,root,value):
+    if (not isinstance(value,dict) or set(value)!={'ref','path_from','tree_from'}
+        or not isinstance(value.get('ref'),str) or not re.fullmatch(r'refs/(?:heads|tags|remotes)/[A-Za-z0-9][A-Za-z0-9._/-]*',value['ref'])):
+        api.fail('regression-preflight-git-reference-shape')
+    path=_constant(api,root,value['path_from']);expected=_constant(api,root,value['tree_from'])
+    if (not path or PurePosixPath(path).is_absolute() or '..' in PurePosixPath(path).parts or chr(92) in path
+        or not re.fullmatch(r'(?:[0-9a-f]{40}|[0-9a-f]{64})',expected)):api.fail('regression-preflight-git-reference-input')
+    return {'ref':value['ref'],'path':path,'expected_tree':expected}
+
+def _git(git,root,environment,*args,input_data=None):
+    return _capture([git,'--no-optional-locks','-c','safe.directory='+str(root),'-C',str(root),*args],root,environment,input_data=input_data)
+
+def _prepare_refs(api,root,source,specs,git,environment):
+    from skill_regression_modes import git_state
+    source=Path(source).resolve();git_state(api,root,require_clean=True);git_state(api,source)
+    if source==root or source.is_relative_to(root) or root.is_relative_to(source):api.fail('regression-reference-preparation-independent-root-required')
+    def common(base):
+        result=_git(git,base,environment,'rev-parse','--git-common-dir')
+        if result.returncode:api.fail('regression-reference-preparation-git-unavailable')
+        path=Path(result.stdout.strip());return (path if path.is_absolute() else base/path).resolve()
+    if common(root)==common(source):api.fail('regression-reference-preparation-shared-git-directory')
+    changes={}
+    for spec in specs:
+        current=_git(git,root,environment,'rev-parse','--verify',spec['ref'])
+        if current.returncode==0:
+            tree=_git(git,root,environment,'rev-parse','--verify',spec['ref']+':'+spec['path'])
+            if tree.returncode or tree.stdout.strip()!=spec['expected_tree']:
+                api.fail('regression-preflight-git-reference-tree-mismatch')
+            continue  # Existing references are never reset.
+        supplied=_git(git,source,environment,'rev-parse','--verify',spec['ref']+'^{commit}')
+        tree=_git(git,source,environment,'rev-parse','--verify',spec['ref']+':'+spec['path'])
+        if supplied.returncode or tree.returncode or tree.stdout.strip()!=spec['expected_tree']:
+            api.fail('regression-reference-preparation-source-mismatch')
+        oid=supplied.stdout.strip()
+        if _git(git,root,environment,'cat-file','-e',oid+'^{commit}').returncode:
+            api.fail('regression-reference-preparation-object-unavailable-copy-history-first')
+        if spec['ref'] in changes and changes[spec['ref']]!=oid:api.fail('regression-reference-preparation-conflict')
+        changes[spec['ref']]=oid
+    if changes:
+        transaction=chr(10).join(['start',*['create '+ref+' '+oid for ref,oid in sorted(changes.items())],'prepare','commit',''])
+        result=_git(git,root,environment,'update-ref','--stdin',input_data=transaction.encode('ascii'))
+        if result.returncode:api.fail('regression-reference-preparation-atomic-create-failed')
+    return [{'ref':ref,'commit':oid} for ref,oid in sorted(changes.items())]
+
+def _runtime_probe(api,root,profile,modules):
+    from skill_baseline_evidence import native_environment,CONTROLLED_PYTEST,LEGACY_CONTROLLED_PYTEST
+    environment=native_environment(api,root,profile,os.environ);environment.pop(api.CHANNEL,None)
+    with tempfile.TemporaryDirectory(prefix='sr-utf8-') as directory:
+        base=Path(directory);payload=base/'payload.txt';payload.write_text(''.join(chr(value) for value in [0x4e2d,0x6587,32,0x2014]),encoding='utf-8')
+        child="import json,locale,sys;from pathlib import Path;print(json.dumps({'utf8':sys.flags.utf8_mode,'encoding':locale.getpreferredencoding(False),'text_ok':Path(sys.argv[1]).read_text()=="+repr(payload.read_text(encoding='utf-8'))+"}))"
+        code=("import importlib,json,locale,subprocess,sys;from pathlib import Path;"
+              "[importlib.import_module(name) for name in json.loads(sys.argv[2])];"
+              "nested=json.loads(subprocess.check_output([sys.executable,'-B','-c',"+repr(child)+",sys.argv[1]],text=True));"
+              "print(json.dumps({'utf8':sys.flags.utf8_mode,'encoding':locale.getpreferredencoding(False),"
+              "'stdout':sys.stdout.encoding,'stderr':sys.stderr.encoding,'text_ok':Path(sys.argv[1]).read_text()=="+repr(payload.read_text(encoding='utf-8'))+",'descendant':nested}))")
+        flags=['-B','-X','pycache_prefix='+str(base/'cache')]
+        if profile.get('execution_mode') in {CONTROLLED_PYTEST,LEGACY_CONTROLLED_PYTEST}:flags.append('-S')
+        result=_capture([sys.executable,*flags,'-c',code,str(payload),json.dumps(sorted(modules))],root,environment)
+        if result.returncode:return {'ready':False,'cause':'python-runtime-import-or-decoding-failed','detail':result.stderr[-3000:]}
+        observed=json.loads(result.stdout)
+        def utf8(value):
+            try:return codecs.lookup(value).name=='utf-8'
+            except (LookupError,TypeError):return False
+        ready=(observed.get('utf8')==1 and observed.get('text_ok') is True
+            and all(utf8(observed.get(k)) for k in ('encoding','stdout','stderr'))
+            and observed.get('descendant',{}).get('utf8')==1 and observed['descendant'].get('text_ok') is True
+            and utf8(observed['descendant'].get('encoding')))
+        return {'ready':ready,'cause':None if ready else 'python-utf8-runtime-mismatch','observed':observed}
+
+def inspect(api,root,names,selectors,*,prepare_git_from=None):
+    from skill_baseline_evidence import catalog_rows,native_environment
+    root=Path(root).resolve();selected=set(selectors or [])
+    rows=[r for r in catalog_rows(api,root,names) if not selected or r['selector'] in selected]
+    report={'schema':SCHEMA,'status':'ready','selectors':sorted(r['selector'] for r in rows),'checks':[],
+        'issues':[],'prepared_refs':[],'unknown_reuse_contracts':sum(r.get('dependency_contract',{}).get('status')!='complete' for r in rows),'authorizes':[]}
+    def issue(selector,cause,detail):report['issues'].append({'selector':selector,'cause':cause,'detail':detail})
+    if selected-set(report['selectors']):issue(None,'unknown-selector',sorted(selected-set(report['selectors'])))
+    if sys.flags.utf8_mode!=1:
+        issue(None,'python-utf8-startup-required','Restart this fixed owner with python -X utf8 -B; setting an environment variable after startup does not change sys.flags.utf8_mode.')
+    if report['issues']:report['status']='blocked';return report
+    environment=native_environment(api,root,{},os.environ);environment.pop(api.CHANNEL,None)
+    git=shutil.which('git',path=environment.get('PATH'))
+    if not git:issue(None,'executable-unavailable','git')
+    profiles={};specs=[];tools={}
+    for row in rows:
+        profile=row.get('environment_profile',{});modules={'pytest'}
+        for name in profile.get('distributions',['pytest','pluggy']):
+            try:importlib.metadata.distribution(name)
+            except importlib.metadata.PackageNotFoundError:issue(row['selector'],'python-distribution-unavailable',name)
+        for requirement in profile.get('python_requirements',[]):
+            if not isinstance(requirement,dict) or set(requirement)!={'requirement','module','source'}:api.fail('regression-preflight-python-requirement-shape')
+            text=api.path(root,requirement['source']).read_text(encoding='utf-8')
+            if requirement['requirement'] not in text:api.fail('regression-preflight-python-requirement-source-drift')
+            from packaging.requirements import Requirement
+            request=Requirement(requirement['requirement']);modules.add(requirement['module'])
+            try:
+                version=importlib.metadata.version(request.name)
+                if not request.specifier.contains(version,prereleases=True):issue(row['selector'],'python-distribution-version-mismatch',request.name+' '+version)
+            except importlib.metadata.PackageNotFoundError:issue(row['selector'],'python-distribution-unavailable',request.name)
+        for tool in profile.get('executables',[]):
+            if (not isinstance(tool,dict) or set(tool)!={'name','probe_args','stdout_prefix'} or not isinstance(tool['name'],str)
+                or not tool['name'] or '/' in tool['name'] or chr(92) in tool['name'] or not isinstance(tool['probe_args'],list)
+                or any(not isinstance(arg,str) for arg in tool['probe_args']) or not isinstance(tool['stdout_prefix'],str) or not tool['stdout_prefix']):
+                api.fail('regression-preflight-executable-shape')
+            key=json.dumps(tool,sort_keys=True);tools.setdefault(key,{'declaration':tool,'selectors':[]})['selectors'].append(row['selector'])
+        for value in profile.get('git_refs',[]):specs.append((_git_spec(api,root,value),row['selector']))
+        key=json.dumps({'mode':profile.get('execution_mode'),'distributions':sorted(profile.get('distributions',[])),'modules':sorted(modules)},sort_keys=True);profiles.setdefault(key,(profile,modules,[]))[2].append(row['selector'])
+    for entry in tools.values():
+        tool=entry['declaration'];resolved=shutil.which(tool['name'],path=environment.get('PATH'))
+        if not resolved:issue(entry['selectors'],'executable-unavailable',tool['name']);continue
+        try:
+            result=_capture([resolved,*tool['probe_args']],root,environment)
+            if result.returncode or not result.stdout.startswith(tool['stdout_prefix']):issue(entry['selectors'],'executable-probe-failed',tool['name'])
+            else:report['checks'].append({'kind':'executable','name':tool['name'],'path':str(Path(resolved).resolve()),'version':result.stdout.splitlines()[0],'selectors':entry['selectors']})
+        except (OSError,ValueError,subprocess.SubprocessError) as error:issue(entry['selectors'],'executable-probe-failed',tool['name']+': '+str(error))
+    if not report['issues']:
+        for profile,modules,scope in profiles.values():
+            try:
+                check=_runtime_probe(api,root,profile,modules);report['checks'].append({'kind':'python-runtime','selectors':scope,**check})
+                if not check['ready']:issue(scope,check['cause'],check.get('detail',check.get('observed')))
+            except (OSError,ValueError,ImportError,subprocess.SubprocessError) as error:issue(scope,'python-runtime-probe-failed',str(error))
+    if git and not report['issues'] and prepare_git_from:
+        report['prepared_refs']=_prepare_refs(api,root,prepare_git_from,[spec for spec,_ in specs],git,environment)
+    if git:
+        for spec,selector in specs:
+            result=_git(git,root,environment,'rev-parse','--verify',spec['ref']+':'+spec['path'])
+            if result.returncode:issue(selector,'git-reference-unavailable',spec['ref']+':'+spec['path'])
+            elif result.stdout.strip()!=spec['expected_tree']:issue(selector,'git-reference-tree-mismatch',spec['ref']+':'+spec['path'])
+            else:report['checks'].append({'kind':'git-reference','selector':selector,**spec})
+    if report['issues']:report['status']='blocked'
+    return report
+
+def require_ready(api,root,names,selectors):
+    report=inspect(api,root,names,selectors)
+    if report['status']!='ready':raise PreflightFailure(report)
+    return report
+
+
+def input_snapshot(api,root,profile):
+    """Bind declared executable bytes and required subtrees in the existing input contract."""
+    from skill_baseline_evidence import native_environment
+    environment=native_environment(api,root,profile,os.environ);environment.pop(api.CHANNEL,None)
+    snapshot={'executables':[],'git_refs':[]};reasons=[]
+    for tool in profile.get('executables',[]):
+        resolved=shutil.which(tool['name'],path=environment.get('PATH'))
+        if not resolved:
+            snapshot['executables'].append({'name':tool['name'],'unavailable':True});reasons.append('launch-executable-unavailable:'+tool['name'])
+        else:snapshot['executables'].append({'name':tool['name'],'path':str(Path(resolved).resolve()),'sha256':api.digest(Path(resolved).read_bytes())})
+    git=shutil.which('git',path=environment.get('PATH'))
+    for requirement in profile.get('git_refs',[]):
+        spec=_git_spec(api,root,requirement)
+        result=_git(git,root,environment,'rev-parse','--verify',spec['ref']+':'+spec['path']) if git else None
+        actual=result.stdout.strip() if result is not None and result.returncode==0 else None
+        snapshot['git_refs'].append({**spec,'actual_tree':actual})
+        if actual!=spec['expected_tree']:reasons.append('launch-git-reference-unavailable-or-mismatched:'+spec['ref'])
+    return snapshot,reasons

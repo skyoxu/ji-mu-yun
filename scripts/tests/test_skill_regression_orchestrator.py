@@ -840,11 +840,11 @@ def test_cli_controlled_external_context_projects_only_derived_repository_paths(
     """ADR-0041: authenticate both sealed contexts; retain actual environment changes."""
     import os
     monkeypatch.setenv('JMY_REUSE_CONTEXT','original')
-    monkeypatch.setenv('PYTHONUTF8','0')
+    monkeypatch.setenv('PYTHONUTF8','1')
     source,target,state=external_target(tmp_path,controlled=True)
     if fault=='declared-env':monkeypatch.setenv('JMY_REUSE_CONTEXT','changed')
     elif fault=='path':monkeypatch.setenv('PATH',os.environ['PATH']+os.pathsep+str(tmp_path/'different-search-root'))
-    elif fault=='startup':monkeypatch.setenv('PYTHONUTF8','1')
+    elif fault=='startup':monkeypatch.setenv('PYTHONUTF8','0')
     elif fault=='related-input':
         put(target,'shared.py','VALUE=2\n');git(target,'add','.')
         git(target,'-c','user.name=Regression Fixture','-c','user.email=fixture@example.invalid','commit','-m','changed related source')
@@ -870,7 +870,8 @@ def test_cli_controlled_external_context_projects_only_derived_repository_paths(
                 'run_reference':'controlled-fixture-only'},'rationale':'Fixture protocol only; no real review.',
             'obligations':sorted(native['plan']['obligations'])}
         put(target,'logs/review.json',json.dumps(record))
-        assert orchestrator.review(api,target,location,'logs/review.json')['status']=='reviewed-candidate'
+        checked=invoke(target,'orchestrate-review','--result',location,'--review','logs/review.json')
+        assert json.loads(checked.stdout)['status']=='reviewed-candidate',checked.stdout+checked.stderr
 
 
 @pytest.mark.parametrize('controlled',[False,True])
@@ -900,3 +901,171 @@ def test_cli_readonly_discovery_preserves_original_git_index(tmp_path):
     assert json.loads(result.stdout)['git']['clean']
     assert file.read_bytes()==original
     assert (source/'.git/index').read_bytes()==original_index
+
+
+import os
+
+def _preflight_checkpoint(root):
+    git(root,'add','.')
+    git(root,'-c','user.name=Regression Fixture','-c','user.email=fixture@example.invalid','commit','-m','declared launch prerequisites')
+
+def _preflight_invoke(root,*args,startup='env',extra_env=None):
+    env=dict(os.environ,PYTHONDONTWRITEBYTECODE='1',PYTHONUTF8='1' if startup=='env' else '0')
+    env.pop(api.CHANNEL,None);env.pop('PYTHONIOENCODING',None)
+    if extra_env:env.update(extra_env)
+    flags=['-B']+(['-X','utf8'] if startup=='flag' else [])
+    return subprocess.run([sys.executable,*flags,str(root/'scripts/skill_baseline.py'),*args],cwd=root,env=env,capture_output=True,text=True,encoding='utf-8',timeout=180)
+
+def _preflight_run(root,**kwargs):
+    return _preflight_invoke(root,'orchestrate-run','--mode','clean','--skill','quick-dev','--new-cycle','probe',
+        '--out','logs/probe','--target',TARGETS[0],**kwargs)
+
+def _preflight_refused_before_native(root,result,reason):
+    assert result.stdout.strip(),result.stderr
+    value=json.loads(result.stdout.splitlines()[-1])
+    assert result.returncode==1 and value['status']=='blocked',value
+    assert reason in json.dumps(value),value
+    assert not (root/'logs/probe').exists()
+    assert not (root/'logs/skill-regression-cycles/probe').exists()
+    assert not list((root/'logs/workflow-unit-budgets').glob('**/*.json'))
+
+@pytest.mark.parametrize('startup',['off','env'])
+def test_launch_requires_actual_utf8_and_declared_executable(tmp_path,startup):
+    root=fixture(tmp_path/'repo')
+    if startup=='env':
+        policy=api.read_json(root/api.POLICY)
+        policy['catalog']['targets'][0]['environment_profile']['executables']=[{'name':'missing-regression-test-tool','probe_args':['--version'],'stdout_prefix':'fixture ' }]
+        put(root,api.POLICY,json.dumps(policy));_preflight_checkpoint(root)
+    result=_preflight_run(root,startup=startup)
+    _preflight_refused_before_native(root,result,'python-utf8-startup-required' if startup=='off' else 'executable-unavailable')
+
+def test_missing_scoped_git_reference_refuses_before_native(tmp_path):
+    root=fixture(tmp_path/'repo');tree=git(root,'rev-parse','HEAD:tests').strip()
+    put(root,'reference_contract.py',"PATH = 'tests'\nTREE = "+repr(tree)+'\n')
+    policy=api.read_json(root/api.POLICY)
+    policy['catalog']['targets'][0]['environment_profile']['git_refs']=[{'ref':'refs/heads/fixture-history',
+        'path_from':{'source':'reference_contract.py','constant':'PATH'},'tree_from':{'source':'reference_contract.py','constant':'TREE'}}]
+    put(root,api.POLICY,json.dumps(policy));_preflight_checkpoint(root)
+    _preflight_refused_before_native(root,_preflight_run(root),'git-reference-unavailable')
+
+def test_unselected_requirement_does_not_block_healthy_scope(tmp_path):
+    root=fixture(tmp_path/'repo');policy=api.read_json(root/api.POLICY)
+    policy['catalog']['targets'][1]['environment_profile']['executables']=[{'name':'missing-unselected-regression-tool','probe_args':['--version'],'stdout_prefix':'fixture '}]
+    put(root,api.POLICY,json.dumps(policy));_preflight_checkpoint(root)
+    result=_preflight_run(root)
+    assert json.loads(result.stdout.splitlines()[-1])['status']=='review-required',result.stdout+result.stderr
+
+def test_explicit_utf8_flag_reaches_default_file_and_grandchild_decoding(tmp_path):
+    root=fixture(tmp_path/'repo')
+    put(root,'payload.txt',''.join(chr(value) for value in [0x4e2d,0x6587,32,0x2014]))
+    put(root,'tests/test_feature.py',r"""from pathlib import Path
+import json,subprocess,sys
+
+def test_alpha():
+    payload=Path(__file__).parents[1]/'payload.txt'
+    assert payload.read_text() == ''.join(chr(value) for value in [0x4e2d,0x6587,32,0x2014])
+    code="import json,sys;from pathlib import Path;print(json.dumps({'utf8':sys.flags.utf8_mode,'text':Path(sys.argv[1]).read_text()},ensure_ascii=False))"
+    child=subprocess.run([sys.executable,'-c',code,str(payload)],capture_output=True,text=True,check=True)
+    value=json.loads(child.stdout)
+    assert value['utf8']==1 and value['text']==payload.read_text()
+
+def test_beta():
+    assert True
+""")
+    policy=api.read_json(root/api.POLICY)
+    policy['catalog']['targets'][0]['dependency_contract']['data']=['payload.txt']
+    put(root,api.POLICY,json.dumps(policy));_preflight_checkpoint(root)
+    result=_preflight_run(root,startup='flag')
+    assert json.loads(result.stdout.splitlines()[-1])['status']=='review-required',result.stdout+result.stderr
+
+def test_conflicting_child_stdio_is_rejected_before_native(tmp_path):
+    root=fixture(tmp_path/'repo')
+    _preflight_refused_before_native(root,_preflight_run(root,extra_env={'PYTHONIOENCODING':'cp936'}),'python-utf8-runtime-mismatch')
+
+
+@pytest.mark.parametrize('valid',[True,False])
+def test_preflight_checks_real_executable_identity_and_version(tmp_path,valid):
+    root=fixture(tmp_path/'repo');policy=api.read_json(root/api.POLICY)
+    policy['catalog']['targets'][0]['environment_profile']['executables']=[{'name':Path(sys.executable).name,
+        'probe_args':['--version'],'stdout_prefix':'Python ' if valid else 'not-python '}]
+    put(root,api.POLICY,json.dumps(policy));_preflight_checkpoint(root)
+    result=_preflight_run(root)
+    if valid:assert json.loads(result.stdout.splitlines()[-1])['status']=='review-required',result.stdout+result.stderr
+    else:_preflight_refused_before_native(root,result,'executable-probe-failed')
+
+@pytest.mark.parametrize('failure',['missing','version'])
+def test_preflight_python_requirements_fail_before_reservations(tmp_path,failure):
+    root=fixture(tmp_path/'repo');policy=api.read_json(root/api.POLICY);profile=policy['catalog']['targets'][0]['environment_profile']
+    if failure=='missing':profile['distributions']=['pytest','pluggy','missing-preflight-fixture-distribution']
+    else:
+        put(root,'requirements-fixture.txt','pytest==0.0\n')
+        profile['python_requirements']=[{'requirement':'pytest==0.0','module':'pytest','source':'requirements-fixture.txt'}]
+    put(root,api.POLICY,json.dumps(policy));_preflight_checkpoint(root)
+    _preflight_refused_before_native(root,_preflight_run(root),'python-distribution-unavailable' if failure=='missing' else 'python-distribution-version-mismatch')
+
+def _preflight_reference_fixture(tmp_path):
+    source=fixture(tmp_path/'source');tree=git(source,'rev-parse','HEAD:tests').strip()
+    put(source,'reference_contract.py',"PATH = 'tests'\nTREE = "+repr(tree)+'\n')
+    policy=api.read_json(source/api.POLICY)
+    policy['catalog']['targets'][0]['environment_profile']['git_refs']=[{'ref':'refs/heads/fixture-history',
+        'path_from':{'source':'reference_contract.py','constant':'PATH'},'tree_from':{'source':'reference_contract.py','constant':'TREE'}}]
+    put(source,api.POLICY,json.dumps(policy));_preflight_checkpoint(source);git(source,'branch','fixture-history')
+    target=tmp_path/'target';result=subprocess.run(['git','clone','--quiet',str(source),str(target)],capture_output=True,text=True)
+    assert result.returncode==0,result.stderr
+    return source,target
+
+def test_preflight_reference_preparation_is_atomic_and_does_not_merge(tmp_path):
+    source,target=_preflight_reference_fixture(tmp_path);head=git(target,'rev-parse','HEAD');index=(source/'.git/index').read_bytes()
+    missing=_preflight_invoke(target,'preflight','--skill','quick-dev','--target',TARGETS[0])
+    assert missing.returncode==1 and 'git-reference-unavailable' in missing.stdout
+    result=_preflight_invoke(target,'preflight','--skill','quick-dev','--target',TARGETS[0],'--prepare-git-from',str(source))
+    record=json.loads(result.stdout);assert result.returncode==0 and record['status']=='ready',result.stdout+result.stderr
+    assert len(record['prepared_refs'])==1
+    assert git(target,'rev-parse','HEAD')==head
+    assert git(target,'rev-parse','refs/heads/fixture-history')==git(source,'rev-parse','refs/heads/fixture-history')
+    assert git(target,'status','--porcelain')=='' and (source/'.git/index').read_bytes()==index
+    used=_preflight_run(target)
+    assert json.loads(used.stdout.splitlines()[-1])['status']=='review-required',used.stdout+used.stderr
+
+@pytest.mark.parametrize('fault',['source-mismatch','existing-mismatch','shared-worktree'])
+def test_preflight_reference_preparation_preserves_existing_domains(tmp_path,fault):
+    source,target=_preflight_reference_fixture(tmp_path)
+    if fault=='source-mismatch':
+        wrong=git(target,'rev-parse','HEAD^{tree}').strip()
+        put(target,'reference_contract.py',"PATH = 'tests'\nTREE = "+repr(wrong)+'\n');_preflight_checkpoint(target)
+    elif fault=='existing-mismatch':
+        put(target,'tests/test_feature.py','def test_alpha():\n    assert True\ndef test_beta():\n    assert True\n')
+        _preflight_checkpoint(target);git(target,'branch','fixture-history')
+    else:
+        target=tmp_path/'shared-worktree';git(source,'worktree','add','--detach',str(target),'HEAD')
+    head=git(target,'rev-parse','HEAD');source_ref=git(source,'rev-parse','refs/heads/fixture-history')
+    before=subprocess.run(['git','-C',str(target),'rev-parse','--verify','refs/heads/fixture-history'],capture_output=True,text=True)
+    result=_preflight_invoke(target,'preflight','--skill','quick-dev','--target',TARGETS[0],'--prepare-git-from',str(source))
+    assert result.returncode==1,result.stdout+result.stderr
+    expected={'source-mismatch':'source-mismatch','existing-mismatch':'git-reference-tree-mismatch','shared-worktree':'shared-git-directory'}[fault]
+    assert expected in result.stdout
+    after=subprocess.run(['git','-C',str(target),'rev-parse','--verify','refs/heads/fixture-history'],capture_output=True,text=True)
+    assert (before.returncode,before.stdout)==(after.returncode,after.stdout)
+    assert git(target,'rev-parse','HEAD')==head and git(source,'rev-parse','refs/heads/fixture-history')==source_ref
+
+
+def test_preflight_rejects_execution_options_without_side_effects(tmp_path):
+    root=fixture(tmp_path/'repo')
+    result=_preflight_invoke(root,'preflight','--target',TARGETS[0],'--out','logs/probe')
+    assert result.returncode==1 and 'regression-preflight-scope-options-only' in result.stdout
+    assert not (root/'logs/probe').exists()
+
+
+def test_preflight_reference_preparation_checks_all_refs_before_creating_any(tmp_path):
+    source,target=_preflight_reference_fixture(tmp_path)
+    git(source,'branch','missing-history')
+    policy=api.read_json(target/api.POLICY)
+    refs=policy['catalog']['targets'][0]['environment_profile']['git_refs']
+    refs.insert(0,{**refs[0],'ref':'refs/heads/missing-history'})
+    put(target,api.POLICY,json.dumps(policy))
+    put(target,'tests/test_feature.py','def test_alpha():\n    assert True\ndef test_beta():\n    assert True\n')
+    _preflight_checkpoint(target);git(target,'branch','fixture-history')
+    result=_preflight_invoke(target,'preflight','--target',TARGETS[0],'--prepare-git-from',str(source))
+    assert result.returncode==1 and 'git-reference-tree-mismatch' in result.stdout
+    check=subprocess.run(['git','-C',str(target),'show-ref','--verify','refs/heads/missing-history'],capture_output=True)
+    assert check.returncode!=0

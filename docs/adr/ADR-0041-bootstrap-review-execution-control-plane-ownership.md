@@ -1849,3 +1849,32 @@ cache despite unchanged worktree bytes. Discovery must not write that cache or
 contend on an optional index lock with a running original owner. Actual tracked
 and untracked dirt still refuses the target; source dirt remains diagnostic.
 This changes no evidence, input, budget, failure or cleanup applicability rule.
+
+
+### Deterministic regression launch prerequisites (2026-11-18)
+
+Maintainer-authorized repair distinguishes source-owned launch prerequisites from
+complete reusable-input contracts. The fixed owner checks the selected scope
+before native costs: actual UTF-8 interpreter startup, declared distributions
+and imports in the real native environment, executable availability and bounded
+version probes, and required Git subtrees from existing validator constants.
+The child/grandchild probe exercises default file reads and text decoding. An
+already UTF-8 parent propagates PYTHONUTF8=1 through the shared native environment
+constructor; conflicting child I/O configuration is rejected, not hidden. Merely
+setting an environment variable after interpreter startup is insufficient.
+
+Declarations live on catalog environment profiles and bind their source inputs,
+resolved executable bytes and required Git subtrees into the existing target
+input contract. No machine path is guessed and no unknown dependency contract
+becomes complete. Fresh clean and mixed reuse execution validate before creating
+cycles, budgets or native test processes. Pure authenticated reuse launches no
+native test and retains the original measured runtime facts without inventing
+new UTF-8 observations. Old evidence applicability and failure/owner guards remain.
+
+The explicit preflight preparation option may atomically create only missing
+required Git refs in an independent clean clone using already present history
+objects from an explicitly supplied source. Each source subtree must match the
+validator-owned constants. Shared Git storage and nested roots refuse. Existing
+refs are never reset; HEAD and worktree bytes remain unchanged. Ordinary preflight
+is read-only except private bounded probe scratch. No fetch, merge, automatic
+install, global environment change, source receipt rewrite or admission is granted.

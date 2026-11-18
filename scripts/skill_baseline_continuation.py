@@ -1240,6 +1240,12 @@ def regression_run(api, root, names, selectors, out_name, *, resume_from=None, w
     from skill_baseline_native_bridge import descriptors, idle, related, require_ready, ATTEMPT as BRIDGE_ATTEMPT, OWNER
     plan_=evidence.plan(api,root,names,selectors,workers=workers,batch=batch,execution_policy=execution_policy,verification_cycle=selected_cycle,
         reuse_evidence_roots=reuse_evidence_roots)
+    launch_preflight=None
+    if execution_policy is not None:
+        fresh_selectors=sorted({o['selector'] for oid,o in plan_['obligations'].items() if oid not in (reuse_references or {})})
+        if execution_policy['mode']=='clean' or fresh_selectors:
+            from skill_regression_modes import require_ready
+            launch_preflight=require_ready(api,root,names,fresh_selectors or selectors)
     enrolled=api.candidate(root,names);pointer=api.current(root)
     previous=regression_status(api,root,resume_from) if resume_from else None
     if previous and previous.get('plan',{}).get('execution_policy') and execution_policy is None:
@@ -1264,6 +1270,7 @@ def regression_run(api, root, names, selectors, out_name, *, resume_from=None, w
     if execution_policy is not None and git_state(api,root,require_clean=execution_policy['mode']=='reuse')!=checkout:
         api.fail('regression-orchestration-checkout-changed')
     api._cleanup_io_path(out,force=True).mkdir(parents=True)
+    if launch_preflight is not None:api.atomic(out/'launch-preflight.json',launch_preflight)
     run_id=api.secrets.token_hex(24)
     candidate_ref=evidence.store_candidate(api,root,enrolled)
     origin={'schema':'toolchain.skill-regression-run-origin.v1','run_id':run_id,

@@ -1351,12 +1351,15 @@ def _runner_ancestor(root, pid):
         for _ in range(32):
             parent, argv, cwd, executable = _process(cursor)
             if cursor == pid:
-                rest = argv[1:]; cache_prefix_seen = False
+                rest = argv[1:]; cache_prefix_seen = False; utf8_seen = False
                 while rest:
                     if rest[0] in ('-B', '-u'):
                         rest = rest[1:]; continue
-                    # ADR-0041: only the existing native recipe's two-token
-                    # observational cache prefix; all other -X forms still refuse.
+                    # ADR-0041: explicit UTF-8 changes decoding, never caller authority.
+                    if (not utf8_seen and len(rest)>=2 and rest[0]=='-X' and rest[1] in {'utf8','utf8=1'}):
+                        utf8_seen=True;rest=rest[2:];continue
+                    # Keep the native two-token cache prefix in addition to
+                    # the explicit UTF-8 form; other -X forms still refuse.
                     if (not cache_prefix_seen and len(rest) >= 2 and rest[0] == '-X'
                             and rest[1].startswith('pycache_prefix=')):
                         prefix = rest[1].split('=', 1)[1]
@@ -2388,7 +2391,8 @@ def admit_measurement(root, measurement_path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['candidate', 'test', 'check', 'admit', 'plan', 'status', 'run', 'resume', 'control', 'orchestrate-plan', 'orchestrate-run', 'orchestrate-review', 'recover'])
+    parser.add_argument('action', choices=['candidate', 'test', 'check', 'admit', 'plan', 'status', 'run', 'resume', 'control', 'orchestrate-plan', 'orchestrate-run', 'orchestrate-review', 'recover', 'preflight'])
+    parser.add_argument('--prepare-git-from',type=Path)
     parser.add_argument('--skill', default='all', help='Registered subject ID, or all current subjects.')
     parser.add_argument('--candidate', type=Path)
     parser.add_argument('--out', required=False)
@@ -2440,7 +2444,13 @@ def main():
             names = list(registered_skills(ROOT))
         if any(not subject_name(n) for n in names):
             fail('invalid-skill-name')
-        if args.action=='recover':
+        if args.prepare_git_from and args.action!='preflight':fail('reference-preparation-preflight-only')
+        if args.action=='preflight':
+            if any((args.out,args.run,args.candidate,args.resume_from,args.retry_review,args.retry_target,args.frozen_inputs,args.frozen_target,args.bootstrap,args.enroll,args.defer_admission,args.measurement,args.component,args.diagnostic_target,args.resource_recovery,args.frozen_session,args.control,args.no_batch,args.interruption_recovery)) or args.workers is not None:
+                fail('regression-preflight-scope-options-only')
+            from skill_regression_modes import inspect
+            result=inspect(sys.modules[__name__],ROOT,names,args.target,prepare_git_from=args.prepare_git_from)
+        elif args.action=='recover':
             if not args.run or any((args.out,args.target,args.mode,args.new_cycle,args.cycle,args.resume_from,args.source_run,args.evidence_root)):
                 fail('regression-recovery-original-run-only')
             from skill_baseline_recovery import recover
@@ -2525,7 +2535,9 @@ def main():
         print(json.dumps(result, sort_keys=True))
         return 1 if result.get('status') in {'failed', 'blocked', 'partial', 'confirmation-required', 'review-required'} else 0
     except (OSError, ValueError, KeyError, TypeError, SyntaxError) as exc:
-        print(json.dumps({'status': 'blocked', 'reason': str(exc)}))
+        blocked={'status':'blocked','reason':str(exc)}
+        if hasattr(exc,'preflight'):blocked['preflight']=exc.preflight
+        print(json.dumps(blocked))
         return 1
 
 

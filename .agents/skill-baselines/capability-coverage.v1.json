@@ -3462,7 +3462,7 @@
       "implementation": [
         {
           "path": "scripts/skill_baseline.py",
-          "sha256": "0b9b4d5baae22a5831460e93d5135490931222eab0786215543f2d4b8781b836"
+          "sha256": "bfe635d0a39f5f354afd4a0799271b22baaec19eae3f3a1a718746acaac50f41"
         },
         {
           "path": "scripts/vdd/compile_plan.py",
@@ -3532,7 +3532,7 @@
         },
         {
           "path": "scripts/skill_baseline_continuation.py",
-          "sha256": "28d84013fbbdf317286e1d3e7e735f44459d88f61b622604ba8deec2408d44d0"
+          "sha256": "1a6a7dc9847dffe0844314f3be204fffaef6ed2abce2d19d80122713b481ee8d"
         },
         {
           "function": "budget_lease",
@@ -3562,79 +3562,79 @@
           "function": "coverage_subjects",
           "line": 14,
           "path": "scripts/skill_baseline_evidence.py",
-          "sha256": "23f66a9bf2e18cb874ef0988dfad5f8b1aecbd5b5a92620f2112f60b6002ee81"
+          "sha256": "0848e47f7d86285c282fb7747eb089edbad862b7c3c03ec16ddf95c6ddbc870e"
         },
         {
           "function": "groups",
           "line": 22,
           "path": "scripts/skill_baseline_evidence.py",
-          "sha256": "23f66a9bf2e18cb874ef0988dfad5f8b1aecbd5b5a92620f2112f60b6002ee81"
+          "sha256": "0848e47f7d86285c282fb7747eb089edbad862b7c3c03ec16ddf95c6ddbc870e"
         },
         {
           "function": "store_candidate",
           "line": 63,
           "path": "scripts/skill_baseline_evidence.py",
-          "sha256": "23f66a9bf2e18cb874ef0988dfad5f8b1aecbd5b5a92620f2112f60b6002ee81"
+          "sha256": "0848e47f7d86285c282fb7747eb089edbad862b7c3c03ec16ddf95c6ddbc870e"
         },
         {
           "function": "read_candidate",
           "line": 77,
           "path": "scripts/skill_baseline_evidence.py",
-          "sha256": "23f66a9bf2e18cb874ef0988dfad5f8b1aecbd5b5a92620f2112f60b6002ee81"
+          "sha256": "0848e47f7d86285c282fb7747eb089edbad862b7c3c03ec16ddf95c6ddbc870e"
         },
         {
           "function": "validate_groups",
           "line": 103,
           "path": "scripts/skill_baseline_evidence.py",
-          "sha256": "23f66a9bf2e18cb874ef0988dfad5f8b1aecbd5b5a92620f2112f60b6002ee81"
+          "sha256": "0848e47f7d86285c282fb7747eb089edbad862b7c3c03ec16ddf95c6ddbc870e"
         },
         {
           "function": "verify_certificate",
           "line": 122,
           "path": "scripts/skill_baseline_evidence.py",
-          "sha256": "23f66a9bf2e18cb874ef0988dfad5f8b1aecbd5b5a92620f2112f60b6002ee81"
+          "sha256": "0848e47f7d86285c282fb7747eb089edbad862b7c3c03ec16ddf95c6ddbc870e"
         },
         {
           "function": "verify_proof_claim",
           "line": 156,
           "path": "scripts/skill_baseline_evidence.py",
-          "sha256": "23f66a9bf2e18cb874ef0988dfad5f8b1aecbd5b5a92620f2112f60b6002ee81"
+          "sha256": "0848e47f7d86285c282fb7747eb089edbad862b7c3c03ec16ddf95c6ddbc870e"
         },
         {
           "function": "budget_keys",
           "line": 167,
           "path": "scripts/skill_baseline_evidence.py",
-          "sha256": "23f66a9bf2e18cb874ef0988dfad5f8b1aecbd5b5a92620f2112f60b6002ee81"
+          "sha256": "0848e47f7d86285c282fb7747eb089edbad862b7c3c03ec16ddf95c6ddbc870e"
         },
         {
           "function": "fingerprint",
           "line": 403,
           "path": "scripts/skill_baseline.py",
-          "sha256": "0b9b4d5baae22a5831460e93d5135490931222eab0786215543f2d4b8781b836"
+          "sha256": "bfe635d0a39f5f354afd4a0799271b22baaec19eae3f3a1a718746acaac50f41"
         },
         {
           "function": "validation_snapshot",
           "line": 346,
           "path": "scripts/skill_baseline.py",
-          "sha256": "0b9b4d5baae22a5831460e93d5135490931222eab0786215543f2d4b8781b836"
+          "sha256": "bfe635d0a39f5f354afd4a0799271b22baaec19eae3f3a1a718746acaac50f41"
         },
         {
           "function": "approved",
           "line": 1172,
           "path": "scripts/skill_baseline.py",
-          "sha256": "0b9b4d5baae22a5831460e93d5135490931222eab0786215543f2d4b8781b836"
+          "sha256": "bfe635d0a39f5f354afd4a0799271b22baaec19eae3f3a1a718746acaac50f41"
         },
         {
           "function": "require_runtime_component",
           "line": 576,
           "path": "scripts/skill_baseline.py",
-          "sha256": "0b9b4d5baae22a5831460e93d5135490931222eab0786215543f2d4b8781b836"
+          "sha256": "bfe635d0a39f5f354afd4a0799271b22baaec19eae3f3a1a718746acaac50f41"
         },
         {
           "function": "validate_runtime_component",
           "line": 600,
           "path": "scripts/skill_baseline.py",
-          "sha256": "0b9b4d5baae22a5831460e93d5135490931222eab0786215543f2d4b8781b836"
+          "sha256": "bfe635d0a39f5f354afd4a0799271b22baaec19eae3f3a1a718746acaac50f41"
         },
         {
           "function": "validate_import_closure",
@@ -3754,13 +3754,13 @@
           "function": "_legacy_reviewed_prefix",
           "line": 907,
           "path": "scripts/skill_baseline_continuation.py",
-          "sha256": "28d84013fbbdf317286e1d3e7e735f44459d88f61b622604ba8deec2408d44d0"
+          "sha256": "1a6a7dc9847dffe0844314f3be204fffaef6ed2abce2d19d80122713b481ee8d"
         },
         {
           "function": "_reviewed_prefix",
           "line": 947,
           "path": "scripts/skill_baseline_continuation.py",
-          "sha256": "28d84013fbbdf317286e1d3e7e735f44459d88f61b622604ba8deec2408d44d0"
+          "sha256": "1a6a7dc9847dffe0844314f3be204fffaef6ed2abce2d19d80122713b481ee8d"
         },
         {
           "function": "read_current_context",
@@ -3776,105 +3776,105 @@
         },
         {
           "function": "TestChannel.serve",
-          "line": 1393,
+          "line": 1396,
           "path": "scripts/skill_baseline.py",
-          "sha256": "0b9b4d5baae22a5831460e93d5135490931222eab0786215543f2d4b8781b836"
+          "sha256": "bfe635d0a39f5f354afd4a0799271b22baaec19eae3f3a1a718746acaac50f41"
         },
         {
           "path": "scripts/skill_baseline_evidence.py",
           "function": "input_contract",
-          "line": 368,
-          "sha256": "23f66a9bf2e18cb874ef0988dfad5f8b1aecbd5b5a92620f2112f60b6002ee81"
+          "line": 370,
+          "sha256": "0848e47f7d86285c282fb7747eb089edbad862b7c3c03ec16ddf95c6ddbc870e"
         },
         {
           "path": "scripts/skill_baseline_evidence.py",
           "function": "inputs_unavailable",
-          "line": 341,
-          "sha256": "23f66a9bf2e18cb874ef0988dfad5f8b1aecbd5b5a92620f2112f60b6002ee81"
+          "line": 343,
+          "sha256": "0848e47f7d86285c282fb7747eb089edbad862b7c3c03ec16ddf95c6ddbc870e"
         },
         {
           "path": "scripts/skill_baseline_evidence.py",
           "function": "unavailable_claim",
-          "line": 350,
-          "sha256": "23f66a9bf2e18cb874ef0988dfad5f8b1aecbd5b5a92620f2112f60b6002ee81"
+          "line": 352,
+          "sha256": "0848e47f7d86285c282fb7747eb089edbad862b7c3c03ec16ddf95c6ddbc870e"
         },
         {
           "path": "scripts/skill_baseline_evidence.py",
           "function": "plan",
-          "line": 482,
-          "sha256": "23f66a9bf2e18cb874ef0988dfad5f8b1aecbd5b5a92620f2112f60b6002ee81"
+          "line": 492,
+          "sha256": "0848e47f7d86285c282fb7747eb089edbad862b7c3c03ec16ddf95c6ddbc870e"
         },
         {
           "path": "scripts/skill_baseline_evidence.py",
           "function": "claim",
-          "line": 748,
-          "sha256": "23f66a9bf2e18cb874ef0988dfad5f8b1aecbd5b5a92620f2112f60b6002ee81"
+          "line": 758,
+          "sha256": "0848e47f7d86285c282fb7747eb089edbad862b7c3c03ec16ddf95c6ddbc870e"
         },
         {
           "path": "scripts/skill_baseline_evidence.py",
           "function": "verify_coverage",
-          "line": 843,
-          "sha256": "23f66a9bf2e18cb874ef0988dfad5f8b1aecbd5b5a92620f2112f60b6002ee81"
+          "line": 853,
+          "sha256": "0848e47f7d86285c282fb7747eb089edbad862b7c3c03ec16ddf95c6ddbc870e"
         },
         {
           "path": "scripts/skill_baseline_continuation.py",
           "function": "regression_run",
           "line": 1214,
-          "sha256": "28d84013fbbdf317286e1d3e7e735f44459d88f61b622604ba8deec2408d44d0"
+          "sha256": "1a6a7dc9847dffe0844314f3be204fffaef6ed2abce2d19d80122713b481ee8d"
         },
         {
           "path": "scripts/skill_baseline_evidence.py",
           "function": "case_inputs_equal",
-          "line": 922,
-          "sha256": "23f66a9bf2e18cb874ef0988dfad5f8b1aecbd5b5a92620f2112f60b6002ee81"
+          "line": 932,
+          "sha256": "0848e47f7d86285c282fb7747eb089edbad862b7c3c03ec16ddf95c6ddbc870e"
         },
         {
           "path": "scripts/skill_baseline_evidence.py",
           "function": "contracts_compatible",
-          "line": 963,
-          "sha256": "23f66a9bf2e18cb874ef0988dfad5f8b1aecbd5b5a92620f2112f60b6002ee81"
+          "line": 977,
+          "sha256": "0848e47f7d86285c282fb7747eb089edbad862b7c3c03ec16ddf95c6ddbc870e"
         },
         {
           "path": "scripts/skill_baseline_evidence.py",
           "function": "legacy_successes",
-          "line": 987,
-          "sha256": "23f66a9bf2e18cb874ef0988dfad5f8b1aecbd5b5a92620f2112f60b6002ee81"
+          "line": 1001,
+          "sha256": "0848e47f7d86285c282fb7747eb089edbad862b7c3c03ec16ddf95c6ddbc870e"
         },
         {
           "path": "scripts/skill_baseline_evidence.py",
           "function": "verify_legacy_success",
-          "line": 1031,
-          "sha256": "23f66a9bf2e18cb874ef0988dfad5f8b1aecbd5b5a92620f2112f60b6002ee81"
+          "line": 1045,
+          "sha256": "0848e47f7d86285c282fb7747eb089edbad862b7c3c03ec16ddf95c6ddbc870e"
         },
         {
           "path": "scripts/skill_baseline_evidence.py",
           "function": "legacy_claim",
-          "line": 1184,
-          "sha256": "23f66a9bf2e18cb874ef0988dfad5f8b1aecbd5b5a92620f2112f60b6002ee81"
+          "line": 1198,
+          "sha256": "0848e47f7d86285c282fb7747eb089edbad862b7c3c03ec16ddf95c6ddbc870e"
         },
         {
           "path": "scripts/skill_baseline_evidence.py",
           "function": "_legacy_applicability",
-          "line": 1092,
-          "sha256": "23f66a9bf2e18cb874ef0988dfad5f8b1aecbd5b5a92620f2112f60b6002ee81"
+          "line": 1106,
+          "sha256": "0848e47f7d86285c282fb7747eb089edbad862b7c3c03ec16ddf95c6ddbc870e"
         },
         {
           "path": "scripts/skill_baseline_evidence.py",
           "function": "_collector_semantics",
-          "line": 1207,
-          "sha256": "23f66a9bf2e18cb874ef0988dfad5f8b1aecbd5b5a92620f2112f60b6002ee81"
+          "line": 1221,
+          "sha256": "0848e47f7d86285c282fb7747eb089edbad862b7c3c03ec16ddf95c6ddbc870e"
         },
         {
           "path": "scripts/skill_baseline_continuation.py",
           "function": "_legacy_success_owner_guard",
           "line": 1019,
-          "sha256": "28d84013fbbdf317286e1d3e7e735f44459d88f61b622604ba8deec2408d44d0"
+          "sha256": "1a6a7dc9847dffe0844314f3be204fffaef6ed2abce2d19d80122713b481ee8d"
         },
         {
           "path": "scripts/skill_baseline_evidence.py",
           "function": "_legacy_startup_environment",
-          "line": 1153,
-          "sha256": "23f66a9bf2e18cb874ef0988dfad5f8b1aecbd5b5a92620f2112f60b6002ee81"
+          "line": 1167,
+          "sha256": "0848e47f7d86285c282fb7747eb089edbad862b7c3c03ec16ddf95c6ddbc870e"
         },
         {
           "path": "scripts/skill_baseline_recovery.py",
@@ -4234,7 +4234,7 @@
         },
         {
           "path": "scripts/skill_baseline.py",
-          "sha256": "0b9b4d5baae22a5831460e93d5135490931222eab0786215543f2d4b8781b836"
+          "sha256": "bfe635d0a39f5f354afd4a0799271b22baaec19eae3f3a1a718746acaac50f41"
         }
       ],
       "intent": "A fresh CI runner tests the complete candidate through the guarded native channel before admission and normal metrics; any required failure stops before admission. No direct full-suite copy-root bypass.",

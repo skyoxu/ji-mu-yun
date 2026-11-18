@@ -94,7 +94,7 @@
   "authority": {
     "path": "docs/adr/ADR-0041-bootstrap-review-execution-control-plane-ownership.md",
     "section": "### Explicit test-contract succession (2026-11-08)",
-    "sha256": "115fb60ffe17d80360d8056947e1efce42591be7a2d3f4beb41dbd64ab7b3ea0"
+    "sha256": "5e05bf358ded092215addc86315fba8c234f6d5faf2a4b939932b814376e57e9"
   },
   "authorizes": [],
   "entries": [

@@ -114,12 +114,12 @@
       "outputs": [
         "Native typed plan, persisted run/views or blocking diagnostic."
       ],
-      "preflight": "Run python -B --version as an interpreter-only check. Source policy and evidence must be available; native execution requires the canonical repository-root OS-owned baseline owner. Reuse plan/run refuse dirty target Git state. Clean actions use the native execution owner without reuse discovery or a clean-worktree prerequisite. Execution requires an explicit bounded destination cycle; no checkout cleanup or automatic commit.",
+      "preflight": "Run python -B --version as an interpreter-only check. Source policy and evidence must be available; native execution requires the canonical repository-root OS-owned baseline owner. Reuse plan/run refuse dirty target Git state. Clean actions use the native execution owner without reuse discovery or a clean-worktree prerequisite. Execution requires an explicit bounded destination cycle; no checkout cleanup or automatic commit. Fresh native execution additionally requires the fixed owner preflight under actual UTF-8 startup, scoped executable/import/version checks and source-declared Git inputs before reservations; optional explicit ref preparation is create-only in an independent clean clone.",
       "standalone": true,
       "dependencies": [
         "repository-skill-authoring-standard"
       ],
-      "caller_setup": "Run the fixed scripts/skill_baseline.py public entry from the selected repository root with its existing Python environment.",
+      "caller_setup": "Run the fixed scripts/skill_baseline.py public entry from the selected repository root with its existing Python environment. Start this owner with python -X utf8 -B, or set PYTHONUTF8=1 before process startup.",
       "install_missing": false,
       "skip_missing": false
     }

@@ -3251,7 +3251,7 @@
       {
         "target_id": "target-4fb6d9ed15973ff3df4b6c2b8bb1de5e6becfaa784526dbceea459dec7bd58de",
         "selector": ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_repair_review_handoff.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "legacy-native.v1-launch-prerequisites-1",
         "actual_owner": "quick-dev",
         "required_by": [
           "quick-dev"
@@ -3288,7 +3288,16 @@
         "environment_profile": {
           "profile": "existing-native-frozen-context",
           "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context.",
+          "executables": [
+            {
+              "name": "rg",
+              "probe_args": [
+                "--version"
+              ],
+              "stdout_prefix": "ripgrep "
+            }
+          ]
         },
         "resource_keys": [],
         "isolation": {
@@ -8620,7 +8629,7 @@
       {
         "target_id": "target-7fa71d13e959dd456cddc83bc364524d3e94b5dd0130dc2a026b2c5960fd644b",
         "selector": "scripts/sc/tests/test_805_round6_full_replay.py::test_s0_repository_owned_validator_capability",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "legacy-native.v1-launch-prerequisites-1",
         "actual_owner": "toolchain-component",
         "required_by": [
           "quick-dev",
@@ -8668,7 +8677,20 @@
         "environment_profile": {
           "profile": "existing-native-frozen-context",
           "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context.",
+          "git_refs": [
+            {
+              "ref": "refs/heads/main",
+              "path_from": {
+                "source": "execution-plans/2026-08-05-toolchain-core-skill-replay-portability-and-evaluation-seed/tools/validate_implementation.py",
+                "constant": "HISTORICAL_PATH"
+              },
+              "tree_from": {
+                "source": "execution-plans/2026-08-05-toolchain-core-skill-replay-portability-and-evaluation-seed/tools/validate_implementation.py",
+                "constant": "HISTORICAL_TREE"
+              }
+            }
+          ]
         },
         "resource_keys": [],
         "isolation": {
@@ -15573,7 +15595,7 @@
       {
         "target_id": "target-05d3b0578481149f9420a2568a937fbeb529a3115aa9e3db89a8f8ce8216a8d5",
         "selector": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "legacy-native.v1-launch-prerequisites-1",
         "actual_owner": "toolchain-component",
         "required_by": [
           "quick-dev",
@@ -15621,7 +15643,19 @@
         "environment_profile": {
           "profile": "existing-native-frozen-context",
           "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context.",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "jsonschema"
+          ],
+          "python_requirements": [
+            {
+              "requirement": "jsonschema==4.26.0",
+              "module": "jsonschema",
+              "source": ".github/workflows/ch456-capability.yml"
+            }
+          ]
         },
         "resource_keys": [],
         "isolation": {

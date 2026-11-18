@@ -15,7 +15,7 @@ Accepted ADR-0041 and ADR-0062 govern this source-owned leaf entry.
 ## Full measurement and reuse modes
 
 For a new full measurement, use the clean mode of the fixed owner:
-`python -B scripts/skill_baseline.py orchestrate-plan --mode clean`.
+`python -X utf8 -B scripts/skill_baseline.py orchestrate-plan --mode clean`.
 Pass the exact catalog scope returned by the owner to
 `orchestrate-run --mode clean --new-cycle <explicit-cycle-name>`.
 Every consumer executes independently: neither historical nor same-round results
@@ -48,7 +48,7 @@ proven sharing opportunities with a stable identifier tie-break; consumers run
 serially and reviewed internal work may run concurrently.
 
 The reusable planner is also independently callable as
-`python -B scripts/skill_regression_orchestrator.py plan` or `run` with the same
+`python -X utf8 -B scripts/skill_regression_orchestrator.py plan` or `run` with the same
 arguments. It delegates execution to the same canonical baseline owner.
 Reuse plan and run require a committed, completely clean target Git worktree,
 including untracked files. Clean plan/run call the execution owner directly,
@@ -99,11 +99,38 @@ The owner rechecks current candidate inputs and every raw proof and lineage.
 A review cannot override missing, failed, unknown or changed evidence. Initially
 there is no automatic rules-only adoption. A reviewed candidate grants no admission.
 
+## Deterministic launch validation
+
+Before fresh execution, call the same owner with `preflight`, the exact consumer
+and repeated `--target` scope. Start Python with `-X utf8` (or set PYTHONUTF8=1
+before starting the interpreter). The owner checks actual startup, its native
+child environment, default UTF-8 file reads and subprocess decoding through a
+grandchild. Setting a variable after Python starts is insufficient. Fresh clean
+and mixed reuse execution repeat this validation before creating any cycle,
+reservation or native test process; pure reuse does not launch native tests.
+
+Source catalog environment profiles declare scoped executable probes, Python
+requirements tied to their existing source declaration, and required Git ref
+subtrees tied to validator constants. Missing tools, imports, versions or Git
+inputs return a structured blocked report. Unselected requirements do not block
+other targets. This validates registered launch needs; unknown reuse contracts
+remain unknown and this check does not claim complete dependency discovery.
+No automatic installation or PATH guessing occurs.
+
+For an independent clean Git clone that already contains the required history,
+`preflight --prepare-git-from <original-root>` may explicitly create missing
+catalog-declared refs from that source. It verifies their required subtrees,
+requires separate Git storage, and uses one atomic create-only ref transaction.
+It never fetches, resets an existing ref, checks out, merges, or changes HEAD.
+An existing mismatched ref fails validation. This action is explicit preparation;
+ordinary preflight and execution do not create refs. Source Git reads disable
+optional locks. No source receipts or runtime inputs are repaired by this action.
+
 ## Inputs and fixed entry
 
 Run from the selected repository root with its existing Python environment.
 Legacy bounded runs and existing persisted runs retain the fixed owner actions
-`python -B scripts/skill_baseline.py`:
+`python -X utf8 -B scripts/skill_baseline.py`:
 
 - `plan --skill <registered-id> [--target <exact-catalog-selector>]`
 - `status --run <logs/run/run.json>`
@@ -187,7 +214,7 @@ formal admission; this Skill declares authorizes=[] and owns no lifecycle state.
 ## Hard-interruption recovery
 
 For an explicitly authorized hard interruption, call
-`python -B scripts/skill_baseline.py recover --run <original-absolute-run.json>`.
+`python -X utf8 -B scripts/skill_baseline.py recover --run <original-absolute-run.json>`.
 The deterministic owner derives and checks the original root and appends a
 quarantine receipt only after verifying the frozen Windows containment recipe,
 stopped owner/collector, owned scratch and closed channel. It retains every raw

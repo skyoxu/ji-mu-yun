@@ -246,7 +246,9 @@ def environment_keys(profile):
 
 def execution_environment(api,root,profile,base):
     """A typed source declaration; never interpret metadata as a command."""
-    import os
+    import os,sys
+    base=dict(base)
+    if sys.flags.utf8_mode==1:base['PYTHONUTF8']='1'
     mode=profile.get('execution_mode')
     if mode is None:return dict(base)
     if mode not in {CONTROLLED_PYTEST,LEGACY_CONTROLLED_PYTEST}:api.fail('regression-unknown-execution-profile')
@@ -389,6 +391,9 @@ def input_contract(api, root, row):
     for key in categories:
         sources.update(v for v in declaration.get(key,[]) if isinstance(v,str))
     sources.update(declaration.get('collector_rules',[]))
+    if any(profile.get(k) for k in ('executables','git_refs','python_requirements')):
+        from skill_regression_modes import source_inputs
+        sources.update(source_inputs(profile))
     sources.update(p for p in ('scripts/skill_case_collector.py','scripts/skill_baseline_evidence.py',
         'scripts/skill_baseline_continuation.py','scripts/skill_baseline_scheduler.py',
         'scripts/skill_baseline.py','scripts/workflow_unit_budget.py',
@@ -468,6 +473,11 @@ def input_contract(api, root, row):
         'distributions':plugins, 'environment_sha256':_id(api,{k:effective_env.get(k) for k in env_keys}),
         'pythonpath':profile.get('import_search_path', ['.', 'scripts']), 'flags':{'optimize':sys.flags.optimize,'utf8':sys.flags.utf8_mode}}
     if controlled:environment['execution_mode']=CONTROLLED_PYTEST
+    if any(profile.get(k) for k in ('executables','git_refs','python_requirements')):
+        from skill_regression_modes import input_snapshot
+        snapshot,missing_requirements=input_snapshot(api,root,profile)
+        environment['launch_requirements']=snapshot
+        reasons.extend(missing_requirements)
     return {'schema':'toolchain.regression-input-contract.v1', 'complete':not reasons,
         'reasons':sorted(set(reasons)), 'selector':selector,'contract_revision':row['contract_revision'],
         'declaration':declaration, 'profile':profile,'files':inventory,
@@ -935,6 +945,10 @@ def _target_files(api,root,row):
     sources={row['selector'].split('::',1)[0],*api.test_configuration(root,[row['selector']])}
     for name in ('implementation','fixtures','configuration','data','dynamic_inputs'):
         sources.update(declaration.get(name,[]))
+    profile=row.get('environment_profile',{})
+    if any(profile.get(k) for k in ('executables','git_refs','python_requirements')):
+        from skill_regression_modes import source_inputs
+        sources.update(source_inputs(profile))
     return api.dependency_closure(root,api.files(root,sorted(sources)))
 
 
