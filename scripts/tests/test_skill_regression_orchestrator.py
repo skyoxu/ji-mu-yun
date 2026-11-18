@@ -840,11 +840,11 @@ def test_cli_controlled_external_context_projects_only_derived_repository_paths(
     """ADR-0041: authenticate both sealed contexts; retain actual environment changes."""
     import os
     monkeypatch.setenv('JMY_REUSE_CONTEXT','original')
-    monkeypatch.setenv('PYTHONUTF8','1')
+    monkeypatch.setenv('PYTHONUTF8',str(sys.flags.utf8_mode))
     source,target,state=external_target(tmp_path,controlled=True)
     if fault=='declared-env':monkeypatch.setenv('JMY_REUSE_CONTEXT','changed')
     elif fault=='path':monkeypatch.setenv('PATH',os.environ['PATH']+os.pathsep+str(tmp_path/'different-search-root'))
-    elif fault=='startup':monkeypatch.setenv('PYTHONUTF8','0')
+    elif fault=='startup':monkeypatch.setenv('PYTHONUTF8',str(1-sys.flags.utf8_mode))
     elif fault=='related-input':
         put(target,'shared.py','VALUE=2\n');git(target,'add','.')
         git(target,'-c','user.name=Regression Fixture','-c','user.email=fixture@example.invalid','commit','-m','changed related source')
@@ -1069,3 +1069,53 @@ def test_preflight_reference_preparation_checks_all_refs_before_creating_any(tmp
     assert result.returncode==1 and 'git-reference-tree-mismatch' in result.stdout
     check=subprocess.run(['git','-C',str(target),'show-ref','--verify','refs/heads/missing-history'],capture_output=True)
     assert check.returncode!=0
+
+
+@pytest.mark.parametrize('startup',['env','flag'])
+def test_preflight_system_locale_does_not_override_actual_utf8_reads(tmp_path,startup):
+    """The OS codec is independent of the actual owner and descendant defaults."""
+    import codecs,locale
+    root=fixture(tmp_path/'repo')
+    result=_preflight_invoke(root,'preflight','--skill','quick-dev','--target',TARGETS[0],startup=startup)
+    report=json.loads(result.stdout)
+    assert result.returncode==0 and report['status']=='ready',result.stdout+result.stderr
+    runtime=[v for v in report['checks'] if v['kind']=='python-runtime']
+    assert runtime
+    for check in runtime:
+        observed=check['observed']
+        assert observed['utf8']==1 and observed['text_ok'] is True
+        assert observed['descendant']['utf8']==1 and observed['descendant']['text_ok'] is True
+        assert codecs.lookup(observed['encoding']).name=='utf-8'
+        assert codecs.lookup(observed['descendant']['encoding']).name=='utf-8'
+    # Record the actual system codec in the test report without using it as a gate.
+    assert isinstance(locale.getencoding(),str)
+
+
+@pytest.mark.parametrize('fault',['none','rg','main'])
+def test_formal_launch_real_rg_and_local_main_controls(tmp_path,fault):
+    """Use the declared real executable and real Git reference in the public CLI."""
+    import shutil
+    assert shutil.which('rg'),'The positive control requires real ripgrep in PATH'
+    root=fixture(tmp_path/'repo');tree=git(root,'rev-parse','HEAD:tests').strip()
+    put(root,'reference_contract.py',"PATH = 'tests'\nTREE = "+repr(tree)+'\n')
+    policy=api.read_json(root/api.POLICY);profile=policy['catalog']['targets'][0]['environment_profile']
+    profile['executables']=[{'name':'rg','probe_args':['--version'],'stdout_prefix':'ripgrep '}]
+    profile['git_refs']=[{'ref':'refs/heads/main','path_from':{'source':'reference_contract.py','constant':'PATH'},
+                          'tree_from':{'source':'reference_contract.py','constant':'TREE'}}]
+    put(root,api.POLICY,json.dumps(policy));_preflight_checkpoint(root)
+    git(root,'update-ref','refs/heads/main','HEAD');git(root,'checkout','--detach','HEAD')
+    options={}
+    if fault=='main':git(root,'update-ref','-d','refs/heads/main')
+    elif fault=='rg':
+        search=[str(Path(shutil.which('git')).parent),str(Path(sys.executable).parent)]
+        if os.name=='nt':search.append(str(Path(os.environ['SystemRoot'])/'System32'))
+        options={'extra_env':{'PATH':os.pathsep.join(search)}}
+    if fault=='none':
+        result=_preflight_invoke(root,'preflight','--skill','quick-dev','--target',TARGETS[0])
+        report=json.loads(result.stdout)
+        assert result.returncode==0 and report['status']=='ready',result.stdout+result.stderr
+        assert any(v['kind']=='executable' and v['name']=='rg' for v in report['checks'])
+        assert any(v['kind']=='git-reference' and v['ref']=='refs/heads/main' for v in report['checks'])
+    else:
+        result=_preflight_run(root,**options)
+        _preflight_refused_before_native(root,result,'executable-unavailable' if fault=='rg' else 'git-reference-unavailable')
