@@ -121,6 +121,12 @@ source is held. For an independent unselected root, a completed related frozen
 unit is authenticated and reconciled to its exact live bank without declaring
 the overall old session terminal. Missing, failed or unsettled related records
 still block; selected-source and destination owners remain strict.
+If several physical executions share an old budget, all authenticated attempts
+fold from the original base in the recorded event order. Their final settlement
+must equal the live bank; intermediate consumer costs are never discarded.
+An unstarted pending consumer stays unexecuted; it is never promoted to success.
+Missing exits, an event without its attempt, unknown states or active reservations
+still prevent related settlement.
 
 New-mode terminal results are candidates requiring LLM review. Call
 `orchestrate-review --result <logs/orchestration-result.json> --review <logs/review.json>`.

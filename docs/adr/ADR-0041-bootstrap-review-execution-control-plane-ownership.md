@@ -1931,9 +1931,20 @@ blocked, retaining that comparison and denial while considering later registered
 originals. For a proven independent unselected root, an older frozen session's
 global running state does not by itself decide a related completed unit. The
 existing legacy verifier must authenticate that unit's original candidate,
-context, physical membership, attempts and finite budget receipts; its first
-prior must match the original base and its last settlement must equal the live
-bank. Missing proofs, failures without original resolution and active reservations
+context, physical membership, attempts and finite budget receipts. All related
+physical executions sharing a bank fold in the original event order from its
+original base; every prior must equal the preceding settlement, and the final
+fold must equal the live bank. Missing, duplicate or reordered events refuse.
+An explicitly pending unit with no attempts or events is retained as unexecuted,
+not certified as passed; it cannot veto another independent source when the
+shared bank is exactly reconciled and has no active reservation. Unknown states
+or any recorded event without its attempt still refuse.
+Missing proofs, failures without original resolution and active reservations
 still block. This scoped check neither adopts that session's proof nor changes
 its terminal state, leases or costs. Selected producers and destinations retain
 their strict whole-owner checks.
+
+Within one obligation's planning pass, a source's observed blocked history skips
+repeated authentication of its later references. Those references are explicitly
+not evaluated, never marked compatible or passed. This is not a persistent trust
+cache: the final all-root resource pass and execution/review rechecks remain live.

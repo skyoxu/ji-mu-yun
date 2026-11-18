@@ -191,6 +191,9 @@ def test_real_cli_bounded_original_reuse_keeps_native_resource_and_input_denials
     original=evidence.verify_attempt(api,source,state['attempts'][0])
     extra=[]
     if fault in {'held-owner','shadowed-source'}:
+        if fault=='shadowed-source':
+            again=command(source,'clean','producer-again','--skill','quick-dev')
+            assert json.loads(again.stdout.splitlines()[-1])['status']=='review-required'
         held=next(iter(original['groups'].values()))
         tid=held['row']['target_id']
         put(source,'logs/workflow-unit-budgets/skill-baseline/.leases/lineage-producer-'+tid+'.json',
@@ -229,6 +232,8 @@ def test_real_cli_bounded_original_reuse_keeps_native_resource_and_input_denials
             assert all(Path(x['historical_evidence_root'])==other for oid,x in planned['reusable_claims'].items()
                 if planned['coverage']['obligations'][oid]['selector']==held['selector'])
             assert any(x['status']=='compatible-authenticated-original' and x.get('source_history',{}).get('status')=='blocked'
+                for decision in planned['decisions'].values() for x in decision['evidence']['reference_checks'])
+            assert any(x['status']=='not-evaluated-source-history-blocked'
                 for decision in planned['decisions'].values() for x in decision['evidence']['reference_checks'])
         if fault=='independent-owner':
             assert any(x['history']['status']=='independent-owners-retained' for x in planned['decisions'].values())
@@ -320,8 +325,8 @@ def test_independent_related_bank_requires_authenticated_unit_and_exact_settleme
     end={'spent':2,'failures':0};end_ref={'path':'logs/original/budget-end.json','sha256':api.digest(api.wire(end))}
     put(root,end_ref['path'],api.wire(end).decode())
     put(root,'logs/workflow-unit-budgets/skill-baseline/'+bank+'.json',json.dumps(end if fault!='changed-end' else {'spent':3,'failures':0}))
-    unit={'target':selector,'attempts':[{'artifacts':{'budget-start.json':start_ref}}]}
-    session={'schema':evidence.SESSION,'status':'running','candidate':{},'units':{'physical':unit},
+    unit={'target':selector,'attempts':[{'artifacts':{'budget-start.json':start_ref,'budget-end.json':end_ref}}]}
+    session={'schema':evidence.SESSION,'status':'running','candidate':{},'units':{'physical':unit},'events':[['physical',0]],
         'base_budgets':{bank:{'spent':1 if fault=='changed-base' else 0,'failures':0}}}
     if fault=='missing-attempt':unit['attempts']=[]
     monkeypatch.setattr(evidence,'read_session',lambda *args:session)

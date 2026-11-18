@@ -1078,3 +1078,10 @@ existing authenticated legacy verifier and reconcile their original base and
 last budget receipts to the live bank. The old session may remain running;
 this records related settlement only, without changing its state or adopting
 its evidence. Selected producers and destinations keep strict owner checks.
+For a shared legacy bank, reconcile the full original event subsequence for all
+related physical executions, including separate consumer executions. Every prior
+must match the preceding end and the final end must match the live bank; missing,
+duplicate or reordered events do not establish settlement.
+Within an obligation, a source already observed with blocked history does not
+repeat authentication for its remaining references. Skipped references stay
+explicitly unevaluated; final all-root and execution/review checks remain live.

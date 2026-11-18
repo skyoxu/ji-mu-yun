@@ -70,25 +70,50 @@ def verify_related_frozen_bank(api,root,row):
     if session.get('schema')!=evidence.SESSION:
         validate_session(api,root,row['session']['path'],historical=True,check_budgets=True)
         return []
-    proofs=[]
+    events=session.get('events')
+    if (not isinstance(events,list) or any(not isinstance(event,list) or len(event)!=2
+            or not isinstance(event[0],str) or type(event[1]) is not int for event in events)):
+        api.fail('regression-related-original-event-shape')
+    proofs=[];records={};unexecuted=[]
     for key in evidence.representatives(session):
         unit=session['units'][key]
         if not _scope_overlaps(unit['target'],row['selector']):continue
         bank=evidence.budget_keys(api,session['candidate'],[unit['target']],api.platform_key())[unit['target']]
         if bank!=row['bank_key']:continue
-        if not unit['attempts']:api.fail('regression-related-original-unit-unsettled')
+        if not unit['attempts']:
+            if unit.get('state')!='pending' or any(event[0]==key for event in events):
+                api.fail('regression-related-original-unit-unsettled')
+            unexecuted.append(key);continue
         reference={**row['session'],'schema':evidence.LEGACY_SUCCESS_REFERENCE,
             'unit':key,'attempt':len(unit['attempts'])-1,'selector':unit['target']}
         original=evidence.verify_legacy_success(api,root,reference)
-        first=_read(api,root,unit['attempts'][0]['artifacts']['budget-start.json'])
-        if first['prior']!=session['base_budgets'].get(bank):
-            api.fail('regression-related-original-base-budget-changed')
         end=original['artifacts']['budget-end.json']
-        if api.read_json(_bank_path(api,root,bank))!=_read(api,root,end):
-            api.fail('regression-related-original-budget-changed-or-unsettled')
+        records.update({(key,index):record for index,record in enumerate(unit['attempts'])})
         proofs.append({'bank_key':bank,'session':row['session'],'session_status':session.get('status'),
             'original':reference,'budget_end':end,'status':'authenticated-settled-related-unit'})
     if not proofs:api.fail('regression-related-original-unit-proof-unavailable')
+    # A legacy selector bank may retain multiple non-equivalent consumer
+    # executions. Fold their authenticated receipts in the original event order.
+    folded=session['base_budgets'].get(row['bank_key'])
+    if (not isinstance(folded,dict) or set(folded)!={'spent','failures'} or folded['failures']!=0
+            or type(folded['spent']) not in (int,float) or not 0<=folded['spent']<1800):
+        api.fail('regression-related-original-base-budget-changed')
+    seen=set();keys={key for key,_ in records};final_end=None
+    for event in events:
+        if event[0] not in keys:continue
+        identity=tuple(event)
+        if identity not in records or identity in seen:api.fail('regression-related-original-event-coverage')
+        record=records[identity]
+        begin=_read(api,root,record['artifacts']['budget-start.json'])
+        final_end=record['artifacts']['budget-end.json'];end=_read(api,root,final_end)
+        if begin['prior']!=folded:api.fail('regression-related-original-budget-chain-changed')
+        seen.add(identity);folded=end
+    if seen!=set(records):api.fail('regression-related-original-event-coverage')
+    if api.read_json(_bank_path(api,root,row['bank_key']))!=folded:
+        api.fail('regression-related-original-budget-changed-or-unsettled')
+    for proof in proofs:
+        proof['reconciled_bank_end']=final_end
+        proof['unexecuted_related_units']=unexecuted
     return proofs
 
 
@@ -310,8 +335,13 @@ def plan(api,root,names,selectors=None,*,mode='reuse',workers=3,batch=True,sourc
     actions={};accepted={};decisions={}
     rows={group['selector']:group['row'] for group in coverage['physical_groups'].values()}
     for oid,obligation in sorted(coverage['obligations'].items()):
-        item=None;compatible_candidate=None;reasons=[];checks=[]
+        item=None;compatible_candidate=None;reasons=[];checks=[];blocked_source_histories={}
         for producer,reference in references.get(obligation['target_id'],[]):
+            if producer in blocked_source_histories:
+                checks.append({'evidence_root':str(producer),'reference':reference,
+                    'status':'not-evaluated-source-history-blocked','reasons':[],
+                    'source_history':blocked_source_histories[producer]})
+                continue
             candidate,rejected=applicable(api,root,coverage,obligation,[reference],source_root=producer)
             checks.append({'evidence_root':str(producer),'reference':reference,
                 'status':'compatible-authenticated-original' if candidate is not None else 'not-applicable',
@@ -326,6 +356,7 @@ def plan(api,root,names,selectors=None,*,mode='reuse',workers=3,batch=True,sourc
                         executing_cycle=(selected_cycle or False) if producer==root else False)
                 except (ValueError,OSError,KeyError,TypeError) as error:
                     checks[-1]['source_history']={'status':'blocked','reasons':[str(error)]}
+                    blocked_source_histories[producer]=checks[-1]['source_history']
                     continue
                 checks[-1]['source_history']={'status':'clear','reasons':[]}
                 item=candidate;break
