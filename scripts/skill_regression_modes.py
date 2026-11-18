@@ -237,13 +237,22 @@ def materialize(api,root,result_location,review_location,output,*,bootstrap=Fals
             'authorizes':[]}
 
 
-def clean_plan(api,root,names,selectors=None,*,workers=3,batch=True,source_runs=(),cycle=None,mode='clean'):
+def clean_plan(api,root,names,selectors=None,*,workers=3,batch=True,source_runs=(),cycle=None,mode='clean',
+               require_composable_inputs=False):
     import skill_baseline_evidence as evidence
     if mode!='clean':api.fail('regression-clean-mode-required')
     if source_runs or cycle:api.fail('regression-clean-forbids-evidence-sources')
     root=Path(root).resolve();names=sorted(names)
     policy={'schema':POLICY,'mode':'clean','consumer_order':names}
     coverage=evidence.plan(api,root,names,selectors,workers=workers,batch=batch,execution_policy=policy)
+    if require_composable_inputs:
+        if coverage['unknown_selectors']:
+            api.fail('regression-orchestration-unknown-selectors')
+        for obligation in coverage['obligations'].values():
+            contract=obligation['input_contract']
+            if not contract['complete'] or obligation['execution_context']:
+                reasons=contract['reasons'] or ['unsupported-execution-context']
+                api.fail('regression-composable-inputs-required:'+obligation['selector']+':'+','.join(reasons))
     result={'schema':PLAN,'mode':'clean','git':git_state(api,root),'coverage':coverage,'verification_cycle':None,
         'sources':[],'actions':{oid:{'action':'unavailable' if evidence.inputs_unavailable(api,o['input_contract']) else
             'blocked' if o['execution_context'] else 'execute','reasons':[],'authorizes':[]}
@@ -266,14 +275,16 @@ def finish_run(api,root,out,proposed,checkout):
     api.atomic(out/'orchestration-result.json',result);return result
 
 
-def clean_run(api,root,names,selectors,out_name,*,workers=3,batch=True,new_cycle=None,source_runs=(),cycle=None,retry_review=None,mode='clean'):
+def clean_run(api,root,names,selectors,out_name,*,workers=3,batch=True,new_cycle=None,source_runs=(),cycle=None,
+              retry_review=None,mode='clean',require_composable_inputs=False):
     from skill_baseline_continuation import regression_run
     root=Path(root).resolve()
     if mode!='clean':api.fail('regression-clean-mode-required')
     if not selectors or not new_cycle:api.fail('regression-orchestration-explicit-targets-and-cycle-required')
     if retry_review:api.fail('regression-clean-forbids-retry-review')
     require_ready(api,root,names,selectors)
-    proposed=clean_plan(api,root,names,selectors,workers=workers,batch=batch,source_runs=source_runs,cycle=cycle)
+    proposed=clean_plan(api,root,names,selectors,workers=workers,batch=batch,source_runs=source_runs,cycle=cycle,
+        require_composable_inputs=require_composable_inputs)
     if proposed['coverage']['unknown_selectors']:api.fail('regression-orchestration-unknown-selectors')
     out=output_path(api,root,new_cycle,'clean',out_name)
     if out.exists():api.fail('regression-fresh-logs-output-required')

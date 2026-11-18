@@ -2426,8 +2426,14 @@ def main():
     parser.add_argument('--result', help='Orchestration candidate result under logs/.')
     parser.add_argument('--review', help='Bound LLM candidate-result review under logs/.')
     parser.add_argument('--interruption-recovery', help='Original quarantined interruption receipt for one isolated clean successor.')
+    parser.add_argument('--require-composable-inputs', action='store_true',
+        help='For clean evidence collection, refuse incomplete input contracts before running tests.')
     args = parser.parse_args()
     try:
+        if args.require_composable_inputs and (args.action not in {'orchestrate-plan','orchestrate-run'}
+                or (args.mode or 'clean')!='clean' or args.interruption_recovery):
+            fail('regression-composable-inputs-clean-collection-only')
+        composable={'require_composable_inputs':True} if args.require_composable_inputs else {}
         if args.interruption_recovery and (args.action!='orchestrate-run' or (args.mode or 'clean')!='clean'):
             fail('regression-interruption-recovery-clean-run-only')
         if args.evidence_root and (args.action not in {'orchestrate-plan','orchestrate-run'} or (args.mode or 'clean')!='reuse'):
@@ -2467,7 +2473,7 @@ def main():
             if args.action=='orchestrate-plan':
                 result=orchestrator.plan(api,ROOT,names,args.target,mode=args.mode or 'clean',workers=args.workers or 3,
                     batch=not args.no_batch,source_runs=args.source_run,cycle=args.cycle,
-                    **({'evidence_roots':args.evidence_root} if args.evidence_root else {}))
+                    **composable,**({'evidence_roots':args.evidence_root} if args.evidence_root else {}))
             elif args.action=='orchestrate-review':
                 if not args.result or not args.review:fail('regression-result-and-review-required')
                 result=orchestrator.review(api,ROOT,args.result,args.review)
@@ -2491,7 +2497,7 @@ def main():
                     claim_successor(sys.modules[__name__],args.interruption_recovery,ROOT,args.target,names,args.new_cycle,args.out)
                 result=orchestrator.run(api,ROOT,names,args.target,args.out,mode=args.mode or 'clean',workers=args.workers or 3,
                     batch=not args.no_batch,source_runs=args.source_run,new_cycle=args.new_cycle,cycle=args.cycle,retry_review=args.retry_review,
-                    **({'evidence_roots':args.evidence_root} if args.evidence_root else {}))
+                    **composable,**({'evidence_roots':args.evidence_root} if args.evidence_root else {}))
         elif args.action in {'plan','status','run','resume','control'}:
             from skill_baseline_continuation import regression_run, regression_status, regression_control
             from skill_baseline_evidence import plan

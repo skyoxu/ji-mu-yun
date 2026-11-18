@@ -3738,7 +3738,7 @@
       {
         "target_id": "target-74f4f4c9cb65062ca1cfa44f4da5147e7a9481c67006d78dac5fb65b2dabba3e",
         "selector": ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_shadow_contract.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "source-audited-static-json.v1",
         "actual_owner": "quick-dev",
         "required_by": [
           "quick-dev"
@@ -3756,32 +3756,76 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_shadow_contract.py"
           ],
           "implementation": [],
           "fixtures": [],
-          "configuration": [],
-          "data": [],
+          "configuration": [
+            "conftest.py"
+          ],
+          "data": [
+            "execution-plans/2026-07-12-llm-review-evidence-gate-hardening/fixtures/tdd-adapter-shadow.v1.json"
+          ],
           "resolution": [],
           "interpreter_plugins": [],
           "collector_rules": [
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: one Git-tracked JSON fixture is read in UTF-8. The unit asserts file presence, schema_version and the authoritative field. The test imports only Python standard-library modules, uses no services or subprocess, and performs no writes.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools/tests",
+              "recursive": false,
+              "kind": "python"
+            }
+          ],
+          "applicability": "audited-read-path.v1"
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "examples-controlled-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "environment_keys": [
+            "PYTHONUTF8",
+            "PYTHONIOENCODING",
+            "PYTHONDONTWRITEBYTECODE",
+            "PYTHONNOUSERSITE",
+            "JIMUYUN_RUN_LEGACY_WORKFLOW_TESTS"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "reason": "R2 bounded recipe verified: automatic site startup disabled, fresh owned bytecode-read state, explicit repository pytest configuration/conftest boundary, declared distributions and actual source-backed runtime observation."
         },
         "resource_keys": [],
         "isolation": {
-          "mode": "existing-native-unit",
-          "state_completeness": "unknown",
-          "unknown_targets": "global-serial-barrier"
+          "mode": "owned-native-pure-or-private-fixture",
+          "state_completeness": "complete",
+          "parallel_safe": true,
+          "reason": "The native process reads a fixed repository JSON fixture and has no shared writes, external service or subprocess."
         },
         "grouping_constraints": {
           "legacy_parallel": false,
@@ -3798,10 +3842,6 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
-        },
-        "reuse_review": {
-          "status": "needs-review",
-          "reason": "The source has exactly three unconditional predicates: fixture is a file, schema_version equals rmap.tdd-adapter-shadow.v1, authoritative is false. The bound native call passed and the current fixture has those same observed values. Full old JSON hash is missing but is not needed for these three predicates."
         }
       },
       {

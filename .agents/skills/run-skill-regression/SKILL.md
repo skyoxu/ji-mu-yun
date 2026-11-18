@@ -23,6 +23,10 @@ are shared. Safe concurrency and compatible batching remain inside each consumer
 Do not substitute the legacy fresh-baseline flag for this clean contract.
 
 For evidence reuse, call `orchestrate-plan --mode reuse` before execution.
+When collecting a clean scoped proof for later composition, pass
+`--require-composable-inputs` to the clean plan and run. It checks the scoped
+input contracts before starting tests; the reuse owner still verifies original
+ownership, exact applicability and settlement at adoption.
 The owner discovers registered target lineages from historical runs and cycles,
 and compatible registered legacy success sources. Optional repeated
 `--source-run <logs/terminal/run.json>` inputs add explicit terminal sources.

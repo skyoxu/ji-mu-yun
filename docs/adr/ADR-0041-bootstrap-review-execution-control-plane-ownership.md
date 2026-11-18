@@ -1980,3 +1980,13 @@ First admission requires explicit `--bootstrap` and the existing empty-store,
 all-subject and source-history checks. Existing predecessors retain normal
 transition checks. Materialization grants no admission or component qualification.
 Publication remains a separate explicit operation with all existing validations.
+
+### Collecting evidence for a later composition (2026-11-18)
+
+Clean `orchestrate-plan` and `orchestrate-run` accept the optional
+`--require-composable-inputs` switch. This checks that each scoped obligation has
+a complete input contract and a supported execution context before the owner
+creates a cycle or starts a test. A successful scoped run still binds its own
+original facts, and the reuse owner must independently recheck applicability,
+original ownership and settlement. Ordinary clean execution retains its existing
+ability to measure obligations with as yet undeclared input boundaries.
