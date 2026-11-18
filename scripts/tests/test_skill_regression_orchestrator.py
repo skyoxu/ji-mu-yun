@@ -1108,7 +1108,9 @@ def test_formal_launch_real_rg_and_local_main_controls(tmp_path,fault):
     if fault=='main':git(root,'update-ref','-d','refs/heads/main')
     elif fault=='rg':
         search=[str(Path(shutil.which('git')).parent),str(Path(sys.executable).parent)]
-        if os.name=='nt':search.append(str(Path(os.environ['SystemRoot'])/'System32'))
+        if os.name=='nt':
+            search.extend([str(Path(os.environ['SystemRoot'])/'System32'),str(Path(shutil.which('powershell')).parent)])
+        assert shutil.which('rg',path=os.pathsep.join(search)) is None
         options={'extra_env':{'PATH':os.pathsep.join(search)}}
     if fault=='none':
         result=_preflight_invoke(root,'preflight','--skill','quick-dev','--target',TARGETS[0])
