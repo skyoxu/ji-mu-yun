@@ -18756,9 +18756,11 @@
         },
         "resource_keys": [],
         "isolation": {
-          "mode": "existing-native-unit",
-          "state_completeness": "unknown",
-          "unknown_targets": "global-serial-barrier"
+          "mode": "owned-native-private-repository",
+          "state_completeness": "complete",
+          "parallel_safe": true,
+          "scope": "process-private-state-and-owned-temporary-repositories",
+          "reason": "ADR-0041: each subprocess runs from the case private temporary repository; Git, session, approval store, budgets and channel paths are rooted there. Cleanup uses the actual owned Windows Job. Supervisor environment and IO faults are process-local fixtures."
         },
         "grouping_constraints": {
           "legacy_parallel": true,
