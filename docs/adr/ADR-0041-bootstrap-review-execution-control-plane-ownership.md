@@ -1588,15 +1588,17 @@ The existing native recipe uses the two-token interpreter option
 `-X pycache_prefix=<complete absolute path>`. The OS-owned runner ancestry parser
 recognizes at most one such prefix in addition to its existing -B/-u options.
 Missing/relative values, duplicate or unknown -X options and attached shorthand
-remain unsupported. In particular the existing -X utf8 refusal remains.
+remain unsupported. The original -X utf8 refusal in this cache-only contract is
+superseded by the deterministic regression launch prerequisites below.
 Interpreter image, Windows venv parent, canonical root/script/action and actual
 OS ancestry checks retain their original authority.
 
 The isolated fixture invoke helper forwards only the parent's pycache_prefix
 option so its frozen candidate and real child recomputation share that startup
 input. Candidate/runtime/xoptions full equality and drift refusal remain intact;
-no environment field is deleted, normalized away or synthesized. Other -X modes
-receive no new support. This is startup-contract compatibility, not an owner,
+no environment field is deleted, normalized away or synthesized. Except for the
+explicit UTF-8 forms below, other -X modes receive no new support. This is
+startup-contract compatibility, not an owner,
 budget, historical recovery, security-setting or publication exemption.
 
 ### Typed regression candidate read capacity (2026-11-16)
@@ -1862,6 +1864,14 @@ The child/grandchild probe exercises default file reads and text decoding. An
 already UTF-8 parent propagates PYTHONUTF8=1 through the shared native environment
 constructor; conflicting child I/O configuration is rejected, not hidden. Merely
 setting an environment variable after interpreter startup is insufficient.
+The OS-owned ancestry parser accepts one separated `-X utf8` or `-X utf8=1`
+alongside at most one complete absolute cache prefix. Duplicate UTF-8 options,
+`utf8=0`, attached shorthand and other interpreter modes remain unsupported.
+Tests preserve the prior negative contract as an immutable source archive,
+replace the obsolete UTF-8 refusal with an unsupported-mode refusal, and freeze
+the positive candidate through the same actual UTF-8 CLI that executes it.
+This succession changes no root, executable, ancestry, nonce, budget or publisher
+authority and creates no admission from a test-only measurement.
 
 Declarations live on catalog environment profiles and bind their source inputs,
 resolved executable bytes and required Git subtrees into the existing target

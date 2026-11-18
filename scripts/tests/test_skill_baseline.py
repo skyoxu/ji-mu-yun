@@ -2200,7 +2200,7 @@ def test_native_runner_preflight_rejects_unsupported_launcher_before_any_budget(
     # ADR-0041: keep strict ancestry; correct the launcher rather than exempt it.
     root = small_root(tmp_path / 'launcher-preflight')
     candidate_file(root)
-    command = [sys.executable, '-X', 'utf8', '-B', str(root / 'scripts/skill_baseline.py'),
+    command = [sys.executable, '-X', 'dev', '-B', str(root / 'scripts/skill_baseline.py'),
                'test', '--candidate', 'logs/candidate.json', '--out', 'logs/unsupported',
                '--bootstrap', '--defer-admission']
     refused = subprocess.run(command, cwd=root, capture_output=True, text=True, shell=False)
@@ -2208,8 +2208,15 @@ def test_native_runner_preflight_rejects_unsupported_launcher_before_any_budget(
     assert not (root / 'logs/unsupported').exists()
     assert not (root / 'logs/workflow-unit-budgets').exists()
     assert baseline.current(root) is None
-    accepted = invoke(root, 'test', '--candidate', 'logs/candidate.json', '--out', 'logs/supported',
-                      '--bootstrap', '--defer-admission')
+    # Freeze and execute through the same real UTF-8 startup, including any
+    # observational native cache prefix. Do not synthesize candidate xoptions.
+    startup = [sys.executable, '-X', 'utf8', *native_python_flags(), str(root / 'scripts/skill_baseline.py')]
+    enrolled = subprocess.run([*startup, 'candidate', '--out', 'logs/utf8-candidate.json'],
+                              cwd=root, capture_output=True, text=True, shell=False)
+    assert enrolled.returncode == 0, enrolled.stdout + enrolled.stderr
+    accepted = subprocess.run([*startup, 'test', '--candidate', 'logs/utf8-candidate.json',
+                               '--out', 'logs/supported', '--bootstrap', '--defer-admission'],
+                              cwd=root, capture_output=True, text=True, shell=False)
     assert accepted.returncode == 0, accepted.stdout + accepted.stderr
     measurement = baseline.read_json(root / 'logs/supported/measurement.json')
     assert set(measurement['units']) == set(baseline.SKILLS)
@@ -3725,10 +3732,15 @@ def test_fixture_invoke_candidate_matches_parent_and_keeps_drift_refusal(tmp_pat
     (['-B','-X','pycache_prefix'],False),
     (['-B','-X'],False),
     (['-B','-X','pycache_prefix=relative/cache'],False),
-    (['-B','-X','utf8'],False),
+    (['-B','-X','utf8'],True),
+    (['-B','-X','utf8=1'],True),
+    (['-X','utf8','-B','-X','pycache_prefix={cache}'],True),
+    (['-B','-X','utf8=0'],False),
+    (['-B','-Xutf8'],False),
+    (['-B','-X','utf8','-X','utf8=1'],False),
     (['-B','-X','dev'],False),
     (['-B','-Xpycache_prefix={cache}'],False),
-    (['-B','-X','pycache_prefix={cache}','-X','utf8'],False),
+    (['-B','-X','pycache_prefix={cache}','-X','utf8'],True),
     (['-B','-X','pycache_prefix={cache}','-X','pycache_prefix={cache}'],False),
     (['-B','-S','-X','pycache_prefix={cache}'],False),
 ])
