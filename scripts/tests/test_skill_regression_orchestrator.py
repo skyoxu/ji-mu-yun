@@ -107,6 +107,18 @@ def test_real_clean_execution_and_history_reuse_are_separate(tmp_path):
     assert state['terminal_reason']=='completed'
     assert state['metrics']['process_starts']==2 and state['metrics']['reused_claims']==0
     assert all(c['origin']=='fresh' for c in state['claims'].values())
+    from skill_baseline_continuation import _scope_lease_key
+    for reference in state['attempts']:
+        attempt=evidence.verify_attempt(api,root,reference)
+        request=api.read_json(root/attempt['artifacts']['request.json']['path'])
+        binding=attempt['binding'];cycle=binding['verification_cycle']['id']
+        expected={'run-'+state['run_id'],*binding['budget_keys'],
+            *(_scope_lease_key(api,g['selector']) for g in attempt['groups'].values()),
+            *('lineage-'+cycle+'-'+g['row']['target_id'] for g in attempt['groups'].values())}
+        recorded=request['lease_acquisitions']['leases']
+        assert {l['budget_key'] for l in recorded}==expected
+        assert len(recorded)==len(expected)
+        assert all(l['owner_root']==str(root) and l['pid']==state['process_owner']['pid'] for l in recorded)
     assert not (root/'logs/clean/native/measurement.json').exists()
     # Another clean cycle still starts both consumers despite existing success.
     again=command(root,'clean','again')

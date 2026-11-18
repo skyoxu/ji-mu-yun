@@ -24,6 +24,16 @@ def native_leases(nonce, attempt_id):
             'leases':list(LEASES.get())}
 
 
+@contextmanager
+def inherit_owner_leases(acquisitions, keys):
+    """ADR-0041: carry only the actual owner locks for this worker's scope."""
+    token = LEASES.set((*LEASES.get(), *(row for row in acquisitions if row['budget_key'] in keys)))
+    try:
+        yield
+    finally:
+        LEASES.reset(token)
+
+
 def verify_native_leases(api,request,attempt_id):
     # Historical requests without acquisition facts retain their old meaning.
     if 'lease_acquisitions' not in request:return

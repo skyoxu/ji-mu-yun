@@ -50,7 +50,8 @@ def decision(obligation,action,*,candidate=None,history=(),audit=None,source_cou
             'selected_original':candidate.get('attempt') if candidate else None,
             'comparison':candidate.get('applicability') if candidate else None,
             'registered_reference_count':source_count,'reference_checks':list(reference_checks)},
-        'history':{'status':'blocked' if resource_issues else 'independent-owners-retained' if
+        'history':{'status':'blocked' if resource_issues else 'settled-discovery-owner-retained' if
+            any(x['status']=='settled-discovery-owner-retained' for x in history) else 'independent-owners-retained' if
             any(x['status']=='independent-owner-retained' for x in history) else 'clear' if history else 'not-evaluated',
             'sources':list(history)},
         'adoption_permitted':action['action']=='reuse','authorizes':[]}
@@ -118,11 +119,11 @@ def verify_related_frozen_bank(api,root,row):
     return proofs
 
 
-def guard_reuse_history(api,root,obligation,*,executing_cycle=False,independent_owner=False):
+def guard_reuse_history(api,root,obligation,*,executing_cycle=False,independent_owner=False,verify_retained_scope=False):
     """All related original owners remain authoritative across source cycles."""
     from skill_baseline_continuation import _related_v3_banks,known_banks,_scope_lease_key
     from skill_baseline_scheduler import LEASES
-    selector=obligation['selector'];tid=obligation['target_id'];retained=[];scoped=[]
+    selector=obligation['selector'];tid=obligation['target_id'];retained=[];scoped=[];closed_scope=False
     scope=api.path(root,'logs/workflow-unit-budgets/skill-baseline/.leases/'+_scope_lease_key(api,selector)+'.json',exists=False)
     if scope.exists() and api.read_json(scope) not in LEASES.get():
         if not independent_owner:api.fail('regression-related-scope-owner-held')
@@ -134,15 +135,21 @@ def guard_reuse_history(api,root,obligation,*,executing_cycle=False,independent_
     for cycle in cycles:
         rows=_related_v3_banks(api,root,selector,tid,cycle=cycle,include_target=True,allow_owned=True,known_selectors=known_selectors)
         for row in rows:
-            if row.get('owner_held'):
-                if not independent_owner:api.fail('regression-related-history-owner-held')
-                retained.append({'bank_key':row['bank_key'],'reason':'independent-unselected-owner-lease-retained'})
             # Only the same original execution cycle may perform confirmations.
             if row.get('applicable_failure') and (executing_cycle is False or cycle!=executing_cycle):
                 api.fail('regression-related-history-failure-needs-original-owner')
             from skill_baseline_continuation import _bank_path
             bank=_bank_path(api,root,row['bank_key'])
             if bank.exists() and 'active_attempt' in api.read_json(bank):api.fail('regression-related-history-unsettled')
+            if row.get('owner_held'):
+                if independent_owner:
+                    retained.append({'bank_key':row['bank_key'],'reason':'independent-unselected-owner-lease-retained'})
+                elif verify_retained_scope and cycle and bank.exists() and not row.get('applicable_failure'):
+                    from skill_baseline_recovery import settled_discovery_lineage
+                    lease=bank.parent/'.leases'/('lineage-'+cycle['id']+'-'+row['target_id']+'.json')
+                    retained.append(settled_discovery_lineage(api,root,selector,cycle,row,lease))
+                    closed_scope=True
+                else:api.fail('regression-related-history-owner-held')
     for row in known_banks(api,root,selector,tid):
         if row.get('read_only_failure') or row.get('applicable_failure') or (row.get('owner_held') and not independent_owner):
             api.fail('regression-related-original-failure-or-owner')
@@ -162,7 +169,7 @@ def guard_reuse_history(api,root,obligation,*,executing_cycle=False,independent_
         if value.get('failures') and not row.get('resolved_by_original_owner'):
             api.fail('regression-related-original-failure-needs-original-owner')
         if row.get('session'):
-            if independent_owner:scoped.extend(verify_related_frozen_bank(api,root,row))
+            if independent_owner or closed_scope:scoped.extend(verify_related_frozen_bank(api,root,row))
             else:
                 from skill_baseline_continuation import validate_session
                 validate_session(api,root,row['session']['path'],historical=True,check_budgets=True)
@@ -178,17 +185,21 @@ def guard_related_root(api,target_root,producer,obligation,*,selected_source=Non
     contract=obligation['input_contract'];declaration=contract.get('declaration',{})
     isolation=obligation.get('isolation',{})
     reviewed=bool(declaration.get('applicability'))
-    if selected_source is not None and isolation.get('historical_owner_scope')=='independent-workspace':
+    disjoint=False
+    if selected_source is not None:
         discovery=Path(producer).resolve()
-        reviewed=reviewed or all(not discovery.is_relative_to(owner) and not owner.is_relative_to(discovery)
+        disjoint=all(not discovery.is_relative_to(owner) and not owner.is_relative_to(discovery)
             for owner in (Path(target_root).resolve(),Path(selected_source).resolve()))
-    independent=(selected_source is not None and Path(producer) not in {Path(target_root),Path(selected_source)}
-        and reviewed and contract.get('complete')
+        reviewed=reviewed or (disjoint and isolation.get('historical_owner_scope')=='independent-workspace')
+    self_contained=(selected_source is not None and Path(producer) not in {Path(target_root),Path(selected_source)}
+        and contract.get('complete')
         and declaration.get('services')==[] and declaration.get('dynamic_inputs')==[]
         and not obligation.get('resource_keys') and not obligation.get('execution_context')
         and isolation.get('state_completeness')=='complete')
+    independent=self_contained and reviewed
+    scope_check=self_contained and disjoint and not independent
     return guard_reuse_history(api,producer,obligation,executing_cycle=executing_cycle,
-        **({'independent_owner':True} if independent else {}))
+        **({'independent_owner':True} if independent else {'verify_retained_scope':True} if scope_check else {}))
 
 
 def _source_references(api,root,locations,cycle,target_ids,*,target_selectors=None):
@@ -393,9 +404,12 @@ def plan(api,root,names,selectors=None,*,mode='reuse',workers=3,batch=True,sourc
                 guarded=guard_related_root(api,root,producer,obligation,
                     selected_source=(compatible_candidate.get('historical_evidence_root',str(root)) if compatible_candidate else None),
                     executing_cycle=(selected_cycle or False) if producer==root else False)
+                retained=guarded['retained_independent_owners'] if guarded else []
+                owner_state='settled-discovery-owner-retained' if any(
+                    row['reason']=='stopped-closed-discovery-scope-retained' for row in retained) else (
+                    'independent-owner-retained' if retained else 'clear')
                 history.append({'evidence_root':str(producer),'selected_for_evidence':selected_for_evidence,
-                    'status':'independent-owner-retained' if guarded and guarded['retained_independent_owners'] else 'clear',
-                    'reasons':[],'retained_independent_owners':guarded['retained_independent_owners'] if guarded else [],
+                    'status':owner_state,'reasons':[],'retained_independent_owners':retained,
                     'settled_related_frozen_units':guarded.get('settled_related_frozen_units',[]) if guarded else []})
             except (ValueError,OSError,KeyError,TypeError) as error:
                 action='blocked';item=None;reasons.append((str(producer)+': ' if producer!=root else '')+str(error))

@@ -1954,6 +1954,18 @@ still block. This scoped check neither adopts that session's proof nor changes
 its terminal state, leases or costs. Selected producers and destinations retain
 their strict whole-owner checks.
 
+For an unselected, disjoint discovery root, a stopped coordinator's retained
+lineage lease may be reported as closed for a self-contained selector. The
+verifier binds the lease and coordinator lease to the original run, checks
+Windows process state, and requires every related request and bank to match a
+registered, authenticated attempt with a complete exit and confirmed cleanup.
+Applicable failures, unknown requests and unsettled banks still block. This
+read-only check leaves all old leases, runs and budgets intact. The selected
+producer and destination keep their normal owner checks. New native requests
+include the actual coordinator, module and lineage acquisitions for their
+physical groups alongside the worker's own budget and resource acquisitions.
+Older requests can still be checked using their original run and bank bindings.
+
 Within one obligation's planning pass, a source's observed blocked history skips
 repeated authentication of its later references. Those references are explicitly
 not evaluated, never marked compatible or passed. This is not a persistent trust

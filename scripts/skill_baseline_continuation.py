@@ -1217,7 +1217,7 @@ def regression_run(api, root, names, selectors, out_name, *, resume_from=None, w
                    reuse_evidence_roots=()):
     """Single coordinator writer; ordinary controls never require an LLM."""
     from contextlib import ExitStack
-    from skill_baseline_scheduler import execute, budget_lease
+    from skill_baseline_scheduler import LEASES, budget_lease, execute, inherit_owner_leases
     root=Path(root)
     if execution_policy is not None:
         from skill_regression_modes import git_state,validate_execution_policy
@@ -1513,6 +1513,7 @@ def regression_run(api, root, names, selectors, out_name, *, resume_from=None, w
             value=api.read_json(p)
             if value.get('run_id')!=run_id or value.get('action') not in {'pause','cancel'}:return 'cancel'
             return value['action']
+        coordinator_acquisitions=LEASES.get()
         def worker(job,slot):
             try:
                 # Recheck before any native reservation. A missing member cannot
@@ -1565,7 +1566,10 @@ def regression_run(api, root, names, selectors, out_name, *, resume_from=None, w
                 channel_dir=out/'channels'/job['unit'];channel_dir.mkdir(parents=True)
                 broker=api.TestChannel(root,channel_dir,enrolled,candidate_path=api.path(root,candidate_ref['path']))
                 broker.scratch=scratch
-                with ExitStack() as leases:
+                owner_keys={'run-'+run_id,*(_scope_lease_key(api,s) for s in job['selectors'])}
+                owner_keys.update('lineage-'+(cycle['id']+'-' if cycle else '')+g['row']['target_id']
+                                  for g in job['groups'].values())
+                with inherit_owner_leases(coordinator_acquisitions,owner_keys), ExitStack() as leases:
                     # Persistent resource keys coordinate independent run owners.
                     # Unknown cleanup retains them against the actual reserved banks.
                     for resource in sorted(job['resource_keys']):

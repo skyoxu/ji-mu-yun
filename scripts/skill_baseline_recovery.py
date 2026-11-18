@@ -120,6 +120,78 @@ def _context(api, location):
     return root, file, state, candidate, controls
 
 
+def settled_discovery_lineage(api, root, selector, cycle, row, lease_path):
+    """ADR-0041: verify a closed scope while retaining its interrupted owner's lease."""
+    from skill_baseline_continuation import _read, _scope_overlaps, regression_status
+    from skill_baseline_scheduler import LEASE, verify_native_leases
+    from skill_baseline_evidence import verify_attempt
+
+    lease = api.read_json(lease_path)
+    if (lease.get('schema') != LEASE or lease_path.stem != lease.get('budget_key')
+            or lease.get('owner_root') != str(root)):
+        api.fail('regression-discovery-lease-binding')
+    out = api.path(root, lease['output'])
+    run_path = (out/'run.json').relative_to(root).as_posix()
+    run = regression_status(api, root, run_path)
+    origin = api.read_json(out/'run-origin.json')
+    digest = run['candidate_ref']['candidate_sha256']
+    owner = lease['pid']
+    if (run['verification_cycle'] != cycle or origin['verification_cycle'] != cycle
+            or origin['run_id'] != run['run_id'] or origin['candidate_sha256'] != digest
+            or origin['coverage_request_id'] != run['plan']['coverage_request_id']
+            or run['process_owner']['pid'] != owner):
+        api.fail('regression-discovery-owner-binding')
+    # The run-wide lease is a second, independently acquired owner record.
+    coordinator = api.read_json(lease_path.parent/('run-'+run['run_id']+'.json'))
+    if (coordinator.get('schema') != LEASE or coordinator.get('pid') != owner
+            or coordinator.get('owner_root') != str(root) or coordinator.get('output') != lease['output']
+            or coordinator.get('budget_key') != 'run-'+run['run_id']):
+        api.fail('regression-discovery-owner-binding')
+    history = _read(api, root, row['lineage'])
+    registered = {entry['attempt_id']:entry['reference'] for entry in history['attempts']
+                  if entry['state']=='passed' and entry['reference'] in run['attempts']}
+    matched = {}
+    with _stopped(api, owner) as process:
+        if any(not path.with_name('request.json').is_file() for path in out.glob('*/process.json')):
+            api.fail('regression-discovery-request-unavailable')
+        for request_path in sorted(out.glob('*/request.json')):
+            request = api.read_json(request_path)
+            frozen = request['frozen']
+            selectors = frozen['selectors']
+            if (not isinstance(selectors,list) or not selectors
+                    or any(not isinstance(s,str) or not s for s in selectors)):
+                api.fail('regression-discovery-request-scope')
+            if row['bank_key'] not in frozen['budget_keys'] and not any(_scope_overlaps(s,selector) for s in selectors):
+                continue
+            attempt_id = request_path.parent.name
+            if attempt_id not in registered:
+                api.fail('regression-discovery-related-attempt-unsettled')
+            reference = registered[attempt_id]
+            original = verify_attempt(api,root,reference)
+            verify_native_leases(api,request,attempt_id)
+            acquisitions = request.get('lease_acquisitions',{}).get('leases',[])
+            owners = {lease['budget_key']:lease, coordinator['budget_key']:coordinator}
+            if (root/reference['path'] != request_path.with_name('attempt.json')
+                    or original['binding'] != frozen or frozen['attempt_id'] != attempt_id
+                    or frozen['run_id'] != run['run_id'] or frozen.get('verification_cycle') != cycle
+                    or frozen['candidate_sha256'] != digest or frozen['coverage_request_id'] != origin['coverage_request_id']
+                    or any(a['budget_key'] in owners and a!=owners[a['budget_key']] for a in acquisitions)
+                    or not any(a['budget_key']==row['bank_key'] and a['pid']==owner
+                        and a['owner_root']==str(root) for a in acquisitions)):
+                api.fail('regression-discovery-attempt-binding')
+            exit_ = _read(api,root,original['artifacts']['exit.json'])
+            if (exit_['exit_code'] != 0 or exit_['cleanup']!='confirmed'
+                    or exit_['reader_complete'] is not True or exit_['timeout'] is not None):
+                api.fail('regression-discovery-related-attempt-unsettled')
+            matched[attempt_id]=reference
+        if not matched or matched!=registered:
+            api.fail('regression-discovery-related-attempt-unavailable')
+        if api.read_json(lease_path) != lease:
+            api.fail('regression-discovery-lease-changed')
+    return {'path':lease_path.relative_to(root).as_posix(),'reason':'stopped-closed-discovery-scope-retained',
+            'owner_run':run_path,'process':process,'originals':list(matched.values())}
+
+
 def _inspect(api, root, file, state, candidate, controls, stack):
     import skill_baseline_evidence as evidence
     from skill_baseline_scheduler import verify_native_leases
