@@ -61,11 +61,42 @@ def registered_cycles(api,root):
     return [current_cycle(api,root,p.parent.name) for p in sorted(folder.glob('*/manifest.json'))] if folder.exists() else []
 
 
+def verify_related_frozen_bank(api,root,row):
+    """Authenticate a settled bank without declaring its whole session terminal."""
+    import skill_baseline_evidence as evidence
+    from skill_baseline_continuation import _read,_bank_path,_scope_overlaps,validate_session
+    _read(api,root,row['session'])
+    session=evidence.read_session(api,root,row['session']['path'])
+    if session.get('schema')!=evidence.SESSION:
+        validate_session(api,root,row['session']['path'],historical=True,check_budgets=True)
+        return []
+    proofs=[]
+    for key in evidence.representatives(session):
+        unit=session['units'][key]
+        if not _scope_overlaps(unit['target'],row['selector']):continue
+        bank=evidence.budget_keys(api,session['candidate'],[unit['target']],api.platform_key())[unit['target']]
+        if bank!=row['bank_key']:continue
+        if not unit['attempts']:api.fail('regression-related-original-unit-unsettled')
+        reference={**row['session'],'schema':evidence.LEGACY_SUCCESS_REFERENCE,
+            'unit':key,'attempt':len(unit['attempts'])-1,'selector':unit['target']}
+        original=evidence.verify_legacy_success(api,root,reference)
+        first=_read(api,root,unit['attempts'][0]['artifacts']['budget-start.json'])
+        if first['prior']!=session['base_budgets'].get(bank):
+            api.fail('regression-related-original-base-budget-changed')
+        end=original['artifacts']['budget-end.json']
+        if api.read_json(_bank_path(api,root,bank))!=_read(api,root,end):
+            api.fail('regression-related-original-budget-changed-or-unsettled')
+        proofs.append({'bank_key':bank,'session':row['session'],'session_status':session.get('status'),
+            'original':reference,'budget_end':end,'status':'authenticated-settled-related-unit'})
+    if not proofs:api.fail('regression-related-original-unit-proof-unavailable')
+    return proofs
+
+
 def guard_reuse_history(api,root,obligation,*,executing_cycle=False,independent_owner=False):
     """All related original owners remain authoritative across source cycles."""
     from skill_baseline_continuation import _related_v3_banks,known_banks,_scope_lease_key
     from skill_baseline_scheduler import LEASES
-    selector=obligation['selector'];tid=obligation['target_id'];retained=[]
+    selector=obligation['selector'];tid=obligation['target_id'];retained=[];scoped=[]
     scope=api.path(root,'logs/workflow-unit-budgets/skill-baseline/.leases/'+_scope_lease_key(api,selector)+'.json',exists=False)
     if scope.exists() and api.read_json(scope) not in LEASES.get():
         if not independent_owner:api.fail('regression-related-scope-owner-held')
@@ -105,9 +136,11 @@ def guard_reuse_history(api,root,obligation,*,executing_cycle=False,independent_
         if value.get('failures') and not row.get('resolved_by_original_owner'):
             api.fail('regression-related-original-failure-needs-original-owner')
         if row.get('session'):
-            from skill_baseline_continuation import validate_session
-            validate_session(api,root,row['session']['path'],historical=True,check_budgets=True)
-    return {'retained_independent_owners':retained}
+            if independent_owner:scoped.extend(verify_related_frozen_bank(api,root,row))
+            else:
+                from skill_baseline_continuation import validate_session
+                validate_session(api,root,row['session']['path'],historical=True,check_budgets=True)
+    return {'retained_independent_owners':retained,'settled_related_frozen_units':scoped}
 
 
 def guard_related_root(api,target_root,producer,obligation,*,selected_source=None,executing_cycle=False):
@@ -277,14 +310,25 @@ def plan(api,root,names,selectors=None,*,mode='reuse',workers=3,batch=True,sourc
     actions={};accepted={};decisions={}
     rows={group['selector']:group['row'] for group in coverage['physical_groups'].values()}
     for oid,obligation in sorted(coverage['obligations'].items()):
-        item=None;reasons=[];checks=[]
+        item=None;compatible_candidate=None;reasons=[];checks=[]
         for producer,reference in references.get(obligation['target_id'],[]):
             candidate,rejected=applicable(api,root,coverage,obligation,[reference],source_root=producer)
             checks.append({'evidence_root':str(producer),'reference':reference,
                 'status':'compatible-authenticated-original' if candidate is not None else 'not-applicable',
                 'reasons':rejected})
             reasons.extend(rejected)
-            if candidate is not None:item=candidate;break
+            if candidate is not None:
+                compatible_candidate=candidate
+                try:
+                    # A compatible but held source must not shadow a later
+                    # authenticated source with settled original ownership.
+                    guard_reuse_history(api,producer,obligation,
+                        executing_cycle=(selected_cycle or False) if producer==root else False)
+                except (ValueError,OSError,KeyError,TypeError) as error:
+                    checks[-1]['source_history']={'status':'blocked','reasons':[str(error)]}
+                    continue
+                checks[-1]['source_history']={'status':'clear','reasons':[]}
+                item=candidate;break
         if evidence_roots and item is None and not obligation['input_contract']['complete']:
             # This read-only plan cannot authorize execution or reuse. Do not
             # authenticate foreign histories for a claim that cannot be used.
@@ -295,7 +339,7 @@ def plan(api,root,names,selectors=None,*,mode='reuse',workers=3,batch=True,sourc
             decisions[oid]=decision(obligation,actions[oid],
                 audit=rows[obligation['selector']].get('reuse_review'))
             continue
-        compatible_candidate=item;history=[]
+        compatible_candidate=item or compatible_candidate;history=[]
         action='reuse' if item else 'execute'
         if evidence.inputs_unavailable(api,obligation['input_contract']):action='unavailable';item=None
         if obligation['execution_context']:action='blocked';item=None
@@ -312,7 +356,8 @@ def plan(api,root,names,selectors=None,*,mode='reuse',workers=3,batch=True,sourc
                     executing_cycle=(selected_cycle or False) if producer==root else False)
                 history.append({'evidence_root':str(producer),'selected_for_evidence':selected_for_evidence,
                     'status':'independent-owner-retained' if guarded and guarded['retained_independent_owners'] else 'clear',
-                    'reasons':[],'retained_independent_owners':guarded['retained_independent_owners'] if guarded else []})
+                    'reasons':[],'retained_independent_owners':guarded['retained_independent_owners'] if guarded else [],
+                    'settled_related_frozen_units':guarded.get('settled_related_frozen_units',[]) if guarded else []})
             except (ValueError,OSError,KeyError,TypeError) as error:
                 action='blocked';item=None;reasons.append((str(producer)+': ' if producer!=root else '')+str(error))
                 history.append({'evidence_root':str(producer),'selected_for_evidence':selected_for_evidence,

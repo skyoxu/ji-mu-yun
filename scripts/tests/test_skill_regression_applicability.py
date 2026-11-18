@@ -172,7 +172,7 @@ def test_audit_note_cannot_grant_reuse_or_hide_an_unavailable_input():
     assert result['status']=='insufficient-information' and not result['adoption_permitted']
 
 
-@pytest.mark.parametrize('fault',['none','changed-input','held-owner','corrupt-proof','independent-owner','independent-reservation'])
+@pytest.mark.parametrize('fault',['none','changed-input','held-owner','corrupt-proof','independent-owner','independent-reservation','shadowed-source'])
 def test_real_cli_bounded_original_reuse_keeps_native_resource_and_input_denials(tmp_path,fault,monkeypatch):
     import json
     import skill_baseline as api
@@ -190,11 +190,15 @@ def test_real_cli_bounded_original_reuse_keeps_native_resource_and_input_denials
     git(target,'add','.');git(target,'-c','user.name=Regression Fixture','-c','user.email=fixture@example.invalid','commit','-m','review bounded local path')
     original=evidence.verify_attempt(api,source,state['attempts'][0])
     extra=[]
-    if fault=='held-owner':
-        tid=next(iter(original['groups'].values()))['row']['target_id']
+    if fault in {'held-owner','shadowed-source'}:
+        held=next(iter(original['groups'].values()))
+        tid=held['row']['target_id']
         put(source,'logs/workflow-unit-budgets/skill-baseline/.leases/lineage-producer-'+tid+'.json',
             json.dumps({'schema':'toolchain.skill-baseline-unit-lease.v1','owner_root':str(source),
                 'pid':99999999,'acquisition_id':'original-owner-not-settled','output':'logs/producer/native'}))
+        if fault=='shadowed-source':
+            other,_,_=external_target(tmp_path/'z-ready',complete_runtime=True)
+            extra=['--evidence-root',str(other)]
     elif fault=='corrupt-proof':put(source,original['artifacts']['stdout.log']['path'],'tampered fixture proof')
     elif fault in {'independent-owner','independent-reservation'}:
         other=fixture(tmp_path/'independent-owner');extra=['--evidence-root',str(other)]
@@ -217,10 +221,15 @@ def test_real_cli_bounded_original_reuse_keeps_native_resource_and_input_denials
         *extra,*[value for selector in TARGETS for value in ['--target',selector]])
     planned=json.loads(result.stdout)
     assert set(planned['decisions'])==set(planned['coverage']['obligations'])
-    if fault in {'none','independent-owner'}:
+    if fault in {'none','independent-owner','shadowed-source'}:
         assert len(planned['reusable_claims'])==4,planned['actions']
         assert all(x['status']=='reusable' and x['adoption_permitted'] for x in planned['decisions'].values())
         assert all(x['evidence']['comparison']['compatible'] for x in planned['decisions'].values())
+        if fault=='shadowed-source':
+            assert all(Path(x['historical_evidence_root'])==other for oid,x in planned['reusable_claims'].items()
+                if planned['coverage']['obligations'][oid]['selector']==held['selector'])
+            assert any(x['status']=='compatible-authenticated-original' and x.get('source_history',{}).get('status')=='blocked'
+                for decision in planned['decisions'].values() for x in decision['evidence']['reference_checks'])
         if fault=='independent-owner':
             assert any(x['history']['status']=='independent-owners-retained' for x in planned['decisions'].values())
             lease=other/'logs/workflow-unit-budgets/skill-baseline/.leases'/(_scope_lease_key(api,TARGETS[0])+'.json')
@@ -294,3 +303,40 @@ def test_clean_scoped_measurement_records_inputs_without_loading_reuse_or_sharin
         if native['plan']['obligations'][oid]['consumer']==name} for name in ('quick-dev','vdd')}
     assert owners['quick-dev'].isdisjoint(owners['vdd'])
     assert all(c['origin']=='fresh' and c['evidence_state']=='passed' for c in native['claims'].values())
+
+
+@pytest.mark.parametrize('fault',['none','changed-end','changed-base','missing-attempt','missing-unit','bad-original'])
+def test_independent_related_bank_requires_authenticated_unit_and_exact_settlement(tmp_path,monkeypatch,fault):
+    import json
+    import skill_baseline as api
+    import skill_baseline_continuation as continuation
+    from scripts.tests.test_skill_baseline import put
+    root=tmp_path.resolve();selector='tests/test_value.py';bank='fixture-bank'
+    session_bytes=api.wire({'fixture':'session'})
+    session_ref={'path':'logs/original/session.json','sha256':api.digest(session_bytes)}
+    put(root,session_ref['path'],session_bytes.decode())
+    start_ref={'path':'logs/original/budget-start.json','sha256':api.digest(api.wire({'prior':{'spent':0,'failures':0}}))}
+    put(root,start_ref['path'],api.wire({'prior':{'spent':0,'failures':0}}).decode())
+    end={'spent':2,'failures':0};end_ref={'path':'logs/original/budget-end.json','sha256':api.digest(api.wire(end))}
+    put(root,end_ref['path'],api.wire(end).decode())
+    put(root,'logs/workflow-unit-budgets/skill-baseline/'+bank+'.json',json.dumps(end if fault!='changed-end' else {'spent':3,'failures':0}))
+    unit={'target':selector,'attempts':[{'artifacts':{'budget-start.json':start_ref}}]}
+    session={'schema':evidence.SESSION,'status':'running','candidate':{},'units':{'physical':unit},
+        'base_budgets':{bank:{'spent':1 if fault=='changed-base' else 0,'failures':0}}}
+    if fault=='missing-attempt':unit['attempts']=[]
+    monkeypatch.setattr(evidence,'read_session',lambda *args:session)
+    monkeypatch.setattr(evidence,'representatives',lambda *args:[] if fault=='missing-unit' else ['physical'])
+    monkeypatch.setattr(evidence,'budget_keys',lambda *args:{selector:bank})
+    calls=[]
+    def verify(*args):
+        if fault=='bad-original':raise ValueError('original-authentication-failed')
+        calls.append(args[-1]);return {'artifacts':{'budget-end.json':end_ref}}
+    monkeypatch.setattr(evidence,'verify_legacy_success',verify)
+    row={'session':session_ref,'selector':selector,'bank_key':bank}
+    if fault=='none':
+        result=orchestrator.verify_related_frozen_bank(api,root,row)
+        assert len(result)==1 and result[0]['session_status']=='running'
+        assert calls[0]['attempt']==0 and calls[0]['unit']=='physical'
+        assert (root/session_ref['path']).read_bytes()==session_bytes
+    else:
+        with pytest.raises(ValueError):orchestrator.verify_related_frozen_bank(api,root,row)

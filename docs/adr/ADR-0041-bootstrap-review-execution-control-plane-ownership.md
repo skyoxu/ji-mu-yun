@@ -1925,3 +1925,15 @@ owner checks. Every source still checks actual active reservations, applicable
 failures, missing/changed banks and original settlement evidence. Planning, native
 execution and candidate review apply the same distinction; no PID-based cleanup,
 lease deletion, invented terminal result or cost reset is allowed.
+
+Source selection continues past a compatible original whose own history is
+blocked, retaining that comparison and denial while considering later registered
+originals. For a proven independent unselected root, an older frozen session's
+global running state does not by itself decide a related completed unit. The
+existing legacy verifier must authenticate that unit's original candidate,
+context, physical membership, attempts and finite budget receipts; its first
+prior must match the original base and its last settlement must equal the live
+bank. Missing proofs, failures without original resolution and active reservations
+still block. This scoped check neither adopts that session's proof nor changes
+its terminal state, leases or costs. Selected producers and destinations retain
+their strict whole-owner checks.

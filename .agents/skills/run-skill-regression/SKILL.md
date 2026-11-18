@@ -116,6 +116,11 @@ source in plan, execution and review. This distinction never deletes a lease or
 declares an interrupted original settled. Active transitive pytest/plugin runtime
 dependencies are recorded; an old missing dependency identity remains insufficient
 until authentic evidence or an authorized current targeted measurement closes it.
+The planner continues to later registered sources when an earlier compatible
+source is held. For an independent unselected root, a completed related frozen
+unit is authenticated and reconciled to its exact live bank without declaring
+the overall old session terminal. Missing, failed or unsettled related records
+still block; selected-source and destination owners remain strict.
 
 New-mode terminal results are candidates requiring LLM review. Call
 `orchestrate-review --result <logs/orchestration-result.json> --review <logs/review.json>`.

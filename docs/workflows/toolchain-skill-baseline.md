@@ -1070,3 +1070,11 @@ and every failed or incomplete result remain unchanged. Source-backed native
 case reports supply actual old observations, never current-machine guesses.
 Unknown units keep per-selector audit reasons and require further evidence;
 these notes cannot waive execution, original ownership, costs or admission.
+
+A compatible source with blocked ownership does not shadow later registered
+sources. The plan retains its original comparison and source-history denial.
+For a proven independent unselected root, related completed frozen units use the
+existing authenticated legacy verifier and reconcile their original base and
+last budget receipts to the live bank. The old session may remain running;
+this records related settlement only, without changing its state or adopting
+its evidence. Selected producers and destinations keep strict owner checks.
