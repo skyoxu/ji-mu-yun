@@ -345,7 +345,7 @@
       {
         "target_id": "target-6dab2e34cef102d3ff8ec6568446bd31f504c1b12f686cbad4e42c3e93f3a497",
         "selector": ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_authorization_refresh_chain.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "source-audited-local-inputs.v1",
         "actual_owner": "quick-dev",
         "required_by": [
           "quick-dev"
@@ -363,13 +363,17 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_authorization_refresh_chain.py"
           ],
-          "implementation": [],
+          "implementation": [
+            ".agents/skills/quick-dev-tdd-adapter/tools/knowledge_context.py"
+          ],
           "fixtures": [],
-          "configuration": [],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -377,18 +381,63 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: the exact source is loaded from a fixed path; shared-validator refresh is replaced by the test witness. Scope comparison uses generated dictionaries. No real authorization publisher, subprocess or live selection is called.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": "scripts",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools/tests",
+              "kind": "python",
+              "recursive": false
+            }
+          ],
+          "applicability": "audited-read-path.v1"
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "examples-controlled-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "environment_keys": [
+            "PYTHONUTF8",
+            "PYTHONIOENCODING",
+            "PYTHONDONTWRITEBYTECODE",
+            "PYTHONNOUSERSITE",
+            "JIMUYUN_RUN_LEGACY_WORKFLOW_TESTS"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "reason": "R2 bounded recipe verified: automatic site startup disabled, fresh owned bytecode-read state, explicit repository pytest configuration/conftest boundary, declared distributions and actual source-backed runtime observation."
         },
         "resource_keys": [],
         "isolation": {
-          "mode": "existing-native-unit",
-          "state_completeness": "unknown",
-          "unknown_targets": "global-serial-barrier"
+          "mode": "owned-native-pure-or-private-fixture",
+          "state_completeness": "complete",
+          "parallel_safe": true,
+          "reason": "ADR-0041: the exact source is loaded from a fixed path; shared-validator refresh is replaced by the test witness. Scope comparison uses generated dictionaries. No real authorization publisher, subprocess or live selection is called."
         },
         "grouping_constraints": {
           "legacy_parallel": false,
@@ -405,10 +454,6 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
-        },
-        "reuse_review": {
-          "status": "needs-review",
-          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -1257,7 +1302,7 @@
       {
         "target_id": "target-27b04a146dff5071f8d3f8c2b2a1a5c7e18fc6e970d7b786e229083f98e4e117",
         "selector": ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_ch456_live_blind_child_evidence.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "source-audited-local-inputs.v1",
         "actual_owner": "quick-dev",
         "required_by": [
           "quick-dev"
@@ -1275,13 +1320,19 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_ch456_live_blind_child_evidence.py"
           ],
-          "implementation": [],
+          "implementation": [
+            "scripts/quick_dev/run_live_blind_benchmark.py",
+            "scripts/sc/_llm_backend.py",
+            "scripts/sc/model_config.py"
+          ],
           "fixtures": [],
-          "configuration": [],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -1289,18 +1340,73 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: the test loads the exact parser module and parses in-memory fixed stdout strings. Its import-time backend and model config are bound; the runner body, subprocess, live provider and credential lookups are not invoked.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": "scripts",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools/tests",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": "scripts/sc",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": "scripts/quick_dev",
+              "kind": "python",
+              "recursive": false
+            }
+          ],
+          "applicability": "audited-read-path.v1"
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "examples-controlled-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "environment_keys": [
+            "PYTHONUTF8",
+            "PYTHONIOENCODING",
+            "PYTHONDONTWRITEBYTECODE",
+            "PYTHONNOUSERSITE",
+            "JIMUYUN_RUN_LEGACY_WORKFLOW_TESTS"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "reason": "R2 bounded recipe verified: automatic site startup disabled, fresh owned bytecode-read state, explicit repository pytest configuration/conftest boundary, declared distributions and actual source-backed runtime observation."
         },
         "resource_keys": [],
         "isolation": {
-          "mode": "existing-native-unit",
-          "state_completeness": "unknown",
-          "unknown_targets": "global-serial-barrier"
+          "mode": "owned-native-pure-or-private-fixture",
+          "state_completeness": "complete",
+          "parallel_safe": true,
+          "reason": "ADR-0041: the test loads the exact parser module and parses in-memory fixed stdout strings. Its import-time backend and model config are bound; the runner body, subprocess, live provider and credential lookups are not invoked."
         },
         "grouping_constraints": {
           "legacy_parallel": false,
@@ -1317,10 +1423,6 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
-        },
-        "reuse_review": {
-          "status": "needs-review",
-          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -2515,7 +2617,7 @@
       {
         "target_id": "target-b98a414ed514e7d51a4ba786387a21601e58275e53e05cbebd12650d3e451480",
         "selector": ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_governance_policy.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "source-audited-local-inputs.v1",
         "actual_owner": "quick-dev",
         "required_by": [
           "quick-dev"
@@ -2533,13 +2635,17 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_governance_policy.py"
           ],
-          "implementation": [],
+          "implementation": [
+            ".agents/skills/quick-dev-tdd-adapter/tools/governance_policy.py"
+          ],
           "fixtures": [],
-          "configuration": [],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -2547,18 +2653,65 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: the resolver test supplies frozen mappings or clears process-local os.environ. The invalid-argument case may inspect the two declared process environment keys; they are captured. No service, file output or child process is used.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": "scripts",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools/tests",
+              "kind": "python",
+              "recursive": false
+            }
+          ],
+          "applicability": "audited-read-path.v1"
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "examples-controlled-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "environment_keys": [
+            "PYTHONUTF8",
+            "PYTHONIOENCODING",
+            "PYTHONDONTWRITEBYTECODE",
+            "PYTHONNOUSERSITE",
+            "JIMUYUN_RUN_LEGACY_WORKFLOW_TESTS",
+            "PHASEA_SERVICE_STATE",
+            "JIMUYUN_GOVERNANCE_MODE"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "reason": "R2 bounded recipe verified: automatic site startup disabled, fresh owned bytecode-read state, explicit repository pytest configuration/conftest boundary, declared distributions and actual source-backed runtime observation."
         },
         "resource_keys": [],
         "isolation": {
-          "mode": "existing-native-unit",
-          "state_completeness": "unknown",
-          "unknown_targets": "global-serial-barrier"
+          "mode": "owned-native-pure-or-private-fixture",
+          "state_completeness": "complete",
+          "parallel_safe": true,
+          "reason": "ADR-0041: the resolver test supplies frozen mappings or clears process-local os.environ. The invalid-argument case may inspect the two declared process environment keys; they are captured. No service, file output or child process is used."
         },
         "grouping_constraints": {
           "legacy_parallel": false,
@@ -2575,10 +2728,6 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
-        },
-        "reuse_review": {
-          "status": "needs-review",
-          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
