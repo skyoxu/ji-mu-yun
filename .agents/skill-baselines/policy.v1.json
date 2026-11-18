@@ -10154,7 +10154,7 @@
             "PYTHONNOUSERSITE",
             "JIMUYUN_RUN_LEGACY_WORKFLOW_TESTS",
             "OPENAI_BASE_URL",
-            "SystemRoot",
+            "SYSTEMROOT",
             "WINDIR",
             "TEMP",
             "TMP",
