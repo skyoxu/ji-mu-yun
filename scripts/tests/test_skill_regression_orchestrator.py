@@ -883,3 +883,20 @@ def test_native_path_environment_is_recorded_without_fixture_source_patching(tmp
     assert values['PATH'].startswith(str(Path(original['binding']['executable']).parent))
     assert str(source/'scripts') in values['PYTHONPATH'].split(__import__('os').pathsep)
     assert original['binding'].get('startup_environment',values)==values
+
+
+def test_cli_readonly_discovery_preserves_original_git_index(tmp_path):
+    """ADR-0041: status queries must not refresh an original producer index."""
+    import os
+    source=fixture(tmp_path/'producer');target=tmp_path/'target'
+    cloned=subprocess.run(['git','clone','--quiet',str(source),str(target)],capture_output=True,text=True)
+    assert cloned.returncode==0,cloned.stderr
+    original_index=(source/'.git/index').read_bytes()
+    file=source/'shared.py';metadata=file.stat();original=file.read_bytes()
+    os.utime(file,(metadata.st_atime,metadata.st_mtime-1000))
+    result=invoke(target,'orchestrate-plan','--mode','reuse','--evidence-root',str(source),
+        *[a for t in TARGETS for a in ['--target',t]])
+    assert result.returncode==0,result.stderr
+    assert json.loads(result.stdout)['git']['clean']
+    assert file.read_bytes()==original
+    assert (source/'.git/index').read_bytes()==original_index

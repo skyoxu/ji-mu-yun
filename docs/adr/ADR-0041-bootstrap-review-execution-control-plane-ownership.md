@@ -1839,3 +1839,13 @@ The predicted startup binding and actual native launcher use one environment
 constructor. It applies the existing executable/scripts path prefixes and typed
 profile in the same order before capturing the fixed startup fields. Channel
 credentials and temporary-directory bindings remain outside that observation.
+
+
+### Read-only Git discovery state (2026-11-18)
+
+Regression Git state queries use --no-optional-locks for both the target and
+original evidence roots. Git status otherwise refreshes the original index stat
+cache despite unchanged worktree bytes. Discovery must not write that cache or
+contend on an optional index lock with a running original owner. Actual tracked
+and untracked dirt still refuses the target; source dirt remains diagnostic.
+This changes no evidence, input, budget, failure or cleanup applicability rule.

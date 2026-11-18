@@ -11,7 +11,7 @@ REVIEW='toolchain.regression-orchestration-review.v1'
 def git_state(api, root, *, require_clean=False):
     root=Path(root).resolve()
     def git(*args):
-        value=subprocess.run(['git','-c','safe.directory='+str(root),'-C',str(root),*args],
+        value=subprocess.run(['git','--no-optional-locks','-c','safe.directory='+str(root),'-C',str(root),*args],
             stdout=subprocess.PIPE,stderr=subprocess.PIPE,check=False,shell=False)
         if value.returncode:api.fail('regression-target-git-unavailable')
         return value.stdout
