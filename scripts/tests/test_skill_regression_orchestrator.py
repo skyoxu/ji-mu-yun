@@ -871,3 +871,15 @@ def test_cli_controlled_external_context_projects_only_derived_repository_paths(
             'obligations':sorted(native['plan']['obligations'])}
         put(target,'logs/review.json',json.dumps(record))
         assert orchestrator.review(api,target,location,'logs/review.json')['status']=='reviewed-candidate'
+
+
+@pytest.mark.parametrize('controlled',[False,True])
+def test_native_path_environment_is_recorded_without_fixture_source_patching(tmp_path,controlled):
+    source,target,state=external_target(tmp_path,controlled=controlled)
+    original=evidence.verify_attempt(api,source,state['attempts'][0])
+    report=api.read_json(source/original['artifacts']['case-report.json']['path'])
+    values=report['runtime']['startup_environment']
+    assert {'PATH','PYTHONPATH','PYTHONHOME'}<=set(values),sorted(values)
+    assert values['PATH'].startswith(str(Path(original['binding']['executable']).parent))
+    assert str(source/'scripts') in values['PYTHONPATH'].split(__import__('os').pathsep)
+    assert original['binding'].get('startup_environment',values)==values

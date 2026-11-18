@@ -1590,11 +1590,7 @@ def legacy_success_original(tmp_path_factory,request):
     row['dependency_contract']['namespace_roots']=[{'path':'tests','recursive':False,'kind':'python'}]
     row['environment_profile']['import_search_path']=['scripts','.']
     put(root,baseline.POLICY,json.dumps(policy))
-    # Fixture-only observation expansion, before freezing: record actual child
-    # launch values. It changes no result-producing collector code or result.
-    owner=root/'scripts/skill_baseline_evidence.py'
-    owner.write_text(owner.read_text(encoding='utf-8')+chr(10)+
-        "STARTUP_ENVIRONMENT=(*STARTUP_ENVIRONMENT,'PATH','PYTHONPATH','PYTHONHOME')"+chr(10),encoding='utf-8')
+    # Use the unmodified source-owned startup observer, including path context.
     with pytest.MonkeyPatch.context() as environment:
         environment.delenv('PYTEST_ADDOPTS',raising=False);environment.delenv('PYTEST_PLUGINS',raising=False)
         enrolled=baseline.candidate(root,['quick-dev','vdd'])

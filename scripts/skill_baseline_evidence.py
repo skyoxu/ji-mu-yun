@@ -229,7 +229,8 @@ SCOPED_RESULT = 'toolchain.skill-regression-scoped-result.v1'
 CONTROLLED_DISTRIBUTIONS = ('pytest','pluggy','colorama','iniconfig','packaging','pygments')
 STARTUP_ENVIRONMENT = ('PYTEST_DISABLE_PLUGIN_AUTOLOAD','PYTEST_ADDOPTS','PYTEST_PLUGINS',
     'PYTHONUTF8','PYTHONIOENCODING','PYTHONDONTWRITEBYTECODE','PYTHONNOUSERSITE',
-    'PYTHONCASEOK','PYTHONHASHSEED','JIMUYUN_RUN_LEGACY_WORKFLOW_TESTS')
+    'PYTHONCASEOK','PYTHONHASHSEED','JIMUYUN_RUN_LEGACY_WORKFLOW_TESTS',
+    'PATH','PYTHONPATH','PYTHONHOME')
 
 
 def environment_keys(profile):
@@ -258,6 +259,15 @@ def execution_environment(api,root,profile,base):
         PYTHONDONTWRITEBYTECODE='1',PYTHONPATH=os.pathsep.join([str(root/'scripts'),str(root),*dependencies]))
     for name in ('PYTEST_ADDOPTS','PYTEST_PLUGINS'):result.pop(name,None)
     return result
+
+
+def native_environment(api,root,profile,base):
+    """ADR-0041: predict and launch the same child path context before sealing."""
+    import os,sys
+    environment=dict(base,PYTHONDONTWRITEBYTECODE='1')
+    environment['PATH']=str(Path(sys.executable).parent)+os.pathsep+environment.get('PATH','')
+    environment['PYTHONPATH']=str(root/'scripts')+os.pathsep+environment.get('PYTHONPATH','')
+    return execution_environment(api,root,profile,environment)
 
 
 def pytest_configuration(api,root,selectors):

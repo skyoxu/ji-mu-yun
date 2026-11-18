@@ -1820,3 +1820,22 @@ no historical variable is inferred from a missing receipt or normalized away.
 This applies to plan, native reuse execution and candidate review. Unknown
 contracts, changed namespaces, unsettled original owners, budgets and failures
 retain their existing blockers. Original proofs are never edited or relocated.
+
+
+### Native startup path observations (2026-11-18)
+
+The ordinary source-owned startup observer records PATH, PYTHONPATH and
+PYTHONHOME with its existing fixed runtime fields. These three path values are
+already selected by every input contract and required by the legacy parent/child
+launch-context comparison. Their absence previously made authentic legacy
+results remain environment-insufficient; test-only observer expansion did not
+establish production behavior. Fixtures now use unmodified production sources.
+No arbitrary profile variable, authenticated channel ticket or credential is
+added to the recorded field set. Existing original receipts remain unchanged;
+missing historical observations are not retroactively filled or treated as empty.
+New fields describe new actual executions and grant no admission or owner reset.
+
+The predicted startup binding and actual native launcher use one environment
+constructor. It applies the existing executable/scripts path prefixes and typed
+profile in the same order before capturing the fixed startup fields. Channel
+credentials and temporary-directory bindings remain outside that observation.

@@ -273,10 +273,7 @@ def run_unit(api, root, target, out, channel, budget_key, frozen):
             file=api._cleanup_io_path(out/'pytest.ini',force=True)
             file.write_bytes(b'[pytest]\n')
         argv=evidence.native_argv(frozen,out)
-    env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1')
-    env['PATH'] = str(Path(sys.executable).parent) + os.pathsep + env.get('PATH', '')
-    env['PYTHONPATH'] = str(root / 'scripts') + os.pathsep + env.get('PYTHONPATH', '')
-    env=evidence.execution_environment(api,root,frozen.get('execution_profile',{}),env)
+    env=evidence.native_environment(api,root,frozen.get('execution_profile',{}),os.environ)
     env[api.CHANNEL] = channel
     for key in ('TMPDIR', 'TMP', 'TEMP'): env[key] = str(scratch)
     api.atomic(out / 'argv.json', argv)
@@ -1527,7 +1524,7 @@ def regression_run(api, root, names, selectors, out_name, *, resume_from=None, w
                         group_contract_sha256=api.digest(api.wire(job['groups'])))
                 profile=job['binding'].get('execution_profile')
                 if profile:
-                    env=evidence.execution_environment(api,root,profile,os.environ)
+                    env=evidence.native_environment(api,root,profile,os.environ)
                     job['binding']['startup_environment']={k:env.get(k) for k in evidence.STARTUP_ENVIRONMENT}
                 for group in job['groups'].values():
                     if cycle:_cycle_resource_guard(api,root,cycle,group['selector'],job['resource_keys'])
