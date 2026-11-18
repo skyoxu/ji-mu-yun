@@ -1227,7 +1227,7 @@
       {
         "target_id": "target-7b4c65ebc07ce4518f57cbb3d367bca43ea4788d4d52c48d1c3daa577b249cfe",
         "selector": ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_ch456_final_entry_repair_budget.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "reviewed-private-fixture.v1",
         "actual_owner": "quick-dev",
         "required_by": [
           "quick-dev"
@@ -1245,13 +1245,19 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_ch456_final_entry_repair_budget.py"
           ],
-          "implementation": [],
+          "implementation": [
+            "scripts/quick_dev/run_ch456_final_acceptance.py",
+            "scripts/quick_dev/run_live_blind_benchmark.py",
+            "scripts/sc/_llm_backend.py"
+          ],
           "fixtures": [],
-          "configuration": [],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -1259,18 +1265,91 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: real local inputs are the named modules and their import closure. The tests simulate external worker/model actions and keep all written state in private fixtures.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/python",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools/tests",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/sc",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/quick_dev",
+              "recursive": false,
+              "kind": "python"
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "examples-controlled-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "environment_keys": [
+            "JIMUYUN_RUN_LEGACY_WORKFLOW_TESTS",
+            "JIMUYUN_WORKFLOW_IDLE_SECONDS",
+            "JIMUYUN_WORKFLOW_UNIT_EVENTS",
+            "JIMUYUN_WORKFLOW_UNIT_SECONDS",
+            "LANG",
+            "LC_ALL",
+            "PYTHONDONTWRITEBYTECODE",
+            "PYTHONIOENCODING",
+            "PYTHONNOUSERSITE",
+            "PYTHONUTF8",
+            "Q7_REAL_TEST_INPUT",
+            "SYSTEMROOT",
+            "TEMP",
+            "TMP",
+            "WINDIR"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts",
+            "scripts/python",
+            ".agents/skills/quick-dev-tdd-adapter/tools",
+            ".agents/skills/quick-dev-tdd-adapter/tools/tests"
+          ],
+          "reason": "Controlled pytest, the actual Python interpreter and the reviewed local import and fixture scope."
         },
         "resource_keys": [],
         "isolation": {
-          "mode": "existing-native-unit",
-          "state_completeness": "unknown",
-          "unknown_targets": "global-serial-barrier"
+          "mode": "owned-fixture-and-process-local-state",
+          "state_completeness": "complete",
+          "parallel_safe": false,
+          "historical_owner_scope": "independent-workspace",
+          "reason": "A caller-owned fixture or in-memory input is the only writable test state."
         },
         "grouping_constraints": {
           "legacy_parallel": false,
@@ -2228,7 +2307,7 @@
       {
         "target_id": "target-af52114e92619b30fc211112c83f51e6700480bd1ddde175915b1689bc8c9b0e",
         "selector": ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_ch456_worker_orchestration.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "reviewed-private-fixture.v1",
         "actual_owner": "quick-dev",
         "required_by": [
           "quick-dev"
@@ -2246,13 +2325,18 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_ch456_worker_orchestration.py"
           ],
-          "implementation": [],
+          "implementation": [
+            ".agents/skills/quick-dev-tdd-adapter/tools/worker_orchestrator.py",
+            "scripts/sc/_llm_backend.py"
+          ],
           "fixtures": [],
-          "configuration": [],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -2260,18 +2344,91 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: real local inputs are the named modules and their import closure. The tests simulate external worker/model actions and keep all written state in private fixtures.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/python",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools/tests",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/sc",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/quick_dev",
+              "recursive": false,
+              "kind": "python"
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "examples-controlled-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "environment_keys": [
+            "JIMUYUN_RUN_LEGACY_WORKFLOW_TESTS",
+            "JIMUYUN_WORKFLOW_IDLE_SECONDS",
+            "JIMUYUN_WORKFLOW_UNIT_EVENTS",
+            "JIMUYUN_WORKFLOW_UNIT_SECONDS",
+            "LANG",
+            "LC_ALL",
+            "PYTHONDONTWRITEBYTECODE",
+            "PYTHONIOENCODING",
+            "PYTHONNOUSERSITE",
+            "PYTHONUTF8",
+            "Q7_REAL_TEST_INPUT",
+            "SYSTEMROOT",
+            "TEMP",
+            "TMP",
+            "WINDIR"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts",
+            "scripts/python",
+            ".agents/skills/quick-dev-tdd-adapter/tools",
+            ".agents/skills/quick-dev-tdd-adapter/tools/tests"
+          ],
+          "reason": "Controlled pytest, the actual Python interpreter and the reviewed local import and fixture scope."
         },
         "resource_keys": [],
         "isolation": {
-          "mode": "existing-native-unit",
-          "state_completeness": "unknown",
-          "unknown_targets": "global-serial-barrier"
+          "mode": "owned-fixture-and-process-local-state",
+          "state_completeness": "complete",
+          "parallel_safe": false,
+          "historical_owner_scope": "independent-workspace",
+          "reason": "A caller-owned fixture or in-memory input is the only writable test state."
         },
         "grouping_constraints": {
           "legacy_parallel": false,
@@ -3878,7 +4035,7 @@
       {
         "target_id": "target-93f962362b78950b7ebcedc48ebfa89d799e16b359ee3bfb1a0751412dc18679",
         "selector": ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_q7_original_checks.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "reviewed-private-fixture.v1",
         "actual_owner": "quick-dev",
         "required_by": [
           "quick-dev"
@@ -3896,13 +4053,18 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_q7_original_checks.py"
           ],
-          "implementation": [],
+          "implementation": [
+            ".agents/skills/quick-dev-tdd-adapter/tools/coverage_predicates.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/shared_execution.py"
+          ],
           "fixtures": [],
-          "configuration": [],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -3910,18 +4072,91 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: real local inputs are the named modules and their import closure. The tests simulate external worker/model actions and keep all written state in private fixtures.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/python",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools/tests",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/sc",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/quick_dev",
+              "recursive": false,
+              "kind": "python"
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "examples-controlled-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "environment_keys": [
+            "JIMUYUN_RUN_LEGACY_WORKFLOW_TESTS",
+            "JIMUYUN_WORKFLOW_IDLE_SECONDS",
+            "JIMUYUN_WORKFLOW_UNIT_EVENTS",
+            "JIMUYUN_WORKFLOW_UNIT_SECONDS",
+            "LANG",
+            "LC_ALL",
+            "PYTHONDONTWRITEBYTECODE",
+            "PYTHONIOENCODING",
+            "PYTHONNOUSERSITE",
+            "PYTHONUTF8",
+            "Q7_REAL_TEST_INPUT",
+            "SYSTEMROOT",
+            "TEMP",
+            "TMP",
+            "WINDIR"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts",
+            "scripts/python",
+            ".agents/skills/quick-dev-tdd-adapter/tools",
+            ".agents/skills/quick-dev-tdd-adapter/tools/tests"
+          ],
+          "reason": "Controlled pytest, the actual Python interpreter and the reviewed local import and fixture scope."
         },
         "resource_keys": [],
         "isolation": {
-          "mode": "existing-native-unit",
-          "state_completeness": "unknown",
-          "unknown_targets": "global-serial-barrier"
+          "mode": "owned-fixture-and-process-local-state",
+          "state_completeness": "complete",
+          "parallel_safe": false,
+          "historical_owner_scope": "independent-workspace",
+          "reason": "A caller-owned fixture or in-memory input is the only writable test state."
         },
         "grouping_constraints": {
           "legacy_parallel": false,
@@ -5634,7 +5869,7 @@
       {
         "target_id": "target-8ab68a802c94317da7dc340898bf342ee32864a98a3c9c5cbd34bb2bc9e98fec",
         "selector": ".agents/skills/vdd-execution-plan/scripts/tests/test_ch456_live_obligation_schema_repair.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "reviewed-private-fixture.v1",
         "actual_owner": "vdd",
         "required_by": [
           "vdd"
@@ -5652,13 +5887,17 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/vdd-execution-plan/scripts/tests/test_ch456_live_obligation_schema_repair.py"
           ],
-          "implementation": [],
+          "implementation": [
+            ".agents/skills/vdd-execution-plan/scripts/semantic_compiler_authority.py"
+          ],
           "fixtures": [],
-          "configuration": [],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -5666,18 +5905,71 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: real local inputs are the named modules and their import closure. The tests simulate external worker/model actions and keep all written state in private fixtures.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/python",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts/tests",
+              "recursive": false,
+              "kind": "python"
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "examples-controlled-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "environment_keys": [
+            "JIMUYUN_RUN_LEGACY_WORKFLOW_TESTS",
+            "PYTHONDONTWRITEBYTECODE",
+            "PYTHONIOENCODING",
+            "PYTHONNOUSERSITE",
+            "PYTHONUTF8"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts",
+            "scripts/python",
+            ".agents/skills/vdd-execution-plan/scripts",
+            ".agents/skills/vdd-execution-plan/scripts/tests"
+          ],
+          "reason": "Controlled pytest, the actual Python interpreter and the reviewed local import and fixture scope."
         },
         "resource_keys": [],
         "isolation": {
-          "mode": "existing-native-unit",
-          "state_completeness": "unknown",
-          "unknown_targets": "global-serial-barrier"
+          "mode": "owned-fixture-and-process-local-state",
+          "state_completeness": "complete",
+          "parallel_safe": false,
+          "historical_owner_scope": "independent-workspace",
+          "reason": "A caller-owned fixture or in-memory input is the only writable test state."
         },
         "grouping_constraints": {
           "legacy_parallel": false,
@@ -5703,7 +5995,7 @@
       {
         "target_id": "target-ff87abe192777e572de128756004b008b0f4385a16a579860bbcbb9ec0c97795",
         "selector": ".agents/skills/vdd-execution-plan/scripts/tests/test_ch456_live_v3_worker_contract.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "reviewed-private-fixture.v1",
         "actual_owner": "vdd",
         "required_by": [
           "vdd"
@@ -5721,13 +6013,17 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/vdd-execution-plan/scripts/tests/test_ch456_live_v3_worker_contract.py"
           ],
-          "implementation": [],
+          "implementation": [
+            ".agents/skills/vdd-execution-plan/scripts/semantic_feasibility_patch.py"
+          ],
           "fixtures": [],
-          "configuration": [],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -5735,18 +6031,71 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: real local inputs are the named modules and their import closure. The tests simulate external worker/model actions and keep all written state in private fixtures.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/python",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts/tests",
+              "recursive": false,
+              "kind": "python"
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "examples-controlled-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "environment_keys": [
+            "JIMUYUN_RUN_LEGACY_WORKFLOW_TESTS",
+            "PYTHONDONTWRITEBYTECODE",
+            "PYTHONIOENCODING",
+            "PYTHONNOUSERSITE",
+            "PYTHONUTF8"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts",
+            "scripts/python",
+            ".agents/skills/vdd-execution-plan/scripts",
+            ".agents/skills/vdd-execution-plan/scripts/tests"
+          ],
+          "reason": "Controlled pytest, the actual Python interpreter and the reviewed local import and fixture scope."
         },
         "resource_keys": [],
         "isolation": {
-          "mode": "existing-native-unit",
-          "state_completeness": "unknown",
-          "unknown_targets": "global-serial-barrier"
+          "mode": "owned-fixture-and-process-local-state",
+          "state_completeness": "complete",
+          "parallel_safe": false,
+          "historical_owner_scope": "independent-workspace",
+          "reason": "A caller-owned fixture or in-memory input is the only writable test state."
         },
         "grouping_constraints": {
           "legacy_parallel": false,
@@ -5967,7 +6316,7 @@
       {
         "target_id": "target-de6698884a6a3575a89c032dfd708e544e17546d20c0f1b02d51afccf7d403c0",
         "selector": ".agents/skills/vdd-execution-plan/scripts/tests/test_ch456_resolved_atomic_recall.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "reviewed-private-fixture.v1",
         "actual_owner": "vdd",
         "required_by": [
           "vdd"
@@ -5985,13 +6334,17 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/vdd-execution-plan/scripts/tests/test_ch456_resolved_atomic_recall.py"
           ],
-          "implementation": [],
+          "implementation": [
+            ".agents/skills/vdd-execution-plan/scripts/semantic_atomic_recall_result_patch.py"
+          ],
           "fixtures": [],
-          "configuration": [],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -5999,18 +6352,71 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: real local inputs are the named modules and their import closure. The tests simulate external worker/model actions and keep all written state in private fixtures.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/python",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts/tests",
+              "recursive": false,
+              "kind": "python"
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "examples-controlled-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "environment_keys": [
+            "JIMUYUN_RUN_LEGACY_WORKFLOW_TESTS",
+            "PYTHONDONTWRITEBYTECODE",
+            "PYTHONIOENCODING",
+            "PYTHONNOUSERSITE",
+            "PYTHONUTF8"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts",
+            "scripts/python",
+            ".agents/skills/vdd-execution-plan/scripts",
+            ".agents/skills/vdd-execution-plan/scripts/tests"
+          ],
+          "reason": "Controlled pytest, the actual Python interpreter and the reviewed local import and fixture scope."
         },
         "resource_keys": [],
         "isolation": {
-          "mode": "existing-native-unit",
-          "state_completeness": "unknown",
-          "unknown_targets": "global-serial-barrier"
+          "mode": "owned-fixture-and-process-local-state",
+          "state_completeness": "complete",
+          "parallel_safe": false,
+          "historical_owner_scope": "independent-workspace",
+          "reason": "A caller-owned fixture or in-memory input is the only writable test state."
         },
         "grouping_constraints": {
           "legacy_parallel": false,
@@ -7783,7 +8189,7 @@
       {
         "target_id": "target-6fcead9820ac5a2872f53782123a4f46bf5c7e35bd5378e00609692df84acab9",
         "selector": ".agents/skills/vdd-execution-plan/scripts/tests/test_ch456_worker_transport_composition.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "reviewed-private-fixture.v1",
         "actual_owner": "vdd",
         "required_by": [
           "vdd"
@@ -7801,13 +8207,17 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/vdd-execution-plan/scripts/tests/test_ch456_worker_transport_composition.py"
           ],
-          "implementation": [],
+          "implementation": [
+            ".agents/skills/vdd-execution-plan/scripts/semantic_feasibility_patch.py"
+          ],
           "fixtures": [],
-          "configuration": [],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -7815,18 +8225,71 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: real local inputs are the named modules and their import closure. The tests simulate external worker/model actions and keep all written state in private fixtures.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/python",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts/tests",
+              "recursive": false,
+              "kind": "python"
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "examples-controlled-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "environment_keys": [
+            "JIMUYUN_RUN_LEGACY_WORKFLOW_TESTS",
+            "PYTHONDONTWRITEBYTECODE",
+            "PYTHONIOENCODING",
+            "PYTHONNOUSERSITE",
+            "PYTHONUTF8"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts",
+            "scripts/python",
+            ".agents/skills/vdd-execution-plan/scripts",
+            ".agents/skills/vdd-execution-plan/scripts/tests"
+          ],
+          "reason": "Controlled pytest, the actual Python interpreter and the reviewed local import and fixture scope."
         },
         "resource_keys": [],
         "isolation": {
-          "mode": "existing-native-unit",
-          "state_completeness": "unknown",
-          "unknown_targets": "global-serial-barrier"
+          "mode": "owned-fixture-and-process-local-state",
+          "state_completeness": "complete",
+          "parallel_safe": false,
+          "historical_owner_scope": "independent-workspace",
+          "reason": "A caller-owned fixture or in-memory input is the only writable test state."
         },
         "grouping_constraints": {
           "legacy_parallel": false,
