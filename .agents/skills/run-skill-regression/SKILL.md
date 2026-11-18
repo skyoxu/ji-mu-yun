@@ -169,6 +169,10 @@ An existing mismatched ref fails validation. This action is explicit preparation
 ordinary preflight and execution do not create refs. Source Git reads disable
 optional locks. No source receipts or runtime inputs are repaired by this action.
 
+Selectors that use `git show` on a source-declared commit may declare exact
+blob paths. The owner confirms local availability and seals the object identity
+and the bytes read by Git. Missing objects stop the affected scope before launch.
+
 ## Inputs and fixed entry
 
 Run from the selected repository root with its existing Python environment.

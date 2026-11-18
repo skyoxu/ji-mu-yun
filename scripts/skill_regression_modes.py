@@ -305,7 +305,7 @@ class PreflightFailure(ValueError):
         self.preflight=report
         super().__init__('SKILL_ADMISSION:regression-launch-preflight-failed')
 
-def _capture(command,root,environment,*,input_data=None):
+def _capture(command,root,environment,*,input_data=None,binary=False):
     from sc.skill_replay_runtime import start_owned,close_owned
     with tempfile.TemporaryDirectory(prefix='sr-pf-') as directory:
         base=Path(directory);out=base/'stdout';err=base/'stderr';data=base/'stdin'
@@ -324,7 +324,9 @@ def _capture(command,root,environment,*,input_data=None):
                     except subprocess.TimeoutExpired:pass
             finally:close_owned(process)
         if out.stat().st_size+err.stat().st_size>65536:raise ValueError('preflight-probe-output-limit')
-        return subprocess.CompletedProcess(command,process.returncode,out.read_bytes().decode('utf-8'),err.read_bytes().decode('utf-8'))
+        output=out.read_bytes();errors=err.read_bytes()
+        if not binary:output=output.decode('utf-8');errors=errors.decode('utf-8')
+        return subprocess.CompletedProcess(command,process.returncode,output,errors)
 
 def _constant(api,root,reference):
     if not isinstance(reference,dict) or set(reference)!={'source','constant'}:api.fail('regression-preflight-source-constant-shape')
@@ -337,7 +339,7 @@ def _constant(api,root,reference):
 def source_inputs(profile):
     result=set()
     for item in profile.get('git_refs',[]):
-        for key in ('path_from','tree_from'):
+        for key in ('path_from','tree_from','commit_from'):
             value=item.get(key,{})
             if isinstance(value,dict) and isinstance(value.get('source'),str):result.add(value['source'])
     for item in profile.get('python_requirements',[]):
@@ -345,6 +347,15 @@ def source_inputs(profile):
     return result
 
 def _git_spec(api,root,value):
+    if isinstance(value,dict) and set(value)=={'commit_from','path'}:
+        commit=_constant(api,root,value['commit_from']);path=value['path']
+        if (not re.fullmatch(r'(?:[0-9a-f]{40}|[0-9a-f]{64})',commit)
+                or not isinstance(path,str) or not path or PurePosixPath(path).is_absolute()
+                or PurePosixPath(path).as_posix()!=path
+                or any(part in {'','.','..'} for part in path.split('/'))
+                or any(char in path for char in ('\\',':','\x00','\n','\r'))):
+            api.fail('regression-preflight-git-blob-input')
+        return {'commit':commit,'path':path}
     if (not isinstance(value,dict) or set(value)!={'ref','path_from','tree_from'}
         or not isinstance(value.get('ref'),str) or not re.fullmatch(r'refs/(?:heads|tags|remotes)/[A-Za-z0-9][A-Za-z0-9._/-]*',value['ref'])):
         api.fail('regression-preflight-git-reference-shape')
@@ -353,8 +364,26 @@ def _git_spec(api,root,value):
         or not re.fullmatch(r'(?:[0-9a-f]{40}|[0-9a-f]{64})',expected)):api.fail('regression-preflight-git-reference-input')
     return {'ref':value['ref'],'path':path,'expected_tree':expected}
 
-def _git(git,root,environment,*args,input_data=None):
-    return _capture([git,'--no-optional-locks','-c','safe.directory='+str(root),'-C',str(root),*args],root,environment,input_data=input_data)
+def _git(git,root,environment,*args,input_data=None,binary=False):
+    return _capture([git,'--no-optional-locks','-c','safe.directory='+str(root),'-C',str(root),*args],
+        root,environment,input_data=input_data,binary=binary)
+
+def _git_blob(api,git,root,environment,spec):
+    """Resolve the actual blob and require its bytes to be locally available."""
+    if not git:return None
+    commit=spec['commit'];revision=commit+':'+spec['path']
+    # A partial clone must not contact a promisor to satisfy an evidence check.
+    environment={**environment,'GIT_NO_LAZY_FETCH':'1'}
+    result=_git(git,root,environment,'cat-file','--batch-check=%(objectname) %(objecttype)',
+        input_data=(commit+'^{commit}\n'+revision+'\n').encode('utf-8'))
+    lines=result.stdout.splitlines()
+    if result.returncode or len(lines)!=2 or lines[0]!=commit+' commit':return None
+    match=re.fullmatch(r'([0-9a-f]{40}|[0-9a-f]{64}) blob',lines[1])
+    if not match:return None
+    # Record what the native `git show` actually reads, including a local
+    # replacement of the named blob, without logging its bytes.
+    contents=_git(git,root,environment,'show',revision,binary=True)
+    return {'object_id':match.group(1),'sha256':api.digest(contents.stdout)} if not contents.returncode else None
 
 def _prepare_refs(api,root,source,specs,git,environment):
     from skill_regression_modes import git_state
@@ -466,9 +495,14 @@ def inspect(api,root,names,selectors,*,prepare_git_from=None):
                 if not check['ready']:issue(scope,check['cause'],check.get('detail',check.get('observed')))
             except (OSError,ValueError,ImportError,subprocess.SubprocessError) as error:issue(scope,'python-runtime-probe-failed',str(error))
     if git and not report['issues'] and prepare_git_from:
-        report['prepared_refs']=_prepare_refs(api,root,prepare_git_from,[spec for spec,_ in specs],git,environment)
+        report['prepared_refs']=_prepare_refs(api,root,prepare_git_from,[spec for spec,_ in specs if 'ref' in spec],git,environment)
     if git:
         for spec,selector in specs:
+            if 'commit' in spec:
+                blob=_git_blob(api,git,root,environment,spec)
+                if not blob:issue(selector,'git-blob-unavailable',spec['commit']+':'+spec['path'])
+                else:report['checks'].append({'kind':'git-blob','selector':selector,**spec,'blob':blob})
+                continue
             result=_git(git,root,environment,'rev-parse','--verify',spec['ref']+':'+spec['path'])
             if result.returncode:issue(selector,'git-reference-unavailable',spec['ref']+':'+spec['path'])
             elif result.stdout.strip()!=spec['expected_tree']:issue(selector,'git-reference-tree-mismatch',spec['ref']+':'+spec['path'])
@@ -483,7 +517,7 @@ def require_ready(api,root,names,selectors):
 
 
 def input_snapshot(api,root,profile):
-    """Bind declared executable bytes and required subtrees in the existing input contract."""
+    """Bind executable bytes and the declared Git subtrees or historical blobs."""
     from skill_baseline_evidence import native_environment
     environment=native_environment(api,root,profile,os.environ);environment.pop(api.CHANNEL,None)
     snapshot={'executables':[],'git_refs':[]};reasons=[]
@@ -495,6 +529,11 @@ def input_snapshot(api,root,profile):
     git=shutil.which('git',path=environment.get('PATH'))
     for requirement in profile.get('git_refs',[]):
         spec=_git_spec(api,root,requirement)
+        if 'commit' in spec:
+            blob=_git_blob(api,git,root,environment,spec)
+            snapshot['git_refs'].append({**spec,'blob':blob})
+            if not blob:reasons.append('launch-git-blob-unavailable:'+spec['commit']+':'+spec['path'])
+            continue
         result=_git(git,root,environment,'rev-parse','--verify',spec['ref']+':'+spec['path']) if git else None
         actual=result.stdout.strip() if result is not None and result.returncode==0 else None
         snapshot['git_refs'].append({**spec,'actual_tree':actual})

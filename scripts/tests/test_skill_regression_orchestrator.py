@@ -965,6 +965,32 @@ def test_missing_scoped_git_reference_refuses_before_native(tmp_path):
     put(root,api.POLICY,json.dumps(policy));_preflight_checkpoint(root)
     _preflight_refused_before_native(root,_preflight_run(root),'git-reference-unavailable')
 
+@pytest.mark.parametrize('path',['tests/missing.py','tests'])
+def test_missing_or_non_blob_history_input_refuses_before_native(tmp_path,path):
+    root=fixture(tmp_path/'repo');commit=git(root,'rev-parse','HEAD').strip()
+    put(root,'reference_contract.py','BASE = '+repr(commit)+'\n')
+    policy=api.read_json(root/api.POLICY)
+    policy['catalog']['targets'][0]['environment_profile']['git_refs']=[{
+        'commit_from':{'source':'reference_contract.py','constant':'BASE'},'path':path}]
+    put(root,api.POLICY,json.dumps(policy));_preflight_checkpoint(root)
+    _preflight_refused_before_native(root,_preflight_run(root),'git-blob-unavailable')
+
+def test_history_blob_snapshot_binds_effective_git_show_bytes(tmp_path):
+    from skill_regression_modes import input_snapshot
+    root=fixture(tmp_path/'repo');path='tests/test_feature.py';commit=git(root,'rev-parse','HEAD').strip()
+    put(root,'reference_contract.py','BASE = '+repr(commit)+'\n')
+    revision=commit+':'+path
+    profile={'git_refs':[{'commit_from':{'source':'reference_contract.py','constant':'BASE'},'path':path}]}
+    before,reasons=input_snapshot(api,root,profile)
+    original=subprocess.check_output(['git','show',revision],cwd=root)
+    assert not reasons and before['git_refs']==[{'commit':commit,'path':path,'blob':{
+        'object_id':git(root,'rev-parse',revision).strip(),'sha256':api.digest(original)}}]
+    replacement=subprocess.check_output(['git','hash-object','-w','--stdin'],cwd=root,input=b'replacement\x00blob')
+    git(root,'replace',before['git_refs'][0]['blob']['object_id'],replacement.decode('ascii').strip())
+    after,reasons=input_snapshot(api,root,profile)
+    assert not reasons and after['git_refs'][0]['blob']['sha256']==api.digest(b'replacement\x00blob')
+    assert before!=after and git(root,'rev-parse','HEAD').strip()==commit
+
 def test_unselected_requirement_does_not_block_healthy_scope(tmp_path):
     root=fixture(tmp_path/'repo');policy=api.read_json(root/api.POLICY)
     policy['catalog']['targets'][1]['environment_profile']['executables']=[{'name':'missing-unselected-regression-tool','probe_args':['--version'],'stdout_prefix':'fixture '}]

@@ -10804,7 +10804,7 @@
       {
         "target_id": "target-1aa98b5cb36f881815627d990d8b0c76d0675f892e8555d8782add56608f7c9a",
         "selector": "scripts/sc/tests/test_skill_quality_package_b.py::test_bmad_exclusion",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "package-b-pinned-git-blob.v1",
         "actual_owner": "mixed",
         "required_by": [
           "quick-dev",
@@ -10833,41 +10833,153 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             "scripts/sc/tests/test_skill_quality_package_b.py"
           ],
-          "implementation": [],
+          "implementation": [
+            "scripts/sc/skill_quality_examples.py",
+            "scripts/sc/validate_skill_quality.py"
+          ],
           "fixtures": [],
-          "configuration": [],
-          "data": [],
+          "configuration": [
+            "conftest.py"
+          ],
+          "data": [
+            ".agents/skills/jimuyun-spec/SKILL.md",
+            ".agents/skills/jimuyun-architecture/SKILL.md",
+            "scripts/toolchain/bmad_native/__init__.py"
+          ],
           "resolution": [],
           "interpreter_plugins": [],
           "collector_rules": [
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: the selected assertions compare exact current files with the contents of Git blobs read from BASE. Git and the read paths are explicit launch inputs. Chapter assertions also bind directory membership because the source enumerates matching paths.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/python",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/sc",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/sc/tests",
+              "recursive": false,
+              "kind": "python"
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "examples-controlled-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "environment_keys": [
+            "PYTHONUTF8",
+            "PYTHONIOENCODING",
+            "PYTHONDONTWRITEBYTECODE",
+            "PYTHONNOUSERSITE",
+            "JIMUYUN_RUN_LEGACY_WORKFLOW_TESTS",
+            "GIT_DIR",
+            "GIT_WORK_TREE",
+            "GIT_COMMON_DIR",
+            "GIT_OBJECT_DIRECTORY",
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+            "GIT_CONFIG",
+            "GIT_CONFIG_GLOBAL",
+            "GIT_CONFIG_SYSTEM",
+            "GIT_CONFIG_COUNT",
+            "GIT_CONFIG_PARAMETERS",
+            "GIT_NO_REPLACE_OBJECTS",
+            "GIT_REPLACE_REF_BASE"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "reason": "Controlled pytest with the actual Git executable and local historical blob bytes sealed. No service, repository mutation or historical branch creation is required.",
+          "executables": [
+            {
+              "name": "git",
+              "probe_args": [
+                "--version"
+              ],
+              "stdout_prefix": "git version "
+            }
+          ],
+          "git_refs": [
+            {
+              "commit_from": {
+                "source": "scripts/sc/tests/test_skill_quality_package_b.py",
+                "constant": "BASE"
+              },
+              "path": ".agents/skills/jimuyun-spec/SKILL.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/sc/tests/test_skill_quality_package_b.py",
+                "constant": "BASE"
+              },
+              "path": ".agents/skills/jimuyun-architecture/SKILL.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/sc/tests/test_skill_quality_package_b.py",
+                "constant": "BASE"
+              },
+              "path": "scripts/toolchain/bmad_native/__init__.py"
+            }
+          ]
         },
         "resource_keys": [],
         "isolation": {
-          "mode": "existing-native-unit",
+          "mode": "read-only-package-b-metadata",
           "state_completeness": "complete",
-          "unknown_targets": "global-serial-barrier",
           "parallel_safe": true,
-          "scope": "owned-native-process-and-private-fixture",
-          "reason": "Read-only Package B assertions and helpers: local declarations, references, source/history bytes and zip verification. git show reads only; no extraction, workflow execution, service or shared write set. Native process and owned bytecode/scratch isolate module/plugin state."
+          "reason": "The exact cases read current and source-declared historical paths. Git performs local reads and each process has private scratch."
         },
         "grouping_constraints": {
           "legacy_parallel": true,
           "legacy_deduplication": true,
           "batching": "not-enabled",
-          "equivalence": "not-established-by-catalog"
+          "equivalence": "Identical selector, reviewed complete controlled input contract and empty consumer execution contexts. Distinct selectors retain per-case results in one compatible batch.",
+          "batch": "compatible",
+          "order_independent": true,
+          "state_contract": "readonly-git-show.v1"
         },
         "discovery": {
           "scope": "exact-selector",
@@ -10887,7 +10999,7 @@
       {
         "target_id": "target-d7f401555c89f524c03c32b7b4b46d01c6f1ca340946a8be181d86c24e969be0",
         "selector": "scripts/sc/tests/test_skill_quality_package_b.py::test_bmad_separation",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "package-b-pinned-git-blob.v1",
         "actual_owner": "mixed",
         "required_by": [
           "quick-dev",
@@ -10916,41 +11028,153 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             "scripts/sc/tests/test_skill_quality_package_b.py"
           ],
-          "implementation": [],
+          "implementation": [
+            "scripts/sc/skill_quality_examples.py",
+            "scripts/sc/validate_skill_quality.py"
+          ],
           "fixtures": [],
-          "configuration": [],
-          "data": [],
+          "configuration": [
+            "conftest.py"
+          ],
+          "data": [
+            ".agents/skills/jimuyun-spec/SKILL.md",
+            ".agents/skills/jimuyun-architecture/SKILL.md",
+            "scripts/toolchain/bmad_native/__init__.py"
+          ],
           "resolution": [],
           "interpreter_plugins": [],
           "collector_rules": [
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: the selected assertions compare exact current files with the contents of Git blobs read from BASE. Git and the read paths are explicit launch inputs. Chapter assertions also bind directory membership because the source enumerates matching paths.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/python",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/sc",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/sc/tests",
+              "recursive": false,
+              "kind": "python"
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "examples-controlled-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "environment_keys": [
+            "PYTHONUTF8",
+            "PYTHONIOENCODING",
+            "PYTHONDONTWRITEBYTECODE",
+            "PYTHONNOUSERSITE",
+            "JIMUYUN_RUN_LEGACY_WORKFLOW_TESTS",
+            "GIT_DIR",
+            "GIT_WORK_TREE",
+            "GIT_COMMON_DIR",
+            "GIT_OBJECT_DIRECTORY",
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+            "GIT_CONFIG",
+            "GIT_CONFIG_GLOBAL",
+            "GIT_CONFIG_SYSTEM",
+            "GIT_CONFIG_COUNT",
+            "GIT_CONFIG_PARAMETERS",
+            "GIT_NO_REPLACE_OBJECTS",
+            "GIT_REPLACE_REF_BASE"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "reason": "Controlled pytest with the actual Git executable and local historical blob bytes sealed. No service, repository mutation or historical branch creation is required.",
+          "executables": [
+            {
+              "name": "git",
+              "probe_args": [
+                "--version"
+              ],
+              "stdout_prefix": "git version "
+            }
+          ],
+          "git_refs": [
+            {
+              "commit_from": {
+                "source": "scripts/sc/tests/test_skill_quality_package_b.py",
+                "constant": "BASE"
+              },
+              "path": ".agents/skills/jimuyun-spec/SKILL.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/sc/tests/test_skill_quality_package_b.py",
+                "constant": "BASE"
+              },
+              "path": ".agents/skills/jimuyun-architecture/SKILL.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/sc/tests/test_skill_quality_package_b.py",
+                "constant": "BASE"
+              },
+              "path": "scripts/toolchain/bmad_native/__init__.py"
+            }
+          ]
         },
         "resource_keys": [],
         "isolation": {
-          "mode": "existing-native-unit",
+          "mode": "read-only-package-b-metadata",
           "state_completeness": "complete",
-          "unknown_targets": "global-serial-barrier",
           "parallel_safe": true,
-          "scope": "owned-native-process-and-private-fixture",
-          "reason": "Read-only Package B assertions and helpers: local declarations, references, source/history bytes and zip verification. git show reads only; no extraction, workflow execution, service or shared write set. Native process and owned bytecode/scratch isolate module/plugin state."
+          "reason": "The exact cases read current and source-declared historical paths. Git performs local reads and each process has private scratch."
         },
         "grouping_constraints": {
           "legacy_parallel": true,
           "legacy_deduplication": true,
           "batching": "not-enabled",
-          "equivalence": "not-established-by-catalog"
+          "equivalence": "Identical selector, reviewed complete controlled input contract and empty consumer execution contexts. Distinct selectors retain per-case results in one compatible batch.",
+          "batch": "compatible",
+          "order_independent": true,
+          "state_contract": "readonly-git-show.v1"
         },
         "discovery": {
           "scope": "exact-selector",
@@ -11273,7 +11497,7 @@
       {
         "target_id": "target-10b539b81db0649ba9ca9f80c5e87f1e02f0885f52f7667f3eaedfd222202e63",
         "selector": "scripts/sc/tests/test_skill_quality_package_b.py::test_chapter_exclusion",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "package-b-pinned-git-blob.v1",
         "actual_owner": "mixed",
         "required_by": [
           "quick-dev",
@@ -11302,41 +11526,212 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             "scripts/sc/tests/test_skill_quality_package_b.py"
           ],
-          "implementation": [],
+          "implementation": [
+            "scripts/sc/skill_quality_examples.py",
+            "scripts/sc/validate_skill_quality.py"
+          ],
           "fixtures": [],
-          "configuration": [],
-          "data": [],
+          "configuration": [
+            "conftest.py"
+          ],
+          "data": [
+            ".agents/skills/workflow-chapter2-repository-bootstrap/SKILL.md",
+            ".agents/skills/workflow-chapter3-task-triplet-baseline/SKILL.md",
+            ".agents/skills/workflow-chapter4-overlays-contracts-baseline/SKILL.md",
+            ".agents/skills/workflow-chapter5-semantics-stabilization/SKILL.md",
+            ".agents/skills/workflow-chapter6-single-task-daily-loop/SKILL.md",
+            ".agents/skills/workflow-chapter7-ui-wiring-closure/SKILL.md"
+          ],
           "resolution": [],
           "interpreter_plugins": [],
           "collector_rules": [
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: the selected assertions compare exact current files with the contents of Git blobs read from BASE. Git and the read paths are explicit launch inputs. Chapter assertions also bind directory membership because the source enumerates matching paths.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/python",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/sc",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/sc/tests",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills",
+              "recursive": false,
+              "kind": "all"
+            },
+            {
+              "path": ".agents/skills/workflow-chapter2-repository-bootstrap",
+              "recursive": false,
+              "kind": "all"
+            },
+            {
+              "path": ".agents/skills/workflow-chapter3-task-triplet-baseline",
+              "recursive": false,
+              "kind": "all"
+            },
+            {
+              "path": ".agents/skills/workflow-chapter4-overlays-contracts-baseline",
+              "recursive": false,
+              "kind": "all"
+            },
+            {
+              "path": ".agents/skills/workflow-chapter5-semantics-stabilization",
+              "recursive": false,
+              "kind": "all"
+            },
+            {
+              "path": ".agents/skills/workflow-chapter6-single-task-daily-loop",
+              "recursive": false,
+              "kind": "all"
+            },
+            {
+              "path": ".agents/skills/workflow-chapter7-ui-wiring-closure",
+              "recursive": false,
+              "kind": "all"
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "examples-controlled-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "environment_keys": [
+            "PYTHONUTF8",
+            "PYTHONIOENCODING",
+            "PYTHONDONTWRITEBYTECODE",
+            "PYTHONNOUSERSITE",
+            "JIMUYUN_RUN_LEGACY_WORKFLOW_TESTS",
+            "GIT_DIR",
+            "GIT_WORK_TREE",
+            "GIT_COMMON_DIR",
+            "GIT_OBJECT_DIRECTORY",
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+            "GIT_CONFIG",
+            "GIT_CONFIG_GLOBAL",
+            "GIT_CONFIG_SYSTEM",
+            "GIT_CONFIG_COUNT",
+            "GIT_CONFIG_PARAMETERS",
+            "GIT_NO_REPLACE_OBJECTS",
+            "GIT_REPLACE_REF_BASE"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "reason": "Controlled pytest with the actual Git executable and local historical blob bytes sealed. No service, repository mutation or historical branch creation is required.",
+          "executables": [
+            {
+              "name": "git",
+              "probe_args": [
+                "--version"
+              ],
+              "stdout_prefix": "git version "
+            }
+          ],
+          "git_refs": [
+            {
+              "commit_from": {
+                "source": "scripts/sc/tests/test_skill_quality_package_b.py",
+                "constant": "BASE"
+              },
+              "path": ".agents/skills/workflow-chapter2-repository-bootstrap/SKILL.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/sc/tests/test_skill_quality_package_b.py",
+                "constant": "BASE"
+              },
+              "path": ".agents/skills/workflow-chapter3-task-triplet-baseline/SKILL.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/sc/tests/test_skill_quality_package_b.py",
+                "constant": "BASE"
+              },
+              "path": ".agents/skills/workflow-chapter4-overlays-contracts-baseline/SKILL.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/sc/tests/test_skill_quality_package_b.py",
+                "constant": "BASE"
+              },
+              "path": ".agents/skills/workflow-chapter5-semantics-stabilization/SKILL.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/sc/tests/test_skill_quality_package_b.py",
+                "constant": "BASE"
+              },
+              "path": ".agents/skills/workflow-chapter6-single-task-daily-loop/SKILL.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/sc/tests/test_skill_quality_package_b.py",
+                "constant": "BASE"
+              },
+              "path": ".agents/skills/workflow-chapter7-ui-wiring-closure/SKILL.md"
+            }
+          ]
         },
         "resource_keys": [],
         "isolation": {
-          "mode": "existing-native-unit",
+          "mode": "read-only-package-b-metadata",
           "state_completeness": "complete",
-          "unknown_targets": "global-serial-barrier",
           "parallel_safe": true,
-          "scope": "owned-native-process-and-private-fixture",
-          "reason": "Read-only Package B assertions and helpers: local declarations, references, source/history bytes and zip verification. git show reads only; no extraction, workflow execution, service or shared write set. Native process and owned bytecode/scratch isolate module/plugin state."
+          "reason": "The exact cases read current and source-declared historical paths. Git performs local reads and each process has private scratch."
         },
         "grouping_constraints": {
           "legacy_parallel": true,
           "legacy_deduplication": true,
           "batching": "not-enabled",
-          "equivalence": "not-established-by-catalog"
+          "equivalence": "Identical selector, reviewed complete controlled input contract and empty consumer execution contexts. Distinct selectors retain per-case results in one compatible batch.",
+          "batch": "compatible",
+          "order_independent": true,
+          "state_contract": "readonly-git-show.v1"
         },
         "discovery": {
           "scope": "exact-selector",
