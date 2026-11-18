@@ -377,6 +377,10 @@ def input_contract(api, root, row):
     import os, platform, sys, importlib.metadata
     declaration = row.get('dependency_contract', {})
     profile = row.get('environment_profile', {})
+    if isinstance(declaration.get('applicability'),str):
+        declared=api.policy(root).get('catalog',{}).get('applicability_profiles',{}).get(declaration['applicability'])
+        if not isinstance(declared,dict):api.fail('regression-applicability-profile-missing')
+        declaration={**declaration,'applicability':declared}
     reasons = []
     if declaration.get('status') != 'complete': reasons.append('unknown-dependencies')
     if profile.get('status') != 'complete': reasons.append('unknown-environment')
@@ -440,7 +444,11 @@ def input_contract(api, root, row):
     plugin_names=set() if controlled else {d.metadata['Name'] for d in importlib.metadata.distributions()
         if any(ep.group=='pytest11' for ep in d.entry_points)}
     required_distributions=set(CONTROLLED_DISTRIBUTIONS) if controlled else set()
-    for name in sorted(set(profile.get('distributions',['pytest','pluggy']))|plugin_names|required_distributions):
+    selected_distributions=set(profile.get('distributions',['pytest','pluggy']))|plugin_names|required_distributions
+    if declaration.get('applicability'):
+        from skill_regression_applicability import distribution_closure
+        selected_distributions=distribution_closure(selected_distributions)
+    for name in sorted(selected_distributions):
         try:distribution = importlib.metadata.distribution(name)
         except importlib.metadata.PackageNotFoundError:
             # The exception belongs to this one named distribution lookup only.
@@ -478,7 +486,7 @@ def input_contract(api, root, row):
         snapshot,missing_requirements=input_snapshot(api,root,profile)
         environment['launch_requirements']=snapshot
         reasons.extend(missing_requirements)
-    return {'schema':'toolchain.regression-input-contract.v1', 'complete':not reasons,
+    result={'schema':'toolchain.regression-input-contract.v1', 'complete':not reasons,
         'reasons':sorted(set(reasons)), 'selector':selector,'contract_revision':row['contract_revision'],
         'declaration':declaration, 'profile':profile,'files':inventory,
         'namespaces':namespaces,'environment':environment,
@@ -487,6 +495,10 @@ def input_contract(api, root, row):
         'collector_semantics_version':'module.v1',
         'collector_semantics':_collector_semantics(api.path(root,'scripts/skill_case_collector.py').read_text(encoding='utf-8'))
             if (root/'scripts/skill_case_collector.py').is_file() else None}
+    if declaration.get('applicability') is not None:
+        from skill_regression_applicability import observations
+        result['applicability_observations']=observations(api,root,result,profile)
+    return result
 
 
 def plan(api, root, names, selectors=None, *, workers=3, batch=True, execution_policy=None, verification_cycle=None,reuse_evidence_roots=()):
@@ -804,9 +816,32 @@ def claim(api, root, plan_, obligation, reference, *, fresh=False, current_run=N
                 and c.get('execution_context',{})==obligation['execution_context']),None)
             if source is not None:
                 old=group;projected_consumer=source;break
+    comparison=None
     if old is None: reasons.append('origin-obligation-missing')
-    elif not contracts_compatible(api,target_root or root,old['input_contract'],current,old['row'],
-            producer_root=Path(value['binding']['producer_root'])): reasons.append('effective-inputs-changed')
+    else:
+        source_files={}
+        if (current.get('declaration',{}).get('applicability',{}).get('historical')=='sealed-source-closure'
+                and not old['input_contract'].get('complete')):
+            origin=read_candidate(api,root,value['origin_candidate'])
+            for subject in origin['skills'].values():
+                for key in ('fingerprint','runtime_fingerprint','validation_snapshot'):
+                    for path,digest in subject.get(key,{}).get('files',{}).items():
+                        if path in source_files and source_files[path]!=digest:api.fail('regression-original-input-facts-conflict')
+                        source_files[path]=digest
+        startup=value['binding'].get('startup_environment')
+        if current.get('declaration',{}).get('applicability'):
+            from skill_regression_applicability import recorded_startup
+            startup=recorded_startup(api,root,value)
+        if current.get('declaration',{}).get('applicability'):
+            comparison=compare_contracts(api,target_root or root,old['input_contract'],current,old['row'],
+                producer_root=Path(value['binding']['producer_root']),
+                source_startup=startup,source_files=source_files)
+        else:
+            compatible=contracts_compatible(api,target_root or root,old['input_contract'],current,old['row'],
+                producer_root=Path(value['binding']['producer_root']))
+            comparison={'compatible':compatible,'reasons':[] if compatible else ['effective-inputs-changed'],
+                'projections':[],'authorizes':[]}
+        if not comparison['compatible']:reasons.extend(['effective-inputs-changed',*comparison['reasons']])
     if old is not None:
         old_consumer=projected_consumer or next((c for c in old['row']['consumers'] if c['obligation_id']==obligation['obligation_id']),{})
         if old_consumer.get('execution_context',{})!=obligation['execution_context']:
@@ -847,6 +882,8 @@ def claim(api, root, plan_, obligation, reference, *, fresh=False, current_run=N
         'reasons':sorted(set(reasons)),'references':[reference],
         'next_action':('diagnose-input-contract' if not current['complete'] else 'run-associated-target') if reasons else 'none','authorizes':[]}
     if projected_consumer:result['equivalent_source_obligation']=projected_consumer['obligation_id']
+    if comparison is not None and current.get('declaration',{}).get('applicability'):
+        result['applicability']=comparison
     return result
 
 
@@ -974,10 +1011,31 @@ def controlled_root_environment_equal(api,producer_root,target_root,old,current)
     return True
 
 
-def contracts_compatible(api,root,old,current,row,*,producer_root=None):
+def compare_contracts(api,root,old,current,row,*,producer_root=None,source_startup=None,source_files=None):
+    if current.get('declaration',{}).get('applicability'):
+        from skill_regression_applicability import compare
+        return compare(api,root,old,current,row,_contracts_compatible,
+            producer_root=producer_root,source_startup=source_startup,source_files=source_files)
+    compatible=_contracts_compatible(api,root,old,current,row,producer_root=producer_root)
+    return {'compatible':compatible,'reasons':[] if compatible else ['effective-inputs-changed'],
+        'projections':[],'authorizes':[]}
+
+
+def contracts_compatible(api,root,old,current,row,*,producer_root=None,source_startup=None,source_files=None):
+    return compare_contracts(api,root,old,current,row,producer_root=producer_root,
+        source_startup=source_startup,source_files=source_files)['compatible']
+
+
+def _contracts_compatible(api,root,old,current,row,*,producer_root=None):
     if old==current:return True
     left={k:v for k,v in old.items() if k not in {'files','cases','target_files','collector_semantics','collector_semantics_version'}}
     right={k:v for k,v in current.items() if k not in {'files','cases','target_files','collector_semantics','collector_semantics_version'}}
+    # ADR-0041: source prose stays authenticated in the original receipt, but
+    # changing an explanation does not change an executable dependency/profile.
+    for view in (left,right):
+        for key in ('declaration','profile'):
+            if isinstance(view.get(key),dict):
+                view[key]={k:v for k,v in view[key].items() if k!='reason'}
     if left.get('environment')!=right.get('environment') and controlled_root_environment_equal(
             api,producer_root,root,old,current):
         left['environment']=right['environment']

@@ -1345,8 +1345,14 @@ def regression_run(api, root, names, selectors, out_name, *, resume_from=None, w
                 if execution_policy and execution_policy['mode']=='reuse':
                     from skill_regression_orchestrator import guard_reuse_history
                     guard_reuse_history(api,root,next(plan_['obligations'][oid] for oid in group['members']),executing_cycle=cycle)
+                    from skill_regression_orchestrator import guard_related_root,original_reference
+                    originals={str(original_reference(api,root,reuse_references[oid])[0])
+                        for oid in group['members'] if oid in (reuse_references or {})}
+                    selected_source=(next(iter(originals)) if len(originals)==1
+                        and all(oid in (reuse_references or {}) for oid in group['members']) else None)
                     for producer in reuse_evidence_roots:
-                        guard_reuse_history(api,producer,next(plan_['obligations'][oid] for oid in group['members']))
+                        guard_related_root(api,root,producer,next(plan_['obligations'][oid] for oid in group['members']),
+                            selected_source=selected_source)
                 lineage=read_lineage(tid)
                 retained=set()
                 try:ownership.enter_context(budget_lease(api,root,'lineage-'+(cycle['id']+'-' if cycle else '')+tid,out_name,retain_banks=retained))

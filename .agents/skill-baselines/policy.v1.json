@@ -267,6 +267,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "insufficient-information",
+          "reason": "Actual capsule-attempt-cases.v1.json is read from the historical 07-15 plan; its original bytes are not in this proof/candidate snapshot."
         }
       },
       {
@@ -332,6 +336,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -397,6 +405,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -462,6 +474,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -527,6 +543,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -592,6 +612,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -657,6 +681,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "insufficient-information",
+          "reason": "Includes real current replay of the historical stable-candidate matrix; the original matrix/input closure has not been authenticated."
         }
       },
       {
@@ -722,12 +750,16 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
         "target_id": "target-e7ea206544b575d5912bf63ead72dd06bd6ab0066e3a083a2ab0a2f35d8da9bf",
         "selector": ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_case_selection.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "source-audited-sealed-local-unit.v1",
         "actual_owner": "quick-dev",
         "required_by": [
           "quick-dev"
@@ -745,13 +777,18 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_case_selection.py"
           ],
-          "implementation": [],
+          "implementation": [
+            ".agents/skills/quick-dev-tdd-adapter/tools/case_selection.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/runtime_evidence.py"
+          ],
           "fixtures": [],
-          "configuration": [],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -759,18 +796,28 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "Private source is written UTF-8 and parsed utf-8-sig; source tests are never imported. safe_relative is pure.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools/tests",
+              "recursive": false,
+              "kind": "python"
+            }
+          ],
+          "applicability": "sealed-local-unit.v1"
         },
         "environment_profile": {
           "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "status": "complete",
+          "reason": "Private source is written UTF-8 and parsed utf-8-sig; source tests are never imported. safe_relative is pure. Native runtime/distribution and collection startup observations remain required."
         },
         "resource_keys": [],
         "isolation": {
-          "mode": "existing-native-unit",
-          "state_completeness": "unknown",
-          "unknown_targets": "global-serial-barrier"
+          "mode": "owned-native-pure-or-private-fixture",
+          "state_completeness": "complete",
+          "parallel_safe": false,
+          "reason": "Source-reviewed bounded local state: pure values, explicit private tmp_path fixtures or six read-only content inputs; no service, shared mutable store or external tool. Native owner retains private scratch. Parallel execution remains disabled."
         },
         "grouping_constraints": {
           "legacy_parallel": false,
@@ -854,6 +901,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -921,6 +972,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -986,6 +1041,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -1051,6 +1110,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -1116,6 +1179,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -1181,6 +1248,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -1246,6 +1317,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -1311,6 +1386,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -1376,6 +1455,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -1441,6 +1524,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -1506,6 +1593,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -1571,6 +1662,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -1636,6 +1731,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -1701,6 +1800,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -1766,6 +1869,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -1831,6 +1938,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -1899,6 +2010,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -1964,12 +2079,16 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
         "target_id": "target-fa9d9a81cd73db141cf3356c53abff2097b1b41afb27c9b7fc7e41ed6f3c480b",
         "selector": ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_dotnet_snapshot_outputs.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "source-audited-sealed-local-unit.v1",
         "actual_owner": "quick-dev",
         "required_by": [
           "quick-dev"
@@ -1987,13 +2106,17 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_dotnet_snapshot_outputs.py"
           ],
-          "implementation": [],
+          "implementation": [
+            ".agents/skills/quick-dev-tdd-adapter/tools/runtime_evidence.py"
+          ],
           "fixtures": [],
-          "configuration": [],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -2001,18 +2124,28 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "Private generated .csproj/source/output bytes; unchanged hash_path only. No dotnet process or default decoding.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools/tests",
+              "recursive": false,
+              "kind": "python"
+            }
+          ],
+          "applicability": "sealed-local-unit.v1"
         },
         "environment_profile": {
           "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "status": "complete",
+          "reason": "Private generated .csproj/source/output bytes; unchanged hash_path only. No dotnet process or default decoding. Native runtime/distribution and collection startup observations remain required."
         },
         "resource_keys": [],
         "isolation": {
-          "mode": "existing-native-unit",
-          "state_completeness": "unknown",
-          "unknown_targets": "global-serial-barrier"
+          "mode": "owned-native-pure-or-private-fixture",
+          "state_completeness": "complete",
+          "parallel_safe": false,
+          "reason": "Source-reviewed bounded local state: pure values, explicit private tmp_path fixtures or six read-only content inputs; no service, shared mutable store or external tool. Native owner retains private scratch. Parallel execution remains disabled."
         },
         "grouping_constraints": {
           "legacy_parallel": false,
@@ -2094,6 +2227,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -2162,6 +2299,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -2227,6 +2368,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "insufficient-information",
+          "reason": "Reads the published 08-05 semantic-plan bundle; its exact original payload and source closure are unsealed here."
         }
       },
       {
@@ -2292,6 +2437,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -2357,6 +2506,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -2422,6 +2575,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -2487,6 +2644,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -2552,6 +2713,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -2617,6 +2782,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -2682,6 +2851,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "insufficient-information",
+          "reason": "Reads the real 10-26 ready semantic-plan bundle. Static import of _cleanup_io_path is not a rerun reason; the dynamic plan identity is the unresolved input."
         }
       },
       {
@@ -2747,6 +2920,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "insufficient-information",
+          "reason": "Reads staged 08-17 command registry/contract and dynamically loads dogfood/terminal code; original hashes for the complete read closure are absent."
         }
       },
       {
@@ -2810,7 +2987,8 @@
               "recursive": false,
               "kind": "python"
             }
-          ]
+          ],
+          "applicability": "audited-read-path.v1"
         },
         "environment_profile": {
           "profile": "source-audited-native-pytest.v1",
@@ -2921,6 +3099,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -2986,6 +3168,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "insufficient-information",
+          "reason": "Reads staged 08-17 contract and dynamic migration_bridge.py, neither authenticated by the selected frozen input closure."
         }
       },
       {
@@ -3051,6 +3237,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "insufficient-information",
+          "reason": "Dynamically executes two 08-25 publisher source files whose historical hashes are absent; generated private JSON alone cannot establish that code identity."
         }
       },
       {
@@ -3116,6 +3306,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -3181,6 +3375,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -3246,6 +3444,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -3320,6 +3522,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -3385,6 +3591,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -3450,6 +3660,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "The source has exactly three unconditional predicates: fixture is a file, schema_version equals rmap.tdd-adapter-shadow.v1, authoritative is false. The bound native call passed and the current fixture has those same observed values. Full old JSON hash is missing but is not needed for these three predicates."
         }
       },
       {
@@ -3515,6 +3729,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "The source has exactly three unconditional predicates: fixture is a file, schema_version equals rmap.tdd-adapter-shadow.v1, authoritative is false. The bound native call passed and the current fixture has those same observed values. Full old JSON hash is missing but is not needed for these three predicates."
         }
       },
       {
@@ -3580,6 +3798,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "The source has exactly three unconditional predicates: fixture is a file, schema_version equals rmap.tdd-adapter-shadow.v1, authoritative is false. The bound native call passed and the current fixture has those same observed values. Full old JSON hash is missing but is not needed for these three predicates."
         }
       },
       {
@@ -3647,12 +3869,16 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
         "target_id": "target-3f91afc204d0be05ef4aea2a2eed673c85a889ce6c04786d8fb5441ea0f8b9a9",
         "selector": ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_skill_contract.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "source-audited-sealed-local-unit.v1",
         "actual_owner": "quick-dev",
         "required_by": [
           "quick-dev"
@@ -3670,32 +3896,51 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_skill_contract.py"
           ],
           "implementation": [],
           "fixtures": [],
-          "configuration": [],
-          "data": [],
+          "configuration": [
+            "conftest.py"
+          ],
+          "data": [
+            ".agents/skills/quick-dev-tdd-adapter/SKILL.md",
+            ".agents/skills/quick-dev-tdd-adapter/references/implementation-backend-contract.md",
+            ".agents/skills/quick-dev-tdd-adapter/references/tdd-run-protocol.md",
+            ".agents/skills/quick-dev-tdd-adapter/references/evidence-and-freshness.md",
+            ".agents/skills/quick-dev-tdd-adapter/references/repair-review-handoff.md",
+            ".agents/skills/quick-dev-tdd-adapter/tools/build_repair_review_handoff.py"
+          ],
           "resolution": [],
           "interpreter_plugins": [],
           "collector_rules": [
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "Six exact content inputs, explicit UTF-8 marker checks, no external runtime or mutable shared inputs.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools/tests",
+              "recursive": false,
+              "kind": "python"
+            }
+          ],
+          "applicability": "sealed-local-unit.v1"
         },
         "environment_profile": {
           "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "status": "complete",
+          "reason": "Six exact content inputs, explicit UTF-8 marker checks, no external runtime or mutable shared inputs. Native runtime/distribution and collection startup observations remain required."
         },
         "resource_keys": [],
         "isolation": {
-          "mode": "existing-native-unit",
-          "state_completeness": "unknown",
-          "unknown_targets": "global-serial-barrier"
+          "mode": "owned-native-pure-or-private-fixture",
+          "state_completeness": "complete",
+          "parallel_safe": false,
+          "reason": "Source-reviewed bounded local state: pure values, explicit private tmp_path fixtures or six read-only content inputs; no service, shared mutable store or external tool. Native owner retains private scratch. Parallel execution remains disabled."
         },
         "grouping_constraints": {
           "legacy_parallel": false,
@@ -3777,6 +4022,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -3842,6 +4091,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -3907,6 +4160,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -3972,6 +4229,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -4037,6 +4298,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -4102,6 +4367,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -4160,7 +4429,8 @@
               "recursive": false,
               "kind": "python"
             }
-          ]
+          ],
+          "applicability": "audited-read-path.v1"
         },
         "environment_profile": {
           "profile": "source-audited-native-pytest.v1",
@@ -4267,6 +4537,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -4332,6 +4606,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -4397,6 +4675,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -4462,6 +4744,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -4527,6 +4813,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -4592,6 +4882,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -4657,6 +4951,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -4722,6 +5020,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -4787,6 +5089,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -4852,6 +5158,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -4917,6 +5227,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -4982,6 +5296,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -5047,6 +5365,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -5112,6 +5434,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -5177,6 +5503,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -5242,6 +5572,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -5307,6 +5641,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -5372,6 +5710,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -5437,6 +5779,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -5502,6 +5848,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -5567,6 +5917,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -5632,6 +5986,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -5697,6 +6055,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -5762,6 +6124,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -5827,6 +6193,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -5892,6 +6262,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -5957,6 +6331,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -6022,6 +6400,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -6087,6 +6469,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -6152,6 +6538,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -6218,6 +6608,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -6283,6 +6677,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -6348,6 +6746,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "insufficient-information",
+          "reason": "Copies the published 10-26 Q2-boundary plan and reads its requirements; complete historical tree/content identity is not sealed."
         }
       },
       {
@@ -6413,6 +6815,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "insufficient-information",
+          "reason": "Reads the published 10-27 fixture-ready semantic-plan bundle; the historical consumed bundle/tree identity is not sealed."
         }
       },
       {
@@ -6478,6 +6884,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "insufficient-information",
+          "reason": "Copies the real 10-26 Q2-boundary tree and requirements; _cleanup_io_path is unchanged, but the consumed historical tree is not authenticated."
         }
       },
       {
@@ -6541,7 +6951,8 @@
               "recursive": false,
               "kind": "python"
             }
-          ]
+          ],
+          "applicability": "audited-read-path.v1"
         },
         "environment_profile": {
           "profile": "source-audited-native-pytest.v1",
@@ -6649,6 +7060,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -6714,6 +7129,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -6779,6 +7198,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -6844,6 +7267,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -6911,6 +7338,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -6976,6 +7407,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -7041,6 +7476,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "insufficient-information",
+          "reason": "Reads the 08-06 requirements, source-index and semantic-plan bundle; these historical payloads are not sealed by the selected proof."
         }
       },
       {
@@ -7106,6 +7545,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "insufficient-information",
+          "reason": "Reads published V1/V3 split/probe bundles and assembled requirements; fixture copying plus a current Git object is not a historical read receipt."
         }
       },
       {
@@ -7171,6 +7614,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "insufficient-information",
+          "reason": "Reads the published 08-05 current-plan bundle and dynamically loads tc_d1_cer/test_s4.py; the exact historical closure is not sealed."
         }
       },
       {
@@ -7236,6 +7683,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "insufficient-information",
+          "reason": "Reads the 08-06 dependency-atomic plan, source-index and alignment data; historical consumed payload identity is unproven."
         }
       },
       {
@@ -7301,6 +7752,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -7366,12 +7821,16 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
         "target_id": "target-34c206872321d86a8312b00ab77a89962b5c418c85fe17bfafdc6352a54ef59e",
         "selector": ".agents/skills/vdd-execution-plan/scripts/tests/test_semantic_behavior_contract_deferred.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "source-audited-sealed-local-unit.v1",
         "actual_owner": "vdd",
         "required_by": [
           "vdd"
@@ -7389,13 +7848,17 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/vdd-execution-plan/scripts/tests/test_semantic_behavior_contract_deferred.py"
           ],
-          "implementation": [],
+          "implementation": [
+            ".agents/skills/vdd-execution-plan/scripts/semantic_behavior_contract.py"
+          ],
           "fixtures": [],
-          "configuration": [],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -7403,18 +7866,28 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "Pure in-memory deferred routing and intent validation; tested helper has no I/O or environment reads.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts/tests",
+              "recursive": false,
+              "kind": "python"
+            }
+          ],
+          "applicability": "sealed-local-unit.v1"
         },
         "environment_profile": {
           "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "status": "complete",
+          "reason": "Pure in-memory deferred routing and intent validation; tested helper has no I/O or environment reads. Native runtime/distribution and collection startup observations remain required."
         },
         "resource_keys": [],
         "isolation": {
-          "mode": "existing-native-unit",
-          "state_completeness": "unknown",
-          "unknown_targets": "global-serial-barrier"
+          "mode": "owned-native-pure-or-private-fixture",
+          "state_completeness": "complete",
+          "parallel_safe": false,
+          "reason": "Source-reviewed bounded local state: pure values, explicit private tmp_path fixtures or six read-only content inputs; no service, shared mutable store or external tool. Native owner retains private scratch. Parallel execution remains disabled."
         },
         "grouping_constraints": {
           "legacy_parallel": false,
@@ -7496,6 +7969,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -7573,7 +8050,8 @@
               "recursive": false,
               "kind": "python"
             }
-          ]
+          ],
+          "applicability": "audited-read-path.v1"
         },
         "environment_profile": {
           "profile": "examples-controlled-pytest.v2",
@@ -7687,6 +8165,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -7752,6 +8234,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -7817,6 +8303,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -7882,6 +8372,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -7947,6 +8441,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -8012,6 +8510,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -8077,6 +8579,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -8142,6 +8648,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -8208,6 +8718,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -8273,6 +8787,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -8351,6 +8869,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -8429,6 +8951,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -8494,6 +9020,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -8559,6 +9089,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -8624,6 +9158,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -8713,6 +9251,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "insufficient-information",
+          "reason": "Actually executes the original 08-05 validate_implementation.py and its slice dependencies, whose original bytes are not sealed here."
         }
       },
       {
@@ -8789,6 +9331,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "insufficient-information",
+          "reason": "Actually replays another Skill/capability and its source-owned Git authority; this is not merely a field check on the parent consumer fingerprint."
         }
       },
       {
@@ -8865,6 +9411,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "insufficient-information",
+          "reason": "Reads the old matrix and executes fresh Stable/Candidate replay children; all historical matrix/capability/child-source identities have not been recovered."
         }
       },
       {
@@ -8941,6 +9491,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "insufficient-information",
+          "reason": "Executes actual replay and two independent consumer commands, including acceptance-owned sources outside the two consumer snapshots."
         }
       },
       {
@@ -9017,6 +9571,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass. The relevant baseline utility/legacy function AST is unchanged; changed unrelated functions in the same file are not themselves a rerun reason."
         }
       },
       {
@@ -9093,6 +9651,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -9178,7 +9740,8 @@
               "recursive": false,
               "kind": "python"
             }
-          ]
+          ],
+          "applicability": "audited-read-path.v1"
         },
         "environment_profile": {
           "profile": "examples-controlled-pytest.v2",
@@ -9303,6 +9866,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -9379,6 +9946,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -9455,6 +10026,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "insufficient-information",
+          "reason": "Contains real published planning inputs and Git-history/standard observations outside its static closure; current source equality alone does not close all original dynamic inputs."
         }
       },
       {
@@ -9548,7 +10123,8 @@
               "recursive": false,
               "kind": "python"
             }
-          ]
+          ],
+          "applicability": "audited-read-path.v1"
         },
         "environment_profile": {
           "profile": "examples-controlled-pytest.v2",
@@ -9704,7 +10280,8 @@
               "recursive": true,
               "kind": "all"
             }
-          ]
+          ],
+          "applicability": "audited-read-path.v1"
         },
         "environment_profile": {
           "profile": "examples-controlled-pytest.v2",
@@ -9836,6 +10413,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -9915,6 +10496,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -10008,7 +10593,8 @@
               "recursive": false,
               "kind": "python"
             }
-          ]
+          ],
+          "applicability": "audited-read-path.v1"
         },
         "environment_profile": {
           "profile": "examples-controlled-pytest.v2",
@@ -10164,7 +10750,8 @@
               "recursive": true,
               "kind": "all"
             }
-          ]
+          ],
+          "applicability": "audited-read-path.v1"
         },
         "environment_profile": {
           "profile": "examples-controlled-pytest.v2",
@@ -10295,6 +10882,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -10388,7 +10979,8 @@
               "recursive": false,
               "kind": "python"
             }
-          ]
+          ],
+          "applicability": "audited-read-path.v1"
         },
         "environment_profile": {
           "profile": "examples-controlled-pytest.v2",
@@ -10537,7 +11129,8 @@
               "recursive": false,
               "kind": "python"
             }
-          ]
+          ],
+          "applicability": "audited-read-path.v1"
         },
         "environment_profile": {
           "profile": "examples-controlled-pytest.v2",
@@ -10691,7 +11284,8 @@
               "recursive": false,
               "kind": "python"
             }
-          ]
+          ],
+          "applicability": "audited-read-path.v1"
         },
         "environment_profile": {
           "profile": "examples-controlled-pytest.v2",
@@ -10868,7 +11462,8 @@
               "recursive": false,
               "kind": "python"
             }
-          ]
+          ],
+          "applicability": "audited-reference-existence.v1"
         },
         "environment_profile": {
           "profile": "examples-controlled-pytest.v2",
@@ -11056,7 +11651,8 @@
               "recursive": true,
               "kind": "all"
             }
-          ]
+          ],
+          "applicability": "audited-read-path.v1"
         },
         "environment_profile": {
           "profile": "examples-controlled-pytest.v2",
@@ -11201,7 +11797,8 @@
               "recursive": false,
               "kind": "python"
             }
-          ]
+          ],
+          "applicability": "audited-read-path.v1"
         },
         "environment_profile": {
           "profile": "examples-controlled-pytest.v2",
@@ -11357,7 +11954,8 @@
               "recursive": true,
               "kind": "all"
             }
-          ]
+          ],
+          "applicability": "audited-read-path.v1"
         },
         "environment_profile": {
           "profile": "examples-controlled-pytest.v2",
@@ -11506,7 +12104,8 @@
               "recursive": false,
               "kind": "python"
             }
-          ]
+          ],
+          "applicability": "audited-read-path.v1"
         },
         "environment_profile": {
           "profile": "examples-controlled-pytest.v2",
@@ -11651,7 +12250,8 @@
               "recursive": false,
               "kind": "python"
             }
-          ]
+          ],
+          "applicability": "audited-read-path.v1"
         },
         "environment_profile": {
           "profile": "examples-controlled-pytest.v2",
@@ -11782,6 +12382,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "insufficient-information",
+          "reason": "Actually reads the durable Library receipt and ZIP archive, validates their bytes and compares a canonical file; the original consumed receipt/archive identity is not in these proof inputs."
         }
       },
       {
@@ -11873,7 +12477,8 @@
               "recursive": false,
               "kind": "python"
             }
-          ]
+          ],
+          "applicability": "audited-read-path.v1"
         },
         "environment_profile": {
           "profile": "examples-controlled-pytest.v2",
@@ -12004,6 +12609,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -12140,7 +12749,8 @@
               "recursive": true,
               "kind": "all"
             }
-          ]
+          ],
+          "applicability": "audited-read-path.v1"
         },
         "environment_profile": {
           "profile": "examples-controlled-pytest.v2",
@@ -12285,7 +12895,8 @@
               "recursive": false,
               "kind": "python"
             }
-          ]
+          ],
+          "applicability": "audited-read-path.v1"
         },
         "environment_profile": {
           "profile": "examples-controlled-pytest.v2",
@@ -12441,7 +13052,8 @@
               "recursive": true,
               "kind": "all"
             }
-          ]
+          ],
+          "applicability": "audited-read-path.v1"
         },
         "environment_profile": {
           "profile": "examples-controlled-pytest.v2",
@@ -12618,7 +13230,8 @@
               "recursive": false,
               "kind": "python"
             }
-          ]
+          ],
+          "applicability": "audited-reference-existence.v1"
         },
         "environment_profile": {
           "profile": "examples-controlled-pytest.v2",
@@ -12772,7 +13385,8 @@
               "recursive": false,
               "kind": "python"
             }
-          ]
+          ],
+          "applicability": "audited-read-path.v1"
         },
         "environment_profile": {
           "profile": "examples-controlled-pytest.v2",
@@ -12926,7 +13540,8 @@
               "recursive": false,
               "kind": "python"
             }
-          ]
+          ],
+          "applicability": "audited-read-path.v1"
         },
         "environment_profile": {
           "profile": "examples-controlled-pytest.v2",
@@ -13075,7 +13690,8 @@
               "recursive": false,
               "kind": "python"
             }
-          ]
+          ],
+          "applicability": "audited-read-path.v1"
         },
         "environment_profile": {
           "profile": "examples-controlled-pytest.v2",
@@ -13224,7 +13840,8 @@
               "recursive": false,
               "kind": "python"
             }
-          ]
+          ],
+          "applicability": "audited-read-path.v1"
         },
         "environment_profile": {
           "profile": "examples-controlled-pytest.v2",
@@ -13412,7 +14029,8 @@
               "recursive": true,
               "kind": "all"
             }
-          ]
+          ],
+          "applicability": "audited-read-path.v1"
         },
         "environment_profile": {
           "profile": "examples-controlled-pytest.v2",
@@ -13557,7 +14175,8 @@
               "recursive": false,
               "kind": "python"
             }
-          ]
+          ],
+          "applicability": "audited-read-path.v1"
         },
         "environment_profile": {
           "profile": "examples-controlled-pytest.v2",
@@ -13713,7 +14332,8 @@
               "recursive": true,
               "kind": "all"
             }
-          ]
+          ],
+          "applicability": "audited-read-path.v1"
         },
         "environment_profile": {
           "profile": "examples-controlled-pytest.v2",
@@ -13841,6 +14461,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -13917,6 +14541,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -13993,6 +14621,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -14069,6 +14701,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -14145,6 +14781,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -14221,6 +14861,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "insufficient-information",
+          "reason": "Most fixtures are generated privately, but the whole module dynamically loads audit_skill_replay_archive.py without a sealed historical hash; retain the whole-module gap."
         }
       },
       {
@@ -14297,6 +14941,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -14373,6 +15021,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -14445,7 +15097,8 @@
               "recursive": false,
               "kind": "python"
             }
-          ]
+          ],
+          "applicability": "audited-read-path.v1"
         },
         "environment_profile": {
           "profile": "source-audited-native-pytest.v1",
@@ -14563,6 +15216,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -14639,6 +15296,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-current-validation",
+          "reason": "Reads the changed policy and validates actual public-entry admission with the source-owned baseline fixture."
         }
       },
       {
@@ -14717,6 +15378,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-current-validation",
+          "reason": "Exercises current entry admission, evidence certificates and candidate restrictions; changed ancestor acceptance and evidence verifier are the subjects, not incidental imports."
         }
       },
       {
@@ -14793,6 +15458,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
         }
       },
       {
@@ -14869,6 +15538,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass. The relevant baseline utility/legacy function AST is unchanged; changed unrelated functions in the same file are not themselves a rerun reason."
         }
       },
       {
@@ -14945,6 +15618,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-current-validation",
+          "reason": "Whole-module obligation includes changed ancestor/CLI paths and native execution contracts; historical assertions do not observe the new implementation."
         }
       },
       {
@@ -15023,6 +15700,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-current-validation",
+          "reason": "Actual entry admission reaches the changed runner-ancestor acceptance boundary."
         }
       },
       {
@@ -15101,6 +15782,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-current-validation",
+          "reason": "The changed runner-ancestor acceptance is the authority boundary under test."
         }
       },
       {
@@ -15177,6 +15862,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-current-validation",
+          "reason": "Exercises regression_run, frozen native execution, resumes and lineage verification; these functions changed."
         }
       },
       {
@@ -15253,6 +15942,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-current-validation",
+          "reason": "Exercises the changed environment, evidence compatibility and source verification implementation."
         }
       },
       {
@@ -15329,6 +16022,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-current-validation",
+          "reason": "Both tested execution/compatibility code and the historical fixture observer changed; current additional observer/orchestrator behavior has no execution in these four runs."
         }
       },
       {
@@ -15405,6 +16102,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-current-validation",
+          "reason": "Includes frozen run_unit and actual orchestrated CLI execution; native child environment construction changed."
         }
       },
       {
@@ -15483,6 +16184,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-current-validation",
+          "reason": "Current candidate/policy, actual CLI and runtime qualification are exercised; the relevant current control plane is different."
         }
       },
       {
@@ -15548,7 +16253,8 @@
               "recursive": false,
               "kind": "python"
             }
-          ]
+          ],
+          "applicability": "audited-read-path.v1"
         },
         "environment_profile": {
           "profile": "source-audited-native-pytest.v1",
@@ -15678,6 +16384,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "insufficient-information",
+          "reason": "The original exact copied publication tree, extra planning-boundaries source and workflow namespace are not closed by static inputs. The only direct baseline import is unchanged _cleanup_io_path; do not blame unrelated baseline changes."
         }
       },
       {
@@ -15754,6 +16464,10 @@
         "migration_source": {
           "policy": ".agents/skill-baselines/policy.v1.json",
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
+        },
+        "reuse_review": {
+          "status": "needs-review",
+          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass. The relevant baseline utility/legacy function AST is unchanged; changed unrelated functions in the same file are not themselves a rerun reason."
         }
       },
       {
@@ -15830,6 +16544,10 @@
         "migration_source": {
           "authority": "ADR-0041",
           "spec": "_bmad-output/implementation-artifacts/spec-i07-native-bridge.md"
+        },
+        "reuse_review": {
+          "status": "needs-current-validation",
+          "reason": "Runs the changed regression_run/native child path and lineage verifier against actual native bank consumers."
         }
       },
       {
@@ -15906,6 +16624,10 @@
         "migration_source": {
           "authority": "ADR-0041",
           "spec": "_bmad-output/implementation-artifacts/spec-i07-native-bridge.md"
+        },
+        "reuse_review": {
+          "status": "needs-current-validation",
+          "reason": "Exercises changed regression_run and frozen lineage behavior through native bridge fixtures."
         }
       },
       {
@@ -15982,6 +16704,10 @@
         "migration_source": {
           "authority": "ADR-0041",
           "spec": "_bmad-output/implementation-artifacts/spec-i07-native-bridge.md"
+        },
+        "reuse_review": {
+          "status": "needs-current-validation",
+          "reason": "Exercises changed regression_run, end settlements and current original-reference qualification."
         }
       },
       {
@@ -16058,6 +16784,10 @@
         "migration_source": {
           "authority": "ADR-0041",
           "spec": "_bmad-output/implementation-artifacts/spec-i07-native-bridge.md"
+        },
+        "reuse_review": {
+          "status": "needs-current-validation",
+          "reason": "Exercises changed regression_run, restored contexts and actual mixed-source execution."
         }
       },
       {
@@ -16134,6 +16864,10 @@
         "migration_source": {
           "authority": "ADR-0041",
           "spec": "_bmad-output/implementation-artifacts/spec-i07-native-bridge.md"
+        },
+        "reuse_review": {
+          "status": "needs-current-validation",
+          "reason": "Exercises changed regression_run, retries, original bank qualification and native independent targets."
         }
       }
     ],
@@ -16174,6 +16908,148 @@
       "component_sha256": "6a3b71f50f691b96395d7cdaec9fc611e06200cc7dafb27801f0ab62510a5cf0",
       "component_source_sha256": "5bbb5d84c26f2fa0a3fa960222296ada832045f47f38e8b0b1b0aba117b23059",
       "meaning": "Source provenance only; not a gate on future catalog additions."
+    },
+    "applicability_profiles": {
+      "audited-read-path.v1": {
+        "schema": "toolchain.regression-bounded-applicability.v1",
+        "historical": "complete",
+        "text_io": "explicit-or-generated-ascii",
+        "ambient_environment": "unused",
+        "local_imports": "sealed-files",
+        "file_operations": [],
+        "reason": "Accepted ADR-0041: individually source-reviewed assertion/helper paths use explicit UTF-8, binary data, generated ASCII or pure values. Recorded interpreter, distributions, collection startup, exact cases and required source bytes still authenticate. Resolution comparison derives actual local and installed-plugin module names from the sealed closure; no package-version directory allowlist is used."
+      },
+      "audited-reference-existence.v1": {
+        "schema": "toolchain.regression-bounded-applicability.v1",
+        "historical": "complete",
+        "text_io": "explicit-or-generated-ascii",
+        "ambient_environment": "unused",
+        "local_imports": "sealed-files",
+        "file_operations": [
+          {
+            "path": ".agents/skills/maintain-knowledge-base/references/package-dependencies.v1.json",
+            "operation": "is_file"
+          },
+          {
+            "path": ".agents/skills/maintain-knowledge-base/skill-quality.v1.json",
+            "operation": "is_file"
+          },
+          {
+            "path": ".agents/skills/quick-dev-tdd-adapter/references/compatibility-operation.md",
+            "operation": "is_file"
+          },
+          {
+            "path": ".agents/skills/quick-dev-tdd-adapter/references/execution-operation.md",
+            "operation": "is_file"
+          },
+          {
+            "path": ".agents/skills/quick-dev-tdd-adapter/references/package-dependencies.v1.json",
+            "operation": "is_file"
+          },
+          {
+            "path": ".agents/skills/quick-dev-tdd-adapter/references/recovery-operation.md",
+            "operation": "is_file"
+          },
+          {
+            "path": ".agents/skills/quick-dev-tdd-adapter/references/session-operation.md",
+            "operation": "is_file"
+          },
+          {
+            "path": ".agents/skills/quick-dev-tdd-adapter/references/shared-execution.md",
+            "operation": "is_file"
+          },
+          {
+            "path": ".agents/skills/quick-dev-tdd-adapter/skill-quality.v1.json",
+            "operation": "is_file"
+          },
+          {
+            "path": ".agents/skills/run-phase-bootstrap-review/references/package-dependencies.v1.json",
+            "operation": "is_file"
+          },
+          {
+            "path": ".agents/skills/run-phase-bootstrap-review/skill-quality.v1.json",
+            "operation": "is_file"
+          },
+          {
+            "path": ".agents/skills/run-refactor-implementation-acceptance/references/bootstrap-operation.md",
+            "operation": "is_file"
+          },
+          {
+            "path": ".agents/skills/run-refactor-implementation-acceptance/references/operator-results.md",
+            "operation": "is_file"
+          },
+          {
+            "path": ".agents/skills/run-refactor-implementation-acceptance/references/package-dependencies.v1.json",
+            "operation": "is_file"
+          },
+          {
+            "path": ".agents/skills/run-refactor-implementation-acceptance/references/prepare-and-run.md",
+            "operation": "is_file"
+          },
+          {
+            "path": ".agents/skills/run-refactor-implementation-acceptance/skill-quality.v1.json",
+            "operation": "is_file"
+          },
+          {
+            "path": ".agents/skills/vdd-execution-plan/references/clarification-gate.md",
+            "operation": "is_file"
+          },
+          {
+            "path": ".agents/skills/vdd-execution-plan/references/governance-operation.md",
+            "operation": "is_file"
+          },
+          {
+            "path": ".agents/skills/vdd-execution-plan/references/lifecycle-state-contract.json",
+            "operation": "is_file"
+          },
+          {
+            "path": ".agents/skills/vdd-execution-plan/references/lifecycle-state-contract.md",
+            "operation": "is_file"
+          },
+          {
+            "path": ".agents/skills/vdd-execution-plan/references/package-dependencies.v1.json",
+            "operation": "is_file"
+          },
+          {
+            "path": ".agents/skills/vdd-execution-plan/references/planning-operation.md",
+            "operation": "is_file"
+          },
+          {
+            "path": ".agents/skills/vdd-execution-plan/references/solo-maintainer-vdd-standard.md",
+            "operation": "is_file"
+          },
+          {
+            "path": ".agents/skills/vdd-execution-plan/skill-quality.v1.json",
+            "operation": "is_file"
+          },
+          {
+            "path": "docs/adr/ADR-0041-bootstrap-review-execution-control-plane-ownership.md",
+            "operation": "is_file"
+          },
+          {
+            "path": "docs/workflows/caller-session-execution.md",
+            "operation": "is_file"
+          },
+          {
+            "path": "docs/workflows/task-ledger-and-extensions.md",
+            "operation": "is_file"
+          },
+          {
+            "path": "docs/workflows/toolchain-skill-baseline.md",
+            "operation": "is_file"
+          }
+        ],
+        "reason": "Accepted ADR-0041: exact _references path reads the five unchanged Skill Markdown files as UTF-8, and only tests is_file on their local link targets. No target contents are read by this path."
+      },
+      "sealed-local-unit.v1": {
+        "schema": "toolchain.regression-bounded-applicability.v1",
+        "historical": "sealed-source-closure",
+        "text_io": "explicit-or-generated-ascii",
+        "ambient_environment": "unused",
+        "local_imports": "sealed-files",
+        "file_operations": [],
+        "reason": "Accepted ADR-0041: exact local unit closure reviewed independently. Test and helper bytes, generated fixture construction or content reads are closed; missing old bytes must come from the authenticated original candidate, not from the current checkout. No service, external tool or ambient configuration is consumed."
+      }
     }
   }
 }

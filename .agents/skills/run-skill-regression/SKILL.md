@@ -32,8 +32,12 @@ applicability. Unknown or changed related inputs require execution; unrelated
 candidate changes do not invalidate a complete target contract.
 For the controlled Python profile, a different repository path is acceptable only when the
 verifier independently reproduces both sealed environment digests using their
-original roots. Actual PATH, declared environment and startup changes still
-refuse reuse; missing old values are never invented.
+original roots. Other contracts retain strict environment comparison. An explicitly
+source-reviewed bounded read profile may instead prove that encoding or ambient
+path differences do not affect its actual assertions. Interpreter/distribution
+bytes, pytest startup controls, required source/case identity and import-shadowing
+names still bind. Missing old values are never filled from the current machine;
+source-backed startup observations may be read from the original case report.
 Run with an explicit `--new-cycle <name>` for the authorized execution cost domain,
 or `--cycle <existing-name>` to retain its costs and native retry-review chain.
 Source cycles and the destination cost domain are distinct. A new destination
@@ -76,8 +80,11 @@ For original evidence in another repository, repeat
 original location; its native candidate, producer, cycle, budget, failures and
 owner bindings remain unchanged. Source working-tree dirt grants no target
 permission. Do not relocate or edit original receipts to fit the target.
-Only complete target input contracts may borrow proofs from another root;
-unknown contracts remain pending without evaluating foreign proof applicability;
+Only complete target input contracts may borrow proofs from another root.
+A newly source-closed local unit must authenticate every required byte from the
+original native inventory or original candidate; this does not turn the old
+incomplete declaration into a recorded complete one. Other unknown contracts
+remain pending without evaluating foreign proof applicability;
 that pending plan result grants no execution permission. Execution checks every
 selected original history even for a target that needs fresh measurement. Complete targets still check
 all selected original failure, budget and owner domains. `reuse_summary` reports per-consumer total,
@@ -88,6 +95,27 @@ copying receipts or renewing source costs. Candidate review rechecks every
 selected original history and raw proof. Clean mode rejects this option and
 never loads the reuse component. No plan grants execution, LLM review, admission
 or completion authority.
+
+Every obligation has a `decisions` entry with one current status: `reusable`,
+`needs-review`, `needs-current-validation`, `insufficient-information`, or
+`not-reusable`. Its input facts, authenticated selected original, semantic
+comparison, per-root history/resource checks and `adoption_permitted` are separate.
+`decision_summary` counts these statuses; `applicability_summary` separately counts
+compatible originals and adoptable claims. An unrelated explanation change does
+not alter execution identity. A reviewed existence-only input compares existence
+and type, while content reads still compare bytes. A compatible proof with an
+unsettled related source remains visible and cannot be adopted. Catalog audit
+notes explain pending work and can never grant reuse. The legacy `reuse_summary`
+remains available; its pending count is not a claim that no compatible proof exists.
+
+Selected-source and destination owners always bind. An unselected source's
+independent process lease is reported as retained only when the reviewed input
+and complete state boundary prove no shared mutable resource or service. Actual
+active reservations, applicable failures and bank settlements still check every
+source in plan, execution and review. This distinction never deletes a lease or
+declares an interrupted original settled. Active transitive pytest/plugin runtime
+dependencies are recorded; an old missing dependency identity remains insufficient
+until authentic evidence or an authorized current targeted measurement closes it.
 
 New-mode terminal results are candidates requiring LLM review. Call
 `orchestrate-review --result <logs/orchestration-result.json> --review <logs/review.json>`.

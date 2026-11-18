@@ -1878,3 +1878,50 @@ validator-owned constants. Shared Git storage and nested roots refuse. Existing
 refs are never reset; HEAD and worktree bytes remain unchanged. Ordinary preflight
 is read-only except private bounded probe scratch. No fetch, merge, automatic
 install, global environment change, source receipt rewrite or admission is granted.
+
+### Bounded historical applicability and explicit decisions (2026-11-18)
+
+The maintainer authorized semantic reuse repair after an independent inspection
+of the original full runs. Source prose and whole-candidate identity do not
+replace actual test input applicability. Original records remain byte-bound and
+unchanged; comparison views may omit explanation text from execution identity.
+
+Source-owned catalog applicability profiles are limited to individually reviewed
+read paths: explicit UTF-8/binary or generated ASCII, no ambient application input
+or service, and sealed local imports. They preserve source and case identity,
+interpreter/distribution bytes and actual pytest startup controls.
+Selected runtime distributions include their active transitive requirements;
+missing historical dependency identities remain explicit gaps, even if matching
+package files happen to exist today. Such gaps can be closed by a separately
+authorized current targeted native measurement, not by inventing old metadata.
+Original source-backed collector observations can supply startup facts omitted from an
+old profile binding. Current values never fill missing historical observations.
+An encoding/path projection requires those authentic controls and a reviewed
+nondependence on default decoding or ambient tools/configuration. Other units
+retain strict comparisons. Nonrecursive Python namespace changes may project
+only names that cannot shadow sealed source or installed plugin modules; arbitrary
+dynamic imports and recursive content namespaces retain their existing boundary.
+
+Typed file observations distinguish content reads from `is_file`. The latter can
+derive original existence from a sealed file identity, but never derives a new
+old content digest. A newly reviewed local closure can supplement required file
+identities only from its authenticated original candidate. It records that the
+original declaration was incomplete and refuses a missing or changed required
+byte. This does not register unknown isolation as safe or add parallelism.
+
+Every reuse-plan obligation reports a deterministic decision and reason together
+with separate input, compatible-original and per-root history/resource status.
+Pending audit notes cannot authorize reuse. A compatible original can coexist
+with blocked adoption; original failures, leases, reservations and budgets remain
+authoritative, and are neither erased nor declared settled by this comparison.
+The first adoption still requires the bound LLM review, and grants no admission.
+
+An unselected discovery root's process lease is not the selected original's
+owner. Only for a complete source-reviewed contract with no service, dynamic
+input, shared resource or execution context, and complete local state isolation,
+its independent unselected owner lease can remain recorded without vetoing
+another source's proof. The selected producer and destination retain strict
+owner checks. Every source still checks actual active reservations, applicable
+failures, missing/changed banks and original settlement evidence. Planning, native
+execution and candidate review apply the same distinction; no PID-based cleanup,
+lease deletion, invented terminal result or cost reset is allowed.

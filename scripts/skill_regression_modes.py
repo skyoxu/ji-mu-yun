@@ -133,11 +133,12 @@ def review(api,root,result_location,review_location):
             or state['plan']['coverage_request_id']!=api.digest(api.wire({k:v for k,v in state['plan'].items() if k!='coverage_request_id'}))):
         api.fail('regression-orchestration-plan-binding')
     for oid,obligation in state['plan']['obligations'].items():
-        if state['plan'].get('reuse_evidence_roots'):
-            from skill_regression_orchestrator import readonly_evidence_roots,guard_reuse_history
-            for producer,_ in readonly_evidence_roots(api,root,state['plan']['reuse_evidence_roots']):
-                guard_reuse_history(api,producer,obligation)
         item=state['claims'].get(oid,{})
+        if state['plan'].get('reuse_evidence_roots'):
+            from skill_regression_orchestrator import readonly_evidence_roots,guard_related_root,original_reference
+            selected_source=original_reference(api,root,item['attempt'])[0]
+            for producer,_ in readonly_evidence_roots(api,root,state['plan']['reuse_evidence_roots']):
+                guard_related_root(api,root,producer,obligation,selected_source=selected_source)
         actual=evidence.claim(api,root,state['plan'],obligation,item['attempt'],current_run=origin,live=True)
         if actual!=item or item['evidence_state']!='passed':api.fail('regression-orchestration-review-native-proof')
         verify_lineage_claim(api,root,obligation,item)

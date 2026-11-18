@@ -1035,8 +1035,9 @@ claims and per-consumer `reuse_summary` counts: total, reusable, not_reusable an
 pending. Pending includes incomplete contracts, unavailable inputs and unresolved
 source blockers. A complete contract with no applicable original requires a new
 execution; it is not a Skill failure. Source files and native proofs are never
-rewritten. This option is plan-only; it rejects clean mode, run and review. It does
-not activate external-source execution or publish any Skill admission.
+rewritten. Clean mode rejects this option. Bounded reuse run may use the same
+original-root references and native rechecks; candidate review repeats their
+original provenance/history checks. This publishes no Skill admission.
 
 
 Read-only discovery resolves each registered legacy origin once for the requested
@@ -1048,3 +1049,24 @@ their histories are not evaluated for acceptance and the plan grants no executio
 permission. Such pending targets do not delay inspection of independent complete
 targets. A known target still checks a related outstanding reservation even when
 its sibling has an incomplete input contract.
+
+## Explicit applicability decisions
+
+Under ADR-0041, each reuse-plan `decisions` entry reports one status and concrete
+reasons: `reusable`, `needs-review`, `needs-current-validation`,
+`insufficient-information`, or `not-reusable`. Input completeness, authenticated
+selected evidence, semantic projections and per-root history/resource results
+remain distinct. `adoption_permitted` is true only for an actual reusable claim.
+`decision_summary` counts all five statuses; `applicability_summary` reports
+compatible originals separately from adoptable ones. The older `reuse_summary`
+keeps its original four-count interface.
+
+Individually reviewed catalog profiles can compare existence-only inputs by
+existence/type and prove irrelevant explicit-encoding or ambient-path changes.
+Required code/case identity, recorded interpreter/distribution bytes, pytest
+startup controls and import-shadowing names still bind. Only authenticated old
+input/candidate bytes can close a newly reviewed local unit. The old declaration
+and every failed or incomplete result remain unchanged. Source-backed native
+case reports supply actual old observations, never current-machine guesses.
+Unknown units keep per-selector audit reasons and require further evidence;
+these notes cannot waive execution, original ownership, costs or admission.

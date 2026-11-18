@@ -453,8 +453,20 @@ def test_cli_other_cycle_failure_blocks_old_green_without_resetting_budgets(tmp_
 
 
 # ADR-0041: plan-only external evidence preserves native producer ownership.
-def external_target(tmp_path, source_mode='cycle', *, controlled=False):
+def external_target(tmp_path, source_mode='cycle', *, controlled=False,complete_runtime=False):
     source=fixture(tmp_path/'producer')
+    if complete_runtime:
+        from skill_regression_applicability import distribution_closure
+        import importlib.metadata
+        plugins={d.metadata['Name'] for d in importlib.metadata.distributions()
+            if any(ep.group=='pytest11' for ep in d.entry_points)}
+        policy=api.read_json(source/api.POLICY)
+        for row in policy['catalog']['targets']:
+            row['environment_profile']['distributions']=sorted(distribution_closure(
+                set(row['environment_profile'].get('distributions',['pytest','pluggy']))|plugins))
+        put(source,api.POLICY,json.dumps(policy))
+        git(source,'add','.');git(source,'-c','user.name=Regression Fixture',
+            '-c','user.email=fixture@example.invalid','commit','-m','observe full selected plugin runtime closure')
     if controlled:
         policy=api.read_json(source/api.POLICY)
         for row in policy['catalog']['targets']:
