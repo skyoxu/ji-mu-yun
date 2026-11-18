@@ -788,6 +788,12 @@ def group_inputs_stable(value, group_id):
     return value.get('inputs_stable') is True
 
 
+def _execution_isolation(isolation):
+    """Discovery ownership is evaluated live, independently of the producer recipe."""
+    if not isinstance(isolation,dict):return isolation
+    return {key:value for key,value in isolation.items() if key!='historical_owner_scope'}
+
+
 def claim(api, root, plan_, obligation, reference, *, fresh=False, current_run=None, live=False, target_root=None):
     if reference.get('schema')=='toolchain.regression-external-attempt-reference.v1':
         from skill_regression_orchestrator import external_claim
@@ -867,7 +873,8 @@ def claim(api, root, plan_, obligation, reference, *, fresh=False, current_run=N
         old_consumer=projected_consumer or next((c for c in old['row']['consumers'] if c['obligation_id']==obligation['obligation_id']),{})
         if old_consumer.get('execution_context',{})!=obligation['execution_context']:
             reasons.append('consumer-execution-context-changed')
-        if any(old['row'].get(k)!=obligation.get(k) for k in ('required_by','isolation','resource_keys','grouping_constraints')):
+        if (_execution_isolation(old['row'].get('isolation'))!=_execution_isolation(obligation.get('isolation'))
+                or any(old['row'].get(k)!=obligation.get(k) for k in ('required_by','resource_keys','grouping_constraints'))):
             reasons.append('effective-isolation-or-impact-changed')
     if obligation['execution_context']:reasons.append('unsupported-execution-context')
     if not current['complete']:

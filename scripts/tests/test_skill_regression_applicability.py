@@ -307,6 +307,14 @@ def test_explicit_history_isolation_preserves_input_and_owner_boundaries(tmp_pat
     assert calls[0].get('independent_owner',False) is (fault=='none')
 
 
+def test_historical_owner_declaration_does_not_change_execution_isolation():
+    previous={'state_completeness':'complete','parallel_safe':False,'mode':'private-fixture'}
+    updated={**previous,'historical_owner_scope':'independent-workspace'}
+    assert evidence._execution_isolation(previous)==evidence._execution_isolation(updated)
+    assert evidence._execution_isolation(previous)!=evidence._execution_isolation({**updated,'parallel_safe':True})
+    assert evidence._execution_isolation(previous)!=evidence._execution_isolation({**updated,'state_completeness':'unknown'})
+
+
 def test_clean_scoped_measurement_records_inputs_without_loading_reuse_or_sharing_results(tmp_path,monkeypatch):
     import json
     import skill_baseline as api
