@@ -3478,21 +3478,21 @@
         },
         {
           "function": "validate_proof",
-          "line": 149,
+          "line": 150,
           "path": "scripts/test_contract_migrations.py",
-          "sha256": "70a532b5f07b9fad9adf0afe262f9237a49a92995760eaeb94c28f6726abd421"
+          "sha256": "d7524ab55b64774503494ec80fe9c25ffda42d0c281c107a675c0909ea4f42d3"
         },
         {
           "function": "projection_contract_digest",
           "line": 72,
           "path": "scripts/knowledge_binding.py",
-          "sha256": "ce7fe941a4aebe43c0f1bf297d9273486d923c3c384b3d5c14d6a10cd1279d9d"
+          "sha256": "8f9a0e0f5b258cf0b643e532d5c03751e34957367b74dd008c14a4ecd02fcf0b"
         },
         {
           "function": "update",
-          "line": 238,
+          "line": 244,
           "path": "scripts/knowledge_binding.py",
-          "sha256": "ce7fe941a4aebe43c0f1bf297d9273486d923c3c384b3d5c14d6a10cd1279d9d"
+          "sha256": "8f9a0e0f5b258cf0b643e532d5c03751e34957367b74dd008c14a4ecd02fcf0b"
         },
         {
           "function": "read",
@@ -3514,9 +3514,9 @@
         },
         {
           "function": "check",
-          "line": 212,
+          "line": 218,
           "path": "scripts/knowledge_binding.py",
-          "sha256": "ce7fe941a4aebe43c0f1bf297d9273486d923c3c384b3d5c14d6a10cd1279d9d"
+          "sha256": "8f9a0e0f5b258cf0b643e532d5c03751e34957367b74dd008c14a4ecd02fcf0b"
         },
         {
           "function": "_require_generation_compatible_with_main",
