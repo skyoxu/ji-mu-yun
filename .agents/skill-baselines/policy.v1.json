@@ -1497,7 +1497,7 @@
       {
         "target_id": "target-12686ba95acfa59852ec8d6f6aa7331f236625f4e2b4dabd3454e7541d6cab3e",
         "selector": ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_ch456_q1_planned_preflight.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "source-audited-local-inputs.v1",
         "actual_owner": "quick-dev",
         "required_by": [
           "quick-dev"
@@ -1515,13 +1515,18 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_ch456_q1_planned_preflight.py"
           ],
-          "implementation": [],
+          "implementation": [
+            ".agents/skills/quick-dev-tdd-adapter/tools/q1_planned_preflight.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/runtime_evidence.py"
+          ],
           "fixtures": [],
-          "configuration": [],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -1529,18 +1534,63 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: The tested descriptors and source bytes are created in the private pytest workspace. Only the runtime path and hash helpers are called. No planned command is launched, and the behavior-routing and materialized-context branches are outside these cases.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": "scripts",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools/tests",
+              "kind": "python",
+              "recursive": false
+            }
+          ],
+          "applicability": "audited-read-path.v1"
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "examples-controlled-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "environment_keys": [
+            "PYTHONUTF8",
+            "PYTHONIOENCODING",
+            "PYTHONDONTWRITEBYTECODE",
+            "PYTHONNOUSERSITE",
+            "JIMUYUN_RUN_LEGACY_WORKFLOW_TESTS"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "reason": "R2 bounded recipe verified: automatic site startup disabled, fresh owned bytecode-read state, explicit repository pytest configuration/conftest boundary, declared distributions and actual source-backed runtime observation."
         },
         "resource_keys": [],
         "isolation": {
-          "mode": "existing-native-unit",
-          "state_completeness": "unknown",
-          "unknown_targets": "global-serial-barrier"
+          "mode": "owned-native-pure-or-private-fixture",
+          "state_completeness": "complete",
+          "parallel_safe": true,
+          "reason": "ADR-0041: The tested descriptors and source bytes are created in the private pytest workspace. Only the runtime path and hash helpers are called. No planned command is launched, and the behavior-routing and materialized-context branches are outside these cases."
         },
         "grouping_constraints": {
           "legacy_parallel": false,
@@ -2802,7 +2852,7 @@
       {
         "target_id": "target-401712c618255e5b9190caa55ceb96b50a6b70d4d02e180fa3bf53a452c9a19f",
         "selector": ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_knowledge_context.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "source-audited-local-inputs.v1",
         "actual_owner": "quick-dev",
         "required_by": [
           "quick-dev"
@@ -2820,13 +2870,17 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_knowledge_context.py"
           ],
-          "implementation": [],
+          "implementation": [
+            ".agents/skills/quick-dev-tdd-adapter/tools/knowledge_context.py"
+          ],
           "fixtures": [],
-          "configuration": [],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -2834,18 +2888,63 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: All plan and receipt files are created within private temporary directories. Each case reaching external validation substitutes the validator, and the missing receipt case returns before attempting a validator, subprocess or external file.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": "scripts",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools/tests",
+              "kind": "python",
+              "recursive": false
+            }
+          ],
+          "applicability": "audited-read-path.v1"
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "examples-controlled-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "environment_keys": [
+            "PYTHONUTF8",
+            "PYTHONIOENCODING",
+            "PYTHONDONTWRITEBYTECODE",
+            "PYTHONNOUSERSITE",
+            "JIMUYUN_RUN_LEGACY_WORKFLOW_TESTS"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "reason": "R2 bounded recipe verified: automatic site startup disabled, fresh owned bytecode-read state, explicit repository pytest configuration/conftest boundary, declared distributions and actual source-backed runtime observation."
         },
         "resource_keys": [],
         "isolation": {
-          "mode": "existing-native-unit",
-          "state_completeness": "unknown",
-          "unknown_targets": "global-serial-barrier"
+          "mode": "owned-native-pure-or-private-fixture",
+          "state_completeness": "complete",
+          "parallel_safe": true,
+          "reason": "ADR-0041: All plan and receipt files are created within private temporary directories. Each case reaching external validation substitutes the validator, and the missing receipt case returns before attempting a validator, subprocess or external file."
         },
         "grouping_constraints": {
           "legacy_parallel": false,
@@ -2871,7 +2970,7 @@
       {
         "target_id": "target-40fcd568d167420c10a753c59b981a35e9ab53d0f865843fa72b2f556311c34b",
         "selector": ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_knowledge_successor.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "source-audited-local-inputs.v1",
         "actual_owner": "quick-dev",
         "required_by": [
           "quick-dev"
@@ -2889,13 +2988,17 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_knowledge_successor.py"
           ],
-          "implementation": [],
+          "implementation": [
+            ".agents/skills/quick-dev-tdd-adapter/tools/knowledge_context.py"
+          ],
           "fixtures": [],
-          "configuration": [],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -2903,18 +3006,63 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: Each case creates its context and freeze receipt in a private temporary tree. The publisher subprocess is substituted and the two tests compare generated before-and-after selection data without running an external command.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": "scripts",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools/tests",
+              "kind": "python",
+              "recursive": false
+            }
+          ],
+          "applicability": "audited-read-path.v1"
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "examples-controlled-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "environment_keys": [
+            "PYTHONUTF8",
+            "PYTHONIOENCODING",
+            "PYTHONDONTWRITEBYTECODE",
+            "PYTHONNOUSERSITE",
+            "JIMUYUN_RUN_LEGACY_WORKFLOW_TESTS"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "reason": "R2 bounded recipe verified: automatic site startup disabled, fresh owned bytecode-read state, explicit repository pytest configuration/conftest boundary, declared distributions and actual source-backed runtime observation."
         },
         "resource_keys": [],
         "isolation": {
-          "mode": "existing-native-unit",
-          "state_completeness": "unknown",
-          "unknown_targets": "global-serial-barrier"
+          "mode": "owned-native-pure-or-private-fixture",
+          "state_completeness": "complete",
+          "parallel_safe": true,
+          "reason": "ADR-0041: Each case creates its context and freeze receipt in a private temporary tree. The publisher subprocess is substituted and the two tests compare generated before-and-after selection data without running an external command."
         },
         "grouping_constraints": {
           "legacy_parallel": false,
@@ -12852,7 +13000,7 @@
       {
         "target_id": "target-797188b701198ceff0285b7dca92fdc1a598e7b5198c08858fab27fcff911f4f",
         "selector": "scripts/sc/tests/test_skill_quality_package_b.py::test_portable_bootstrap",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "package-b-readonly-metadata.v1",
         "actual_owner": "mixed",
         "required_by": [
           "quick-dev",
@@ -12881,41 +13029,109 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             "scripts/sc/tests/test_skill_quality_package_b.py"
           ],
-          "implementation": [],
+          "implementation": [
+            "scripts/sc/skill_quality_examples.py",
+            "scripts/sc/validate_skill_quality.py"
+          ],
           "fixtures": [],
-          "configuration": [],
-          "data": [],
+          "configuration": [
+            "conftest.py"
+          ],
+          "data": [
+            ".agents/skills/run-phase-bootstrap-review/SKILL.md",
+            "scripts/sc/config/skill-authoring-standard.v1.json"
+          ],
           "resolution": [],
           "interpreter_plugins": [],
           "collector_rules": [
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: the exact assertion parses documented argv as text and checks that the documented paths exist and are not symlinks. The validator and example modules import with the test source. The documented command is never executed.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/python",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/sc",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/sc/tests",
+              "recursive": false,
+              "kind": "python"
+            }
+          ],
+          "applicability": "audited-read-path.v1"
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "examples-controlled-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "environment_keys": [
+            "PYTHONUTF8",
+            "PYTHONIOENCODING",
+            "PYTHONDONTWRITEBYTECODE",
+            "PYTHONNOUSERSITE",
+            "JIMUYUN_RUN_LEGACY_WORKFLOW_TESTS"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "reason": "R2 bounded recipe verified: automatic site startup disabled, fresh owned bytecode-read state, explicit repository pytest configuration/conftest boundary, declared distributions and actual source-backed runtime observation."
         },
         "resource_keys": [],
         "isolation": {
-          "mode": "existing-native-unit",
+          "mode": "read-only-package-b-metadata",
           "state_completeness": "complete",
-          "unknown_targets": "global-serial-barrier",
           "parallel_safe": true,
-          "scope": "owned-native-process-and-private-fixture",
-          "reason": "Read-only Package B assertions and helpers: local declarations, references, source/history bytes and zip verification. git show reads only; no extraction, workflow execution, service or shared write set. Native process and owned bytecode/scratch isolate module/plugin state."
+          "reason": "All selected assertions and helpers are read-only; each native process owns its bytecode and scratch; shared module globals are never mutated."
         },
         "grouping_constraints": {
           "legacy_parallel": true,
           "legacy_deduplication": true,
           "batching": "not-enabled",
-          "equivalence": "not-established-by-catalog"
+          "equivalence": "Identical selector, reviewed complete controlled input contract and empty consumer execution contexts. Distinct selectors retain per-case results in one compatible batch.",
+          "batch": "compatible",
+          "order_independent": true,
+          "state_contract": "read-only-package-b-metadata.v1"
         },
         "discovery": {
           "scope": "exact-selector",
