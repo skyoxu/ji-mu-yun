@@ -812,3 +812,16 @@ def test_cli_review_keeps_native_source_domain_after_plan_metadata_is_changed(tm
     checked=invoke(target,'orchestrate-review','--result','logs/original-domain/orchestration-result.json',
         '--review','logs/review.json')
     assert checked.returncode==1 and json.loads(checked.stdout)['status']=='blocked'
+
+
+def test_planning_checks_each_original_history_once_per_obligation(tmp_path,monkeypatch):
+    """ADR-0041: retain every original domain without repeated global scans."""
+    source,target,state=external_target(tmp_path)
+    calls=[];real=orchestrator.guard_reuse_history
+    def observed(api,producer,obligation,**kwargs):
+        calls.append((str(producer),obligation['obligation_id']))
+        return real(api,producer,obligation,**kwargs)
+    monkeypatch.setattr(orchestrator,'guard_reuse_history',observed)
+    value=orchestrator.plan(api,target,['quick-dev','vdd'],TARGETS,evidence_roots=[str(source)])
+    assert len(value['reusable_claims'])==4
+    assert len(calls)==8,{'guard_calls':len(calls),'expected_original_domains':8}

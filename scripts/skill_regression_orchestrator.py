@@ -173,10 +173,15 @@ def applicable(api,root,coverage,obligation,references,*,source_root=None):
         try:
             selected=({'schema':EXTERNAL_REFERENCE,'source_root':str(producer),'reference':reference}
                 if external else reference)
-            item=evidence.claim(api,root,coverage,obligation,selected,live=not external)
+            # Planning authenticates the original projection and lineage once.
+            # The plan's existing all-root pass checks live history for every
+            # obligation afterward, including sources not selected. Live run
+            # and review keep the external-claim checks unchanged.
+            item=evidence.claim(api,producer,coverage,obligation,reference,live=not external)
             if item['evidence_state']!='passed':
                 rejected.extend(item['reasons']);continue
-            verify_lineage_claim(api,root,obligation,item)
+            verify_lineage_claim(api,producer,obligation,item)
+            if external:item={**item,'attempt':selected,'references':[selected],'historical_evidence_root':str(producer)}
             return item,sorted(set(rejected))
         except (ValueError,OSError,KeyError,TypeError) as error:rejected.append(str(error))
     return None,sorted(set(rejected))
