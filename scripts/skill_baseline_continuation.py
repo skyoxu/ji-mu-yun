@@ -1076,6 +1076,11 @@ def _verify_lineage_budgets(api,root,history,target_id,*,live=True):
 
 def verify_lineage_claim(api, root, obligation, item, *, live=True, sealed=None):
     """A later failure/unknown beats an earlier green; no candidate reset."""
+    if item['attempt'].get('schema')=='toolchain.regression-external-attempt-reference.v1':
+        from skill_regression_orchestrator import original_reference,guard_reuse_history
+        producer,original=original_reference(api,root,item['attempt'])
+        guard_reuse_history(api,producer,obligation)
+        return verify_lineage_claim(api,producer,obligation,{**item,'attempt':original},live=live)
     native=evidence.verify_attempt(api,root,item['attempt'])
     cycle=native.get('binding',{}).get('verification_cycle')
     if live and cycle:_cycle_resource_guard(api,root,cycle,obligation['selector'])
@@ -1211,7 +1216,8 @@ def _finalize_coordinator(api,root,out,state):
 
 def regression_run(api, root, names, selectors, out_name, *, resume_from=None, workers=3,
                    batch=True, retry_review=None, fresh_baseline=False, new_cycle=None,
-                   execution_policy=None, reuse_references=None, expected_checkout=None, existing_cycle=None):
+                   execution_policy=None, reuse_references=None, expected_checkout=None, existing_cycle=None,
+                   reuse_evidence_roots=()):
     """Single coordinator writer; ordinary controls never require an LLM."""
     from contextlib import ExitStack
     from skill_baseline_scheduler import execute, budget_lease
@@ -1225,13 +1231,18 @@ def regression_run(api, root, names, selectors, out_name, *, resume_from=None, w
         if execution_policy['mode']=='clean' and existing_cycle:api.fail('regression-clean-requires-new-cycle')
         if execution_policy['mode']=='clean' and reuse_references:api.fail('regression-clean-forbids-evidence-sources')
     elif reuse_references or expected_checkout is not None or existing_cycle:api.fail('regression-orchestration-policy-required')
+    if reuse_evidence_roots:
+        if not execution_policy or execution_policy['mode']!='reuse':api.fail('regression-external-reference-reuse-only')
+        from skill_regression_orchestrator import readonly_evidence_roots
+        reuse_evidence_roots=[producer for producer,_ in readonly_evidence_roots(api,root,reuse_evidence_roots)]
     selected_cycle=None
     if existing_cycle:
         from skill_regression_modes import current_cycle
         selected_cycle=current_cycle(api,root,existing_cycle)
     if not selectors:api.fail('regression-explicit-targets-required')
     from skill_baseline_native_bridge import descriptors, idle, related, require_ready, ATTEMPT as BRIDGE_ATTEMPT, OWNER
-    plan_=evidence.plan(api,root,names,selectors,workers=workers,batch=batch,execution_policy=execution_policy,verification_cycle=selected_cycle)
+    plan_=evidence.plan(api,root,names,selectors,workers=workers,batch=batch,execution_policy=execution_policy,verification_cycle=selected_cycle,
+        reuse_evidence_roots=reuse_evidence_roots)
     enrolled=api.candidate(root,names);pointer=api.current(root)
     previous=regression_status(api,root,resume_from) if resume_from else None
     if previous and previous.get('plan',{}).get('execution_policy') and execution_policy is None:
@@ -1330,6 +1341,8 @@ def regression_run(api, root, names, selectors, out_name, *, resume_from=None, w
                 if execution_policy and execution_policy['mode']=='reuse':
                     from skill_regression_orchestrator import guard_reuse_history
                     guard_reuse_history(api,root,next(plan_['obligations'][oid] for oid in group['members']),executing_cycle=cycle)
+                    for producer in reuse_evidence_roots:
+                        guard_reuse_history(api,producer,next(plan_['obligations'][oid] for oid in group['members']))
                 lineage=read_lineage(tid)
                 retained=set()
                 try:ownership.enter_context(budget_lease(api,root,'lineage-'+(cycle['id']+'-' if cycle else '')+tid,out_name,retain_banks=retained))

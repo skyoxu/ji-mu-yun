@@ -66,19 +66,24 @@ Legacy `resume` refuses new-mode runs. Continue them through the appropriate exp
 explicitly authorized fresh clean cycle; reuse confirmations retain their original
 cycle. Never create a reuse cycle to escape a failed unit.
 
-For read-only statistics against another original repository, repeat
-`--evidence-root <original-repository-root>` with reuse `orchestrate-plan`, or
-standalone `plan`. The target must still be clean. The source is read in its
+For original evidence in another repository, repeat
+`--evidence-root <original-repository-root>` with reuse `orchestrate-plan` or
+`orchestrate-run`, or the corresponding standalone entry. The target must still be clean. The source is read in its
 original location; its native candidate, producer, cycle, budget, failures and
 owner bindings remain unchanged. Source working-tree dirt grants no target
 permission. Do not relocate or edit original receipts to fit the target.
 Only complete target input contracts may borrow proofs from another root;
 unknown contracts remain pending without evaluating foreign proof applicability;
-that pending result grants no execution permission. Complete targets still check
+that pending plan result grants no execution permission. Execution checks every
+selected original history even for a target that needs fresh measurement. Complete targets still check
 all selected original failure, budget and owner domains. `reuse_summary` reports per-consumer total,
-reusable, not_reusable and pending obligations. These external-source plans
-are explicitly read-only: the option rejects clean mode, execution and review.
-They grant no execution, LLM review, admission or completion authority.
+reusable, not_reusable and pending obligations. External-source planning is
+read-only; bounded reuse execution still requires exact targets and an explicit
+destination cycle. Native claims retain an original-root reference without
+copying receipts or renewing source costs. Candidate review rechecks every
+selected original history and raw proof. Clean mode rejects this option and
+never loads the reuse component. No plan grants execution, LLM review, admission
+or completion authority.
 
 New-mode terminal results are candidates requiring LLM review. Call
 `orchestrate-review --result <logs/orchestration-result.json> --review <logs/review.json>`.

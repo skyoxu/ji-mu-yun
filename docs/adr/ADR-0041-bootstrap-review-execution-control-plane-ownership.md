@@ -1783,3 +1783,23 @@ planning. A missing bank, active reservation, held lease or unresolved failure
 blocks the related selector even when those convenience flags are absent.
 Only the existing original owner's authenticated confirmations and review may
 resolve that failure. Planning never changes these original records or costs.
+
+### Original-root evidence in bounded reuse execution (2026-11-17)
+
+The maintainer-authorized independent reuse repair extends original-root inputs
+from planning to explicitly scoped reuse execution and its existing LLM review.
+This supersedes the plan-only restriction above. A derived external reference
+contains the canonical original repository root and unchanged native reference;
+it is provenance, not a new test result or relocated receipt. Complete current
+target contracts and the ordinary original native proof/lineage verifier decide
+applicability. Unknown contracts execute independently when otherwise eligible.
+
+The native owner rechecks every selected original root's related failure,
+reservation and owner domains before consuming work, including roots whose green
+proof was not selected. Candidate review repeats these checks and raw proof
+verification. A newly held reservation or failure cannot be waived by a saved
+plan or LLM record. Original costs and memberships remain at their original root;
+only genuinely new execution costs belong to the explicit destination cycle.
+Unrelated selectors remain independent. No original evidence is copied, rewritten
+or appended, and no result becomes admission. Clean mode rejects external sources
+and continues to invoke its native owner without loading the reuse component.

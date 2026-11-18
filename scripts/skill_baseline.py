@@ -2415,7 +2415,7 @@ def main():
     parser.add_argument('--mode', choices=['clean','reuse'])
     parser.add_argument('--cycle', help='Continue one explicit existing cycle in new reuse mode; never reset its costs.')
     parser.add_argument('--source-run', action='append', help='Explicit terminal evidence source for reuse mode.')
-    parser.add_argument('--evidence-root', action='append', type=Path, help='Original repository root of readonly registered historical evidence; reuse plan only.')
+    parser.add_argument('--evidence-root', action='append', type=Path, help='Original repository root of readonly registered historical evidence; reuse plan or run.')
     parser.add_argument('--result', help='Orchestration candidate result under logs/.')
     parser.add_argument('--review', help='Bound LLM candidate-result review under logs/.')
     parser.add_argument('--interruption-recovery', help='Original quarantined interruption receipt for one isolated clean successor.')
@@ -2423,8 +2423,8 @@ def main():
     try:
         if args.interruption_recovery and (args.action!='orchestrate-run' or (args.mode or 'clean')!='clean'):
             fail('regression-interruption-recovery-clean-run-only')
-        if args.evidence_root and (args.action!='orchestrate-plan' or (args.mode or 'clean')!='reuse'):
-            fail('regression-evidence-roots-plan-only')
+        if args.evidence_root and (args.action not in {'orchestrate-plan','orchestrate-run'} or (args.mode or 'clean')!='reuse'):
+            fail('regression-evidence-roots-reuse-plan-or-run-only')
         if not args.action.startswith('orchestrate-') and any((args.mode,args.source_run,args.result,args.review,args.cycle)):
             fail('regression-orchestration-options-require-mode-entry')
         if args.new_cycle and (args.action not in {'run','orchestrate-run'} or args.resume_from):fail('regression-cycle-new-run-only')
@@ -2469,7 +2469,8 @@ def main():
                     from skill_baseline_recovery import claim_successor
                     claim_successor(sys.modules[__name__],args.interruption_recovery,ROOT,args.target,names,args.new_cycle,args.out)
                 result=orchestrator.run(api,ROOT,names,args.target,args.out,mode=args.mode or 'clean',workers=args.workers or 3,
-                    batch=not args.no_batch,source_runs=args.source_run,new_cycle=args.new_cycle,cycle=args.cycle,retry_review=args.retry_review)
+                    batch=not args.no_batch,source_runs=args.source_run,new_cycle=args.new_cycle,cycle=args.cycle,retry_review=args.retry_review,
+                    **({'evidence_roots':args.evidence_root} if args.evidence_root else {}))
         elif args.action in {'plan','status','run','resume','control'}:
             from skill_baseline_continuation import regression_run, regression_status, regression_control
             from skill_baseline_evidence import plan

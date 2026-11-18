@@ -460,11 +460,13 @@ def input_contract(api, root, row):
             if (root/'scripts/skill_case_collector.py').is_file() else None}
 
 
-def plan(api, root, names, selectors=None, *, workers=3, batch=True, execution_policy=None, verification_cycle=None):
+def plan(api, root, names, selectors=None, *, workers=3, batch=True, execution_policy=None, verification_cycle=None,reuse_evidence_roots=()):
     if type(workers) is not int or workers not in (1,3): api.fail('regression-workers-must-be-one-or-three')
     if execution_policy is not None:
         from skill_regression_modes import validate_execution_policy
         validate_execution_policy(api, execution_policy, names)
+    if reuse_evidence_roots and (not execution_policy or execution_policy['mode']!='reuse'):
+        api.fail('regression-external-reference-reuse-only')
     clean = execution_policy is not None and execution_policy['mode']=='clean'
     registered = api.registered_skills(root)
     if not names or not set(names)<=set(registered): api.fail('regression-unknown-consumer')
@@ -552,6 +554,7 @@ def plan(api, root, names, selectors=None, *, workers=3, batch=True, execution_p
         'rejections':rejections,'status':'blocked' if unknown else 'planned','authorizes':[]}
     if execution_policy:result['execution_policy']=execution_policy
     if verification_cycle is not None:result['verification_cycle']=verification_cycle
+    if reuse_evidence_roots:result['reuse_evidence_roots']=sorted({str(Path(p).resolve()) for p in reuse_evidence_roots})
     result['coverage_request_id']=_id(api,result)
     return result
 
@@ -593,6 +596,10 @@ def project(api, report, exit_, selector, expected_cases):
 
 
 def verify_attempt(api, root, reference):
+    if reference.get('schema')=='toolchain.regression-external-attempt-reference.v1':
+        from skill_regression_orchestrator import original_reference
+        producer,original=original_reference(api,root,reference)
+        return verify_attempt(api,producer,original)
     if reference.get('schema')==LEGACY_SUCCESS_REFERENCE:return verify_legacy_success(api,root,reference)
     if 'schema' in reference:api.fail('regression-unknown-original-reference')
     from skill_baseline_continuation import _read
@@ -720,6 +727,9 @@ def group_inputs_stable(value, group_id):
 
 
 def claim(api, root, plan_, obligation, reference, *, fresh=False, current_run=None, live=False):
+    if reference.get('schema')=='toolchain.regression-external-attempt-reference.v1':
+        from skill_regression_orchestrator import external_claim
+        return external_claim(api,root,plan_,obligation,reference,live=live)
     if reference.get('schema')==LEGACY_SUCCESS_REFERENCE:
         result=legacy_claim(api,root,plan_,obligation,reference,live=live)
         if live and plan_.get('execution_policy',{}).get('mode')=='reuse':
@@ -831,7 +841,8 @@ def verify_coverage(api, root, value, enrolled, *, live=True):
         api.fail('regression-missing-required-obligations')
     if live:
         current=plan(api,root,plan_['consumers'],plan_['requested_selectors'],workers=plan_['workers'],
-                     batch=any(len(b['selectors'])>1 for b in plan_['batches']),execution_policy=plan_.get('execution_policy'),verification_cycle=plan_.get('verification_cycle'))
+                     batch=any(len(b['selectors'])>1 for b in plan_['batches']),execution_policy=plan_.get('execution_policy'),verification_cycle=plan_.get('verification_cycle'),
+                     reuse_evidence_roots=plan_.get('reuse_evidence_roots',()))
         required_now={k:o for k,o in current['obligations'].items() if o['required']}
         required_then={k:o for k,o in obligations.items() if o['required']}
         if required_now!=required_then:api.fail('regression-current-inputs-changed')

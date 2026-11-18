@@ -71,8 +71,12 @@ def execution_diagnostics(api,root,state):
         seen.add(api.digest(api.wire(reference)))
         try:
             attempt=evidence.verify_attempt(api,root,reference)
-            exit_=api.read_json(api.path(root,attempt['artifacts']['exit.json']['path']))
-            report=api.read_json(api.path(root,attempt['artifacts']['case-report.json']['path'])) if 'case-report.json' in attempt['artifacts'] else {}
+            producer=Path(root)
+            if reference.get('schema'):
+                from skill_regression_orchestrator import original_reference
+                producer,_=original_reference(api,root,reference)
+            exit_=api.read_json(api.path(producer,attempt['artifacts']['exit.json']['path']))
+            report=api.read_json(api.path(producer,attempt['artifacts']['case-report.json']['path'])) if 'case-report.json' in attempt['artifacts'] else {}
             phases={phase:sum(event.get('phase')==phase and event.get('outcome')=='failed'
                 for event in report.get('events',[])) for phase in ('setup','call','teardown')}
             selected=report.get('selected',[])
@@ -124,7 +128,14 @@ def review(api,root,result_location,review_location):
     if enrolled!=api.candidate(root,list(enrolled['skills'])):api.fail('regression-orchestration-current-candidate')
     if assessment.get('obligations')!=sorted(state['plan']['obligations']):api.fail('regression-orchestration-review-coverage')
     origin=api.read_json(api.path(root,value['run']).parent/'run-origin.json')
+    if (origin.get('run_id')!=state['run_id'] or origin.get('coverage_request_id')!=state['plan']['coverage_request_id']
+            or state['plan']['coverage_request_id']!=api.digest(api.wire({k:v for k,v in state['plan'].items() if k!='coverage_request_id'}))):
+        api.fail('regression-orchestration-plan-binding')
     for oid,obligation in state['plan']['obligations'].items():
+        if state['plan'].get('reuse_evidence_roots'):
+            from skill_regression_orchestrator import readonly_evidence_roots,guard_reuse_history
+            for producer,_ in readonly_evidence_roots(api,root,state['plan']['reuse_evidence_roots']):
+                guard_reuse_history(api,producer,obligation)
         item=state['claims'].get(oid,{})
         actual=evidence.claim(api,root,state['plan'],obligation,item['attempt'],current_run=origin,live=True)
         if actual!=item or item['evidence_state']!='passed':api.fail('regression-orchestration-review-native-proof')

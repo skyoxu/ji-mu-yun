@@ -524,14 +524,17 @@ def test_cli_readonly_evidence_root_keeps_original_guards(tmp_path,fault):
     assert all(x['evidence_state']=='passed' for x in value['reusable_claims'].values())
 
 
-def test_cli_readonly_evidence_roots_are_plan_only_and_do_not_bypass_dirty_target(tmp_path):
+def test_cli_external_evidence_roots_keep_reuse_and_dirty_target_boundaries(tmp_path):
     source,target,state=external_target(tmp_path)
     put(target,'dirty.txt','retain')
     p=invoke(target,'orchestrate-plan','--mode','reuse','--evidence-root',str(source),'--target',TARGETS[0])
     assert p.returncode==1 and 'target-worktree-dirty' in p.stdout
-    for action,mode in [('orchestrate-plan','clean'),('orchestrate-run','reuse')]:
+    reused=command(target,'reuse','dirty-refused','--evidence-root',str(source))
+    assert reused.returncode==1 and 'target-worktree-dirty' in reused.stdout
+    assert not (target/'logs/dirty-refused').exists()
+    for action,mode in [('orchestrate-plan','clean'),('orchestrate-run','clean')]:
         p=invoke(target,action,'--mode',mode,'--evidence-root',str(source),'--target',TARGETS[0])
-        assert p.returncode==1 and 'evidence-roots-plan-only' in p.stdout
+        assert p.returncode==1 and 'evidence-roots-reuse-plan-or-run-only' in p.stdout
 
 
 def test_cli_readonly_evidence_root_reports_unknown_contract_as_pending(tmp_path):
@@ -673,7 +676,7 @@ def test_cli_reuse_plan_preserves_original_frozen_budget_guards(tmp_path,fault):
         assert accepted.returncode==0,accepted.stdout+accepted.stderr
     put(root,'scripts/skill_regression_orchestrator.py',Path(orchestrator.__file__).read_text())
     put(root,'.gitignore','logs/\n__pycache__/\n.pytest_cache/\n')
-    git(root,'init');git(root,'add','.')
+    git(root,'init');git(root,'config','core.longpaths','true');git(root,'add','.')
     git(root,'-c','user.name=Regression Fixture','-c','user.email=fixture@example.invalid',
         'commit','-m','retained original owner fixture')
     bank=_bank(root,enrolled)
@@ -692,3 +695,117 @@ def test_cli_reuse_plan_preserves_original_frozen_budget_guards(tmp_path,fault):
     assert planned.returncode==(0 if allowed else 1),value.get('actions',value.get('reason'))
     assert all(a['action']==('execute' if allowed else 'blocked') for a in value['actions'].values())
     assert {p.relative_to(root).as_posix():p.read_bytes() for p in (root/'logs').rglob('*') if p.is_file()}==retained
+
+
+@pytest.mark.parametrize('source_mode',['cycle','legacy-index'])
+def test_cli_external_sources_supply_native_run_and_rechecked_review(tmp_path,source_mode):
+    """ADR-0041: borrow original proofs without copying or renewing their cost."""
+    source,target,produced=external_target(tmp_path,source_mode)
+    put(source,'unrelated-local.txt','Retained original producer dirt')
+    retained={p.relative_to(source).as_posix():p.read_bytes() for p in (source/'logs').rglob('*') if p.is_file()}
+    result=command(target,'reuse','borrowed','--evidence-root',str(source))
+    value=json.loads(result.stdout.splitlines()[-1])
+    assert value.get('status')=='review-required',value
+    state=api.read_json(target/value['run'])
+    assert state['terminal_reason']=='completed'
+    assert state['metrics']['process_starts']==0 and state['metrics']['reused_claims']==4
+    assert state['attempts']==[] and all(c['origin']=='reused' for c in state['claims'].values())
+    assert {c['historical_evidence_root'] for c in state['claims'].values()}=={str(source)}
+    for oid,item in state['claims'].items():
+        native=evidence.verify_attempt(api,target,item['attempt'])
+        assert native['binding']['producer_root']==str(source)
+        from skill_baseline_continuation import verify_lineage_claim
+        verify_lineage_claim(api,target,state['plan']['obligations'][oid],item)
+    review={'schema':orchestrator.REVIEW,'authorizes':[],'plan_id':value['plan_id'],
+        'result_sha256':api.digest((target/'logs/borrowed/orchestration-result.json').read_bytes()),
+        'git_head':value['git']['head'],'decision':'accept-candidate',
+        'reviewer':{'kind':'llm','model':'controlled-fixture','run_reference':'fixture-only-no-real-review'},
+        'rationale':'Exercise the real review verifier; this fixture grants no admission.',
+        'obligations':sorted(state['plan']['obligations'])}
+    put(target,'logs/review.json',json.dumps(review))
+    checked=invoke(target,'orchestrate-review','--result','logs/borrowed/orchestration-result.json',
+        '--review','logs/review.json')
+    assert checked.returncode==0,checked.stdout+checked.stderr
+    assert json.loads(checked.stdout)['status']=='reviewed-candidate'
+    assert {p.relative_to(source).as_posix():p.read_bytes() for p in (source/'logs').rglob('*') if p.is_file()}==retained
+    # A new reservation at the original owner invalidates the previously green
+    # candidate at review time; a saved plan or LLM record cannot waive it.
+    original=evidence.verify_attempt(api,source,produced['attempts'][0])
+    from skill_baseline_continuation import _bank_path
+    bank=_bank_path(api,source,next(iter(original['budget_keys'].values())))
+    budget=api.read_json(bank)
+    budget['active_attempt']=api.read_json(source/original['artifacts']['budget-start.json']['path'])['active_attempt']
+    bank.write_bytes(api.wire(budget));unsettled=bank.read_bytes()
+    rejected=invoke(target,'orchestrate-review','--result','logs/borrowed/orchestration-result.json',
+        '--review','logs/review.json')
+    assert rejected.returncode==1 and json.loads(rejected.stdout)['status']=='blocked'
+    assert bank.read_bytes()==unsettled and orchestrator.git_state(api,target)['clean']
+
+
+def test_cli_external_unknown_inputs_execute_fresh_and_keep_known_sibling_reuse(tmp_path):
+    """ADR-0041: an opaque target is not promoted or a global reuse gate."""
+    source,target,produced=external_target(tmp_path)
+    policy=api.read_json(target/api.POLICY)
+    policy['catalog']['targets'][0]['dependency_contract']['status']='unknown'
+    put(target,api.POLICY,json.dumps(policy));git(target,'add','.')
+    git(target,'-c','user.name=Regression Fixture','-c','user.email=fixture@example.invalid',
+        'commit','-m','retain opaque target input')
+    before={p.relative_to(source).as_posix():p.read_bytes() for p in (source/'logs').rglob('*') if p.is_file()}
+    result=command(target,'reuse','mixed','--evidence-root',str(source))
+    value=json.loads(result.stdout.splitlines()[-1]);assert value.get('status')=='review-required',value
+    state=api.read_json(target/value['run'])
+    assert state['metrics']['process_starts']==2 and state['metrics']['reused_claims']==2
+    for oid,item in state['claims'].items():
+        assert item['evidence_state']=='passed'
+        assert item['origin']==('fresh' if state['plan']['obligations'][oid]['selector']==TARGETS[0] else 'reused')
+    assert {p.relative_to(source).as_posix():p.read_bytes() for p in (source/'logs').rglob('*') if p.is_file()}==before
+
+
+def test_cli_external_execution_checks_unselected_source_failures_locally(tmp_path):
+    """ADR-0041: selecting one green never discharges another related owner."""
+    source,target,produced=external_target(tmp_path)
+    other=fixture(tmp_path/'other-owner');feature=other/'tests/test_feature.py'
+    original=feature.read_bytes();feature.write_bytes(original.replace(b'sum([1,2]) == 3',b'sum([1,2]) == 4'))
+    failed=command(other,'clean','failed','--skill','quick-dev')
+    assert json.loads(failed.stdout.splitlines()[-1])['status']=='partial'
+    feature.write_bytes(original)
+    before={str(p):p.read_bytes() for owner in (source,other) for p in (owner/'logs').rglob('*') if p.is_file()}
+    result=command(target,'reuse','mixed-failure','--evidence-root',str(source),'--evidence-root',str(other))
+    value=json.loads(result.stdout.splitlines()[-1]);assert value.get('status')=='partial',value
+    state=api.read_json(target/value['run'])
+    assert state['metrics']['process_starts']==0 and state['metrics']['reused_claims']==2
+    for oid,item in state['claims'].items():
+        assert item['evidence_state']==('incomplete' if state['plan']['obligations'][oid]['selector']==TARGETS[1] else 'passed')
+    assert {str(p):p.read_bytes() for owner in (source,other) for p in (owner/'logs').rglob('*') if p.is_file()}==before
+
+
+def test_cli_review_keeps_native_source_domain_after_plan_metadata_is_changed(tmp_path):
+    """ADR-0041: display/discovery metadata cannot shrink the native input domain."""
+    source,target,produced=external_target(tmp_path)
+    other=fixture(tmp_path/'other-owner')
+    result=command(target,'reuse','original-domain','--evidence-root',str(source),'--evidence-root',str(other))
+    value=json.loads(result.stdout.splitlines()[-1]);assert value.get('status')=='review-required',value
+    state=api.read_json(target/value['run'])
+    assert set(state['plan']['reuse_evidence_roots'])=={str(source),str(other)}
+    feature=other/'tests/test_feature.py';original=feature.read_bytes()
+    feature.write_bytes(original.replace(b'sum([1,2]) == 3',b'sum([1,2]) == 4'))
+    failed=command(other,'clean','later-failure','--skill','quick-dev')
+    assert json.loads(failed.stdout.splitlines()[-1])['status']=='partial'
+    feature.write_bytes(original)
+    # Controlled metadata tampering: leave the actual native domain intact.
+    proposed=api.read_json(target/'logs/original-domain/orchestration-plan.json')
+    proposed['evidence_roots']=[s for s in proposed['evidence_roots'] if s['root']!=str(other)]
+    proposed['plan_id']=api.digest(api.wire({k:v for k,v in proposed.items() if k!='plan_id'}))
+    put(target,'logs/original-domain/orchestration-plan.json',json.dumps(proposed))
+    value['plan_id']=proposed['plan_id']
+    result_path=target/'logs/original-domain/orchestration-result.json'
+    result_path.write_bytes(api.wire(value))
+    assessment={'schema':orchestrator.REVIEW,'authorizes':[],'plan_id':value['plan_id'],
+        'result_sha256':api.digest(result_path.read_bytes()),'git_head':value['git']['head'],
+        'decision':'accept-candidate','reviewer':{'kind':'llm','model':'controlled-fixture',
+            'run_reference':'tamper-fixture-only'},'rationale':'A fixture record cannot waive the original native domain.',
+        'obligations':sorted(state['plan']['obligations'])}
+    put(target,'logs/review.json',json.dumps(assessment))
+    checked=invoke(target,'orchestrate-review','--result','logs/original-domain/orchestration-result.json',
+        '--review','logs/review.json')
+    assert checked.returncode==1 and json.loads(checked.stdout)['status']=='blocked'

@@ -120,6 +120,42 @@ def readonly_evidence_roots(api,root,locations):
     return [roots[name] for name in sorted(roots)]
 
 
+EXTERNAL_REFERENCE='toolchain.regression-external-attempt-reference.v1'
+
+
+def original_reference(api,root,reference):
+    """Resolve provenance, never relocate or rewrite an original native proof."""
+    if reference.get('schema')!=EXTERNAL_REFERENCE:return Path(root),reference
+    if (set(reference)!={'schema','source_root','reference'}
+            or not isinstance(reference['source_root'],str)
+            or not Path(reference['source_root']).is_absolute()
+            or not isinstance(reference['reference'],dict)
+            or reference['reference'].get('schema')==EXTERNAL_REFERENCE):
+        api.fail('regression-external-reference-shape')
+    sources=readonly_evidence_roots(api,Path(root),[reference['source_root']])
+    producer=sources[0][0] if sources else Path(root).resolve()
+    if str(producer)!=reference['source_root']:api.fail('regression-external-reference-root')
+    return producer,reference['reference']
+
+
+def external_claim(api,root,coverage,obligation,reference,*,live):
+    import skill_baseline_evidence as evidence
+    from skill_baseline_continuation import verify_lineage_claim
+    if coverage.get('execution_policy',{}).get('mode')!='reuse':
+        api.fail('regression-external-reference-reuse-only')
+    producer,original=original_reference(api,root,reference)
+    current=obligation['input_contract']
+    if live:
+        group=next(g for g in coverage['physical_groups'].values() if obligation['obligation_id'] in g['members'])
+        current=evidence.input_contract(api,root,group['row'])
+    if not current['complete']:api.fail('regression-external-reference-incomplete-inputs')
+    guard_reuse_history(api,root,obligation)
+    guard_reuse_history(api,producer,obligation)
+    item=evidence.claim(api,producer,coverage,{**obligation,'input_contract':current},original,live=False)
+    verify_lineage_claim(api,producer,obligation,item)
+    return {**item,'attempt':reference,'references':[reference],'historical_evidence_root':str(producer)}
+
+
 def applicable(api,root,coverage,obligation,references,*,source_root=None):
     import skill_baseline_evidence as evidence
     from skill_baseline_continuation import verify_lineage_claim
@@ -132,11 +168,12 @@ def applicable(api,root,coverage,obligation,references,*,source_root=None):
     rejected=[]
     for reference in references:
         try:
-            item=evidence.claim(api,producer,coverage,obligation,reference,live=not external)
+            selected=({'schema':EXTERNAL_REFERENCE,'source_root':str(producer),'reference':reference}
+                if external else reference)
+            item=evidence.claim(api,root,coverage,obligation,selected,live=not external)
             if item['evidence_state']!='passed':
                 rejected.extend(item['reasons']);continue
-            verify_lineage_claim(api,producer,obligation,item)
-            if external:item={**item,'historical_evidence_root':str(producer)}
+            verify_lineage_claim(api,root,obligation,item)
             return item,sorted(set(rejected))
         except (ValueError,OSError,KeyError,TypeError) as error:rejected.append(str(error))
     return None,sorted(set(rejected))
@@ -150,7 +187,8 @@ def plan(api,root,names,selectors=None,*,mode='reuse',workers=3,batch=True,sourc
     external=readonly_evidence_roots(api,root,evidence_roots)
     selected_cycle=current_cycle(api,root,cycle) if cycle else None
     policy={'schema':POLICY,'mode':mode,'consumer_order':names}
-    coverage=evidence.plan(api,root,names,selectors,workers=workers,batch=batch,execution_policy=policy,verification_cycle=selected_cycle)
+    coverage=evidence.plan(api,root,names,selectors,workers=workers,batch=batch,execution_policy=policy,verification_cycle=selected_cycle,
+        reuse_evidence_roots=[producer for producer,_ in external])
     target_ids={o['target_id'] for o in coverage['obligations'].values()}
     references={};sources=[];problems={}
     contexts=[(root,None),*external]
@@ -213,7 +251,8 @@ def plan(api,root,names,selectors=None,*,mode='reuse',workers=3,batch=True,sourc
             if any(coverage['obligations'][oid]['consumer']==selected for oid in g['members']))
     if policy['consumer_order']!=order:
         policy={**policy,'consumer_order':order}
-        coverage=evidence.plan(api,root,names,selectors,workers=workers,batch=batch,execution_policy=policy,verification_cycle=selected_cycle)
+        coverage=evidence.plan(api,root,names,selectors,workers=workers,batch=batch,execution_policy=policy,verification_cycle=selected_cycle,
+            reuse_evidence_roots=[producer for producer,_ in external])
     result={'schema':PLAN,'mode':mode,'git':git_state(api,root),'coverage':coverage,'verification_cycle':selected_cycle,
         'sources':sources,'actions':actions,'reusable_claims':accepted,
         'stages':[{'consumer':name,'batch_ids':[b['batch_id'] for b in coverage['batches']
@@ -231,13 +270,13 @@ def plan(api,root,names,selectors=None,*,mode='reuse',workers=3,batch=True,sourc
     return result
 
 
-def run(api,root,names,selectors,out_name,*,mode='reuse',workers=3,batch=True,source_runs=(),new_cycle=None,cycle=None,retry_review=None):
+def run(api,root,names,selectors,out_name,*,mode='reuse',workers=3,batch=True,source_runs=(),new_cycle=None,cycle=None,retry_review=None,evidence_roots=()):
     from skill_baseline_continuation import regression_run
     root=Path(root).resolve()
     checkout=git_state(api,root,require_clean=True)
     if not selectors or bool(new_cycle)==bool(cycle):api.fail('regression-orchestration-explicit-targets-and-cycle-required')
     if retry_review and (mode!='reuse' or not cycle):api.fail('regression-retry-review-requires-current-reuse-cycle')
-    proposed=plan(api,root,names,selectors,mode=mode,workers=workers,batch=batch,source_runs=source_runs,cycle=cycle)
+    proposed=plan(api,root,names,selectors,mode=mode,workers=workers,batch=batch,source_runs=source_runs,cycle=cycle,evidence_roots=evidence_roots)
     if proposed['coverage']['unknown_selectors']:api.fail('regression-orchestration-unknown-selectors')
     if retry_review:
         from skill_baseline_continuation import _reference
@@ -250,7 +289,8 @@ def run(api,root,names,selectors,out_name,*,mode='reuse',workers=3,batch=True,so
     # The owner repeats Git, input, source-claim and lineage checks before IO.
     regression_run(api,root,names,selectors,(out/'native').relative_to(root).as_posix(),
         workers=workers,batch=batch,new_cycle=new_cycle,existing_cycle=cycle,execution_policy=policy,
-        reuse_references=sources,expected_checkout=checkout,retry_review=retry_review)
+        reuse_references=sources,expected_checkout=checkout,retry_review=retry_review,
+        reuse_evidence_roots=[state['root'] for state in proposed.get('evidence_roots',[])])
     return finish_run(api,root,out,proposed,checkout)
 
 
