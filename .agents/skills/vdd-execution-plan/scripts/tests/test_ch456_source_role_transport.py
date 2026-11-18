@@ -14,6 +14,14 @@ if str(SCRIPTS) not in sys.path:
 import semantic_worker_transport_patch as transport
 
 
+@pytest.fixture(autouse=True)
+def private_codex_config(tmp_path: Path, monkeypatch) -> None:
+    # ADR-0041: the mocked backend still builds CLI arguments from a config file.
+    config = tmp_path / "worker-config.toml"
+    config.write_text("", encoding="utf-8")
+    monkeypatch.setattr(transport, "_codex_config_path", lambda: config)
+
+
 @pytest.mark.parametrize("stage", ["v1-FR-1", "v1-source-gap-repair", "v4-atomic-recall", "v4-atomic-recall-schema-repair"])
 def test_source_role_contract_reaches_worker_and_invalidates_old_cache(stage, tmp_path, monkeypatch):
     monkeypatch.syspath_prepend(str(SCRIPTS.parents[3] / "scripts/sc"))

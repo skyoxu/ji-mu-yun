@@ -13,6 +13,14 @@ if str(SCRIPTS) not in sys.path:
 import semantic_worker_transport_patch as transport
 
 
+@pytest.fixture(autouse=True)
+def private_codex_config(tmp_path: Path, monkeypatch) -> None:
+    # ADR-0041: simulated workers use fixture-owned inputs, even when shaping real CLI arguments.
+    config = tmp_path / "worker-config.toml"
+    config.write_text("", encoding="utf-8")
+    monkeypatch.setattr(transport, "_codex_config_path", lambda: config)
+
+
 def test_bounded_trace_preserves_failure_tail() -> None:
     trace = "header\n" + ("prompt" * 100) + "\nerror: invalid output schema keyword uniqueItems"
     bounded = transport._bounded_trace(trace)
