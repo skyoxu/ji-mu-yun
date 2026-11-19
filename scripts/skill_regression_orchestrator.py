@@ -22,6 +22,7 @@ from skill_regression_modes import (git_state,validate_execution_policy,current_
     execution_diagnostics,review,finish_run)
 
 ADMISSION_SUPPLEMENT_OPTION='JIMUYUN_REGRESSION_ADMISSION_SUPPLEMENT'
+COMPOSITION_START_OPTION='JIMUYUN_REGRESSION_COMPOSITION_START'
 
 # ADR-0041: a maintainer-authorized allowance for precisely one VDD attempt.
 _VDD_SUPPLEMENT_APPROVAL={
@@ -730,9 +731,57 @@ def verify_composition_generation(api,root,location,state):
         location,state=parent_location,prior
 
 
+def _composition_selection(api,plan_,wanted,retained):
+    from skill_baseline_continuation import _scope_overlaps
+    selected=set(wanted)
+    obligations=plan_['obligations']
+    groups={gid:g for gid,g in plan_['physical_groups'].items() if selected.intersection(g['members'])}
+    targets=[g['selector'] for g in groups.values()]
+    def overlaps(a,b):
+        return _scope_overlaps(a,b) or a.startswith(b+'[') or b.startswith(a+'[')
+    if (not selected or len(selected)!=len(wanted) or selected!={oid for g in groups.values() for oid in g['members']}
+            or selected&retained or any(not obligations[k]['required'] or obligations[k]['execution_context'] for k in selected)
+            or any(overlaps(a,b) for i,a in enumerate(targets) for b in targets[i+1:])
+            or any(overlaps(target,obligations[k]['selector']) for target in targets for k in retained)):
+        api.fail('regression-composition-continuation-scope')
+    return sorted(groups)
+
+
+def validate_composition_retained(api,root,plan_,claims,origin):
+    import skill_baseline_evidence as evidence
+    from skill_baseline_continuation import verify_lineage_claim
+    roots=readonly_evidence_roots(api,root,plan_.get('reuse_evidence_roots',[]))
+    for oid,item in sorted(claims.items()):
+        obligation=plan_['obligations'][oid]
+        source=original_reference(api,root,item['attempt'])[0]
+        for producer,_ in roots:
+            guard_related_root(api,root,producer,obligation,selected_source=source,
+                admission_supplement=plan_.get('admission_supplement'))
+        if evidence.claim(api,root,plan_,obligation,item['attempt'],current_run=origin,live=True)!=item:
+            api.fail('regression-composition-retained-proof-drift:'+oid)
+        verify_lineage_claim(api,root,obligation,item)
+
+
+def _composition_start(api,root,names,proposed,request):
+    import skill_baseline_evidence as evidence
+    coverage=proposed['coverage']
+    expected={row['selector'] for row in evidence.catalog_rows(api,root,sorted(names))}
+    if (not isinstance(request,dict) or set(request)!={'plan_id','obligations'}
+            or request['plan_id']!=proposed['plan_id']
+            or set(coverage['requested_selectors'])!=expected):
+        api.fail('regression-composition-start-plan-binding')
+    retained=proposed['reusable_claims']
+    groups=_composition_selection(api,coverage,request['obligations'],retained.keys())
+    if (len(groups)!=1 or not set(groups)<={gid for entry in coverage['batches'] for gid in entry['groups']}
+            or any(proposed['actions'][oid]['action']!='execute' for oid in request['obligations'])):
+        api.fail('regression-composition-start-selection-not-dispatchable')
+    return {'coverage_request_id':coverage['coverage_request_id'],'plan_id':proposed['plan_id'],
+        'groups':groups,'retained':retained}
+
+
 def _composition_parent(api,root,checkout,names,location,wanted):
     import skill_baseline_evidence as evidence
-    from skill_baseline_continuation import _reference,_run_read,_scope_overlaps,verify_lineage_claim
+    from skill_baseline_continuation import _reference,_run_read
     from skill_regression_modes import current_cycle
     file=api.path(root,location)
     run=_run_read(api,root,location)
@@ -768,27 +817,9 @@ def _composition_parent(api,root,checkout,names,location,wanted):
     _composition_attempts(api,root,run,location)
     if evidence.read_candidate(api,root,run['candidate_ref'])!=api.candidate(root,names):
         api.fail('regression-composition-candidate-drift')
-    selected=set(wanted)
-    obligations=plan_['obligations']
-    retained={oid for oid,c in run['claims'].items() if c['evidence_state']=='passed'}
-    groups={gid:g for gid,g in plan_['physical_groups'].items() if selected.intersection(g['members'])}
-    targets=[g['selector'] for g in groups.values()]
-    if (not selected or len(selected)!=len(wanted) or selected!={oid for g in groups.values() for oid in g['members']}
-            or selected&retained or any(not obligations[k]['required'] or obligations[k]['execution_context'] for k in selected)
-            or any(_scope_overlaps(a,b) for i,a in enumerate(targets) for b in targets[i+1:])
-            or any(_scope_overlaps(target,obligations[k]['selector']) for target in targets for k in retained)):
-        api.fail('regression-composition-continuation-scope')
-    roots=readonly_evidence_roots(api,root,plan_.get('reuse_evidence_roots',[]))
-    for oid in sorted(retained):
-        item=run['claims'][oid]
-        obligation=obligations[oid]
-        source=original_reference(api,root,item['attempt'])[0]
-        for producer,_ in roots:
-            guard_related_root(api,root,producer,obligation,selected_source=source,
-                admission_supplement=plan_.get('admission_supplement'))
-        if evidence.claim(api,root,plan_,obligation,item['attempt'],current_run=origin,live=True)!=item:
-            api.fail('regression-composition-retained-proof-drift:'+oid)
-        verify_lineage_claim(api,root,obligation,item)
+    retained={oid:c for oid,c in run['claims'].items() if c['evidence_state']=='passed'}
+    groups=_composition_selection(api,plan_,wanted,retained.keys())
+    validate_composition_retained(api,root,plan_,retained,origin)
     marker={'schema':'toolchain.regression-composition-continuation.v1','generation':number,
         'parent':_reference(api,root,file),'parent_result':_reference(api,root,result_path),
         'run':(destination/'native/run.json').relative_to(root).as_posix(),'run_id':run['run_id'],
@@ -804,6 +835,13 @@ def run(api,root,names,selectors,out_name,*,mode='reuse',workers=3,batch=True,so
     from skill_baseline_continuation import regression_control,regression_run,regression_status
     from skill_baseline_scheduler import ADMISSION_SUPPLEMENT, REUSE_RECEIPT_CHECK
     request=os.environ.pop(ADMISSION_SUPPLEMENT_OPTION,None)
+    start_request=os.environ.pop(COMPOSITION_START_OPTION,None)
+    seed=None
+    if start_request is not None:
+        if (mode!='reuse' or workers!=1 or batch or not new_cycle
+                or any((cycle,retry_review,resume_from,request))):
+            api.fail('regression-composition-start-options')
+        stop_on_invalid_receipt=True
     if request is not None:
         if mode!='reuse' or workers!=1 or batch or not new_cycle or cycle or retry_review:
             api.fail('regression-admission-supplement-requires-serial-fresh-cycle')
@@ -835,6 +873,8 @@ def run(api,root,names,selectors,out_name,*,mode='reuse',workers=3,batch=True,so
         if out.is_relative_to(root/COMPOSITION_GENERATIONS):
             api.fail('regression-composition-output-reserved')
     if proposed['coverage']['unknown_selectors']:api.fail('regression-orchestration-unknown-selectors')
+    if start_request is not None:
+        seed=_composition_start(api,root,names,proposed,json.loads(start_request))
     if retry_review:
         from skill_baseline_continuation import _reference
         proposed['retry_review']=_reference(api,root,api.path(root,retry_review))
@@ -878,7 +918,7 @@ def run(api,root,names,selectors,out_name,*,mode='reuse',workers=3,batch=True,so
             workers=workers,batch=batch,new_cycle=new_cycle,existing_cycle=cycle,execution_policy=policy,
             reuse_references=sources,expected_checkout=checkout,retry_review=retry_review,
             reuse_evidence_roots=[state['root'] for state in proposed.get('evidence_roots',[])],
-            composition_continuation=continuation)
+            composition_continuation=continuation,composition_start=seed)
     finally:
         ADMISSION_SUPPLEMENT.reset(supplement_token)
         REUSE_RECEIPT_CHECK.reset(token)
@@ -1564,6 +1604,16 @@ def main():
     impact=None
     supplement=None
     flags={arg.split('=',1)[0] for arg in argv[1:]}
+    start=None
+    if flags & {'--start-obligation','--expected-plan-id'}:
+        import argparse
+        options=argparse.ArgumentParser(add_help=False,allow_abbrev=False)
+        options.add_argument('--start-obligation',action='append',required=True)
+        options.add_argument('--expected-plan-id',required=True)
+        if argv[0]!='run' or flags & {'--parent-root','--parent-run','--obligation','--resume-from'}:
+            options.error('Scoped start requires a new reuse composition')
+        start,remaining=options.parse_known_args(argv[1:])
+        argv=[argv[0],*remaining]
     if flags & {'--parent-root','--parent-run','--current-run','--obligation'}:
         parser = _supplement_options('skill_regression_orchestrator.py '+argv[0],
             add_help=False,dispatch=argv[0]=='run')
@@ -1595,6 +1645,9 @@ def main():
     if supplement:
         options=json.dumps({k:v for k,v in vars(supplement).items() if v is not None},sort_keys=True)
         return subprocess.run(command,shell=False,env={**os.environ,ADMISSION_SUPPLEMENT_OPTION:options}).returncode
+    if start:
+        options=json.dumps({'plan_id':start.expected_plan_id,'obligations':start.start_obligation},sort_keys=True)
+        return subprocess.run(command,shell=False,env={**os.environ,COMPOSITION_START_OPTION:options}).returncode
     return subprocess.run(command,shell=False).returncode
 
 

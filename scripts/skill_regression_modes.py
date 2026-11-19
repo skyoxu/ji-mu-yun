@@ -284,6 +284,9 @@ def finish_run(api,root,out,proposed,checkout):
         'native_state':state['state'],'native_terminal_reason':state['terminal_reason'],
         'review_mode':'llm','execution_diagnostics':execution_diagnostics(api,root,state),'authorizes':[]}
     if proposed.get('decision_mode')=='deterministic':result['decision_mode']='deterministic'
+    if state.get('composition_start'):
+        result['scoped_start']={**state['composition_start'],
+            'native_starts':state['process_owner'].get('processes_started')}
     api.atomic(out/'orchestration-result.json',result);return result
 
 

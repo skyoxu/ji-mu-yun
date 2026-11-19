@@ -992,12 +992,25 @@ def verify_coverage(api, root, value, enrolled, *, live=True):
         required_then={k:o for k,o in obligations.items() if o['required']}
         if required_now!=required_then or current.get('same_run_sources')!=plan_.get('same_run_sources'):
             api.fail('regression-current-inputs-changed')
+    adopted=value.get('adopted_lineages',{})
+    if not isinstance(adopted,dict) or not adopted.keys()<=value['claims'].keys():
+        api.fail('regression-adopted-lineage-scope')
+    cycle=current_run.get('verification_cycle')
+    composed=plan_.get('execution_policy',{}).get('mode')=='reuse'
     for oid,item in value['claims'].items():
+        if oid in adopted or (live and composed) or adopted:
+            alternate=False
+            if composed and cycle and item['origin']=='reused' and not item['attempt'].get('schema'):
+                source=verify_attempt(api,root,item['attempt'])['binding'].get('verification_cycle')
+                alternate=source is not None and source!=cycle
+            if alternate!=(oid in adopted) or (oid in adopted and not isinstance(adopted[oid],dict)):
+                api.fail('regression-adopted-lineage-scope')
         actual=claim(api,root,plan_,obligations[oid],item['attempt'],current_run=current_run,live=live)
         if actual!=item or actual['evidence_state']!='passed':api.fail('regression-claim-invalid:'+oid)
         from skill_baseline_continuation import verify_lineage_claim
         verify_lineage_claim(api,root,obligations[oid],item,live=live,
             sealed=None if live else value['lineages'][obligations[oid]['target_id']],
+            sealed_origin=adopted.get(oid),
             separate_members=plan_.get('execution_policy',{}).get('mode')=='fresh-shared')
     return value
 

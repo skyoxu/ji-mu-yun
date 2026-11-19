@@ -1040,13 +1040,16 @@ def _legacy_success_owner_guard(api,root,obligation,item):
         if 'active_attempt' in bank or (bank.get('failures') and not link.get('resolved_by_original_owner')):
             api.fail('legacy-success-related-failure-or-reservation')
 
-def _verify_lineage_budgets(api,root,history,target_id,*,live=True):
+def _verify_lineage_budgets(api,root,history,target_id,*,live=True,required_cycle=None):
     """Verify original chains without granting reuse or closing a failure."""
     rows=history['attempts'];legacy=history.get('legacy_origin');original=None
     folded={legacy['bank_key']:legacy['base_banks'][legacy['bank_key']]} if legacy else {}
     for row in rows:
         _require_authenticated_attempt(api,row)
         original=evidence.verify_attempt(api,root,row['reference'])
+        if required_cycle is not None and (original['binding'].get('verification_cycle')!=required_cycle
+                or original['binding'].get('producer_root')!=str(root)):
+            api.fail('regression-adopted-lineage-cycle')
         if row['attempt_id']!=original['binding']['attempt_id']:api.fail('regression-lineage-attempt-binding')
         group=next((g for g in original['groups'].values() if g['row']['target_id']==target_id),None)
         if group is None or row['state']!=('incomplete' if not evidence.group_inputs_stable(original,group['group_id']) else original['projections'][group['group_id']]['evidence_state']):
@@ -1071,7 +1074,7 @@ def _verify_lineage_budgets(api,root,history,target_id,*,live=True):
     return original
 
 
-def verify_lineage_claim(api, root, obligation, item, *, live=True, sealed=None,separate_members=False):
+def verify_lineage_claim(api, root, obligation, item, *, live=True, sealed=None,sealed_origin=None,separate_members=False):
     """A later failure/unknown beats an earlier green; no candidate reset."""
     if item['attempt'].get('schema')=='toolchain.regression-external-attempt-reference.v1':
         from skill_regression_orchestrator import original_reference,guard_reuse_history
@@ -1086,14 +1089,31 @@ def verify_lineage_claim(api, root, obligation, item, *, live=True, sealed=None,
         guard_linked_failures(api,root,obligation.get('selector'),obligation['target_id'])
     legacy_success=item['attempt'].get('schema')==evidence.LEGACY_SUCCESS_REFERENCE
     if legacy_success and live:_legacy_success_owner_guard(api,root,obligation,item)
-    history=_lineage(api,root,obligation['target_id'],cycle) if sealed is None else sealed
+    if sealed_origin is not None:
+        from skill_regression_modes import current_cycle
+        if (not isinstance(sealed_origin,dict) or
+                set(sealed_origin)!={'cycle','target_id','attempt','attempt_id','lineage'}
+                or not cycle or sealed_origin['cycle']!=cycle or current_cycle(api,root,cycle['id'])!=cycle
+                or native['binding'].get('producer_root')!=str(root)
+                or sealed_origin['target_id']!=obligation['target_id']
+                or sealed_origin['attempt']!=item['attempt'] or sealed_origin['attempt_id']!=item['attempt_id']):
+            api.fail('regression-adopted-lineage-binding')
+        history=sealed_origin['lineage']
+        if (not isinstance(history,dict) or history.get('target_id')!=obligation['target_id']
+                or not any(row.get('attempt_id')==item['attempt_id'] and row.get('reference')==item['attempt']
+                           for row in history.get('attempts',[]))
+                or (live and _lineage(api,root,obligation['target_id'],cycle)!=history)):
+            api.fail('regression-adopted-lineage-proof')
+    else:
+        history=_lineage(api,root,obligation['target_id'],cycle) if sealed is None else sealed
     rows=history['attempts']
     legacy=history.get('legacy_origin')
     if legacy:
         from skill_baseline_native_bridge import verify, idle
         verify(api,root,legacy)
         if live:idle(api,root,legacy)
-    original=_verify_lineage_budgets(api,root,history,obligation['target_id'],live=live)
+    original=_verify_lineage_budgets(api,root,history,obligation['target_id'],live=live,
+        required_cycle=cycle if sealed_origin is not None else None)
     if separate_members and cycle and cycle.get('budget_unit')=='obligation-group.v1' and any(
             row['state']!='passed' for row in rows):
         member=item.get('equivalent_source_obligation',obligation['obligation_id'])
@@ -1219,13 +1239,18 @@ def _finalize_coordinator(api,root,out,state):
 def regression_run(api, root, names, selectors, out_name, *, resume_from=None, workers=3,
                    batch=True, retry_review=None, fresh_baseline=False, new_cycle=None,
                    execution_policy=None, reuse_references=None, expected_checkout=None, existing_cycle=None,
-                   reuse_evidence_roots=(), composition_continuation=None):
+                   reuse_evidence_roots=(), composition_continuation=None, composition_start=None):
     """Single coordinator writer; ordinary controls never require an LLM."""
     from contextlib import ExitStack
     from skill_baseline_scheduler import LEASES, budget_lease, execute, inherit_owner_leases
     root=Path(root)
     mode=(execution_policy or {}).get('mode')
     composition=composition_continuation
+    seed=composition_start
+    scoped=composition or seed
+    if seed and (mode!='reuse' or workers!=1 or batch or not new_cycle or
+                 any((composition,resume_from,existing_cycle,retry_review))):
+        api.fail('regression-composition-start-options')
     if composition and (mode!='reuse' or workers!=1 or batch or resume_from or new_cycle
                         or existing_cycle or retry_review or reuse_references):
         api.fail('regression-composition-continuation-options')
@@ -1252,15 +1277,23 @@ def regression_run(api, root, names, selectors, out_name, *, resume_from=None, w
     if composition:
         saved=composition['run']
         plan_=saved['plan']
-        selected_groups={gid:plan_['physical_groups'][gid] for gid in composition['marker']['groups']}
-        chosen={oid for group in selected_groups.values() for oid in group['members']}
     else:
         plan_=evidence.plan(api,root,names,selectors,workers=workers,batch=batch,execution_policy=execution_policy,
             verification_cycle=selected_cycle,reuse_evidence_roots=reuse_evidence_roots)
+    if scoped:
+        scoped_groups=composition['marker']['groups'] if composition else seed['groups']
+        selected_groups={gid:plan_['physical_groups'][gid] for gid in scoped_groups}
+        chosen={oid for group in selected_groups.values() for oid in group['members']}
+    if seed:
+        if (plan_['coverage_request_id']!=seed['coverage_request_id']
+                or {oid:c['attempt'] for oid,c in seed['retained'].items()}!=(reuse_references or {})):
+            api.fail('regression-composition-start-plan-drift')
+        from skill_regression_orchestrator import validate_composition_retained
+        validate_composition_retained(api,root,plan_,seed['retained'],None)
     launch_preflight=None
     if execution_policy is not None:
         fresh_selectors=sorted({o['selector'] for oid,o in plan_['obligations'].items()
-            if (oid in chosen if composition else oid not in (reuse_references or {}))})
+            if (oid in chosen if scoped else oid not in (reuse_references or {}))})
         if execution_policy['mode']=='clean' or fresh_selectors:
             from skill_regression_modes import require_ready
             launch_preflight=require_ready(api,root,names,fresh_selectors or selectors)
@@ -1314,7 +1347,8 @@ def regression_run(api, root, names, selectors, out_name, *, resume_from=None, w
         claims={oid:claim for oid,claim in saved['claims'].items() if oid not in chosen}
         claims.update({oid:evidence.unavailable_claim(api,plan_['obligations'][oid]) for oid in chosen
             if evidence.inputs_unavailable(api,plan_['obligations'][oid]['input_contract'])})
-    groups=selected_groups if composition else plan_['physical_groups']
+    if seed:claims.update(seed['retained'])
+    groups=selected_groups if scoped else plan_['physical_groups']
     new_attempts=[];physical_observations=[];authenticated_attempts=[]
     state={'schema':evidence.RUN,'run_id':run_id,'state':'planned','terminal_reason':None,'fresh_baseline':fresh_baseline,'verification_cycle':cycle,
         'plan':plan_,'candidate_ref':candidate_ref,'predecessor':pointer,
@@ -1322,6 +1356,8 @@ def regression_run(api, root, names, selectors, out_name, *, resume_from=None, w
         'claims':claims,'attempts':new_attempts,'process_owner':{'pid':os.getpid(),'state':'not-started','processes_started':0},
         'notifications':{'delivery':'not-configured','fallback_interval_seconds':300,'ready_event_id':None},
         'upload':{'status':'not-applicable','reason':'No upload chain exists'},'authorizes':[]}
+    if seed:
+        state['composition_start']={key:seed[key] for key in ('plan_id','coverage_request_id','groups')}
     control_timing={'run_state_write_seconds':0.0,'result_processing_inclusive_seconds':0.0,
                     'attempt_and_lineage_inclusive_seconds':0.0,
                     'observer_seconds':0.0}
@@ -1438,7 +1474,7 @@ def regression_run(api, root, names, selectors, out_name, *, resume_from=None, w
             except (ValueError,OSError,KeyError,TypeError) as error:
                 block(group['group_id'],str(error));blocked_tids.add(tid);continue
         for oid,obligation in plan_['obligations'].items():
-            if composition or oid in claims or obligation['execution_context'] or obligation['target_id'] in blocked_tids:continue
+            if scoped or oid in claims or obligation['execution_context'] or obligation['target_id'] in blocked_tids:continue
             lineage=lineages[obligation['target_id']]
             if oid in (reuse_references or {}):
                 item=evidence.claim(api,root,plan_,obligation,reuse_references[oid],live=True)
@@ -1752,7 +1788,7 @@ def regression_run(api, root, names, selectors, out_name, *, resume_from=None, w
             started=time.monotonic()
             try:regression_observe(api,root,(out/'run.json').relative_to(root).as_posix(),trigger)
             finally:control_timing['observer_seconds']+=time.monotonic()-started
-        if composition and {gid for job in jobs for gid in job['groups']}!=set(groups):
+        if scoped and {gid for job in jobs for gid in job['groups']}!=set(groups):
             # Do not send a later job if an earlier requested group could not
             # reach trusted dispatch preparation.
             regression_control(api,root,(out/'run.json').relative_to(root).as_posix(),'pause')
@@ -1807,9 +1843,11 @@ def _ready_measurement(api,root,out,enrolled,pointer,plan_,claims):
     """ADR-0041: assemble verified coverage without publication or execution."""
     if plan_['unknown_selectors']:return
     required={k:v for k,v in claims.items() if plan_['obligations'][k]['required']}
+    origin=_reference(api,root,out/'run-origin.json')
+    cycle=_read(api,root,origin).get('verification_cycle')
     coverage={'schema':evidence.COVERAGE,'plan':plan_,'candidate_sha256':api.digest(api.wire(enrolled)),
-        'run_origin':_reference(api,root,out/'run-origin.json'),'policy':api.policy(root),'claims':required,
-        'lineages':{tid:_lineage(api,root,tid,_read(api,root,_reference(api,root,out/'run-origin.json')).get('verification_cycle')) for tid in {o['target_id'] for o in plan_['obligations'].values() if o['required']}},
+        'run_origin':origin,'policy':api.policy(root),'claims':required,
+        'lineages':{tid:_lineage(api,root,tid,cycle) for tid in {o['target_id'] for o in plan_['obligations'].values() if o['required']}},
         'authorizes':[]}
     domain=evidence.required_targets(api,root,enrolled,coverage['policy'])
     all_targets={(n,t) for n,targets in domain.items() for t in targets}
@@ -1817,6 +1855,16 @@ def _ready_measurement(api,root,out,enrolled,pointer,plan_,claims):
     if not all_targets<=scoped or set(required)!={k for k,o in plan_['obligations'].items() if o['required']}:
         return
     if not all(c['evidence_state']=='passed' for c in required.values()):return
+    if cycle and plan_.get('execution_policy',{}).get('mode')=='reuse':
+        adopted={}
+        for oid,item in required.items():
+            if item['origin']!='reused' or item['attempt'].get('schema'):continue
+            source=evidence.verify_attempt(api,root,item['attempt'])['binding'].get('verification_cycle')
+            if source is None or source==cycle:continue
+            target=plan_['obligations'][oid]['target_id']
+            adopted[oid]={'cycle':source,'target_id':target,'attempt':item['attempt'],'attempt_id':item['attempt_id'],
+                'lineage':_lineage(api,root,target,source)}
+        if adopted:coverage['adopted_lineages']=adopted
     evidence.verify_coverage(api,root,coverage,enrolled)
     if enrolled!=api.candidate(root,list(enrolled['skills'])) or (pointer!=api.current(root) and not _published_run(api,root,out,enrolled)):
         api.fail('regression-current-identity-changed-before-measurement')
