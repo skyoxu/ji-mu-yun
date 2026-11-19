@@ -69,6 +69,30 @@ def test_clean_plan_keeps_each_consumer_and_legacy_plan_identity(tmp_path):
         clean_plan(api,root,['quick-dev','vdd'],TARGETS,source_runs=['missing'])
 
 
+def test_fresh_shared_composable_preflight_reports_all_blockers_before_execution(tmp_path):
+    """ADR-0041: fresh sharing can collect composable proof, without guessing inputs."""
+    root=fixture(tmp_path/'repo')
+    policy=api.read_json(root/api.POLICY)
+    for row in policy['catalog']['targets']:
+        row['environment_profile']['status']='unknown'
+    put(root,api.POLICY,json.dumps(policy))
+    flags=['--mode','fresh-shared','--require-composable-inputs','--skill','quick-dev',
+           '--target',TARGETS[0],'--target',TARGETS[1]]
+    planned=invoke(root,'orchestrate-plan',*flags)
+    started=invoke(root,'orchestrate-run',*flags,'--new-cycle','must-not-start','--out','logs/must-not-start')
+    for command in (planned,started):
+        assert command.returncode==1,command.stdout+command.stderr
+        result=json.loads(command.stdout)
+        assert result['reason']=='SKILL_ADMISSION:regression-composable-inputs-required'
+        report=result['preflight']
+        assert report['mode']=='fresh-shared' and report['authorizes']==[]
+        assert {item['selector'] for item in report['issues']}==set(TARGETS)
+        assert all(item['consumer']=='quick-dev' and 'unknown-environment' in item['reasons']
+                   for item in report['issues'])
+    assert not (root/'logs/must-not-start').exists()
+    assert not (root/'logs/skill-regression-cycles/must-not-start').exists()
+
+
 def test_consumer_order_is_derived_from_sharing_without_named_priority(tmp_path):
     root=fixture(tmp_path/'repo')
     p=api.read_json(root/api.POLICY)

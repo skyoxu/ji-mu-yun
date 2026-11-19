@@ -2427,12 +2427,12 @@ def main():
     parser.add_argument('--review', help='Bound LLM candidate-result review under logs/.')
     parser.add_argument('--interruption-recovery', help='Original quarantined interruption receipt for one isolated clean successor.')
     parser.add_argument('--require-composable-inputs', action='store_true',
-        help='For clean evidence collection, refuse incomplete input contracts before running tests.')
+        help='For clean or fresh-shared evidence collection, refuse incomplete input contracts before running tests.')
     args = parser.parse_args()
     try:
         if args.require_composable_inputs and (args.action not in {'orchestrate-plan','orchestrate-run'}
-                or (args.mode or 'clean')!='clean' or args.interruption_recovery):
-            fail('regression-composable-inputs-clean-collection-only')
+                or (args.mode or 'clean') not in {'clean','fresh-shared'} or args.interruption_recovery):
+            fail('regression-composable-inputs-fresh-collection-only')
         composable={'require_composable_inputs':True} if args.require_composable_inputs else {}
         if args.interruption_recovery and (args.action!='orchestrate-run' or (args.mode or 'clean')!='clean'):
             fail('regression-interruption-recovery-clean-run-only')

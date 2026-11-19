@@ -249,11 +249,14 @@ def clean_plan(api,root,names,selectors=None,*,workers=3,batch=True,source_runs=
     if require_composable_inputs:
         if coverage['unknown_selectors']:
             api.fail('regression-orchestration-unknown-selectors')
-        for obligation in coverage['obligations'].values():
-            contract=obligation['input_contract']
-            if not contract['complete'] or obligation['execution_context']:
-                reasons=contract['reasons'] or ['unsupported-execution-context']
-                api.fail('regression-composable-inputs-required:'+obligation['selector']+':'+','.join(reasons))
+        issues=[{'selector':o['selector'],'consumer':o['consumer'],
+            'reasons':sorted(set(o['input_contract']['reasons']) |
+                ({'unsupported-execution-context'} if o['execution_context'] else set()))}
+            for o in coverage['obligations'].values() if not o['input_contract']['complete'] or o['execution_context']]
+        if issues:
+            raise PreflightFailure({'schema':'toolchain.regression-composable-input-preflight.v1',
+                'status':'blocked','mode':mode,'issues':issues,'authorizes':[]},
+                reason='regression-composable-inputs-required')
     result={'schema':PLAN,'mode':mode,'git':git_state(api,root),'coverage':coverage,'verification_cycle':None,
         'sources':[],'actions':{oid:{'action':'unavailable' if evidence.inputs_unavailable(api,o['input_contract']) else
             'blocked' if o['execution_context'] else 'execute-or-same-run-reuse' if oid in coverage.get('same_run_sources',{})
@@ -304,9 +307,9 @@ run=clean_run
 SCHEMA='toolchain.regression-launch-preflight.v1'
 
 class PreflightFailure(ValueError):
-    def __init__(self,report):
+    def __init__(self,report,*,reason='regression-launch-preflight-failed'):
         self.preflight=report
-        super().__init__('SKILL_ADMISSION:regression-launch-preflight-failed')
+        super().__init__('SKILL_ADMISSION:'+reason)
 
 def _capture(command,root,environment,*,input_data=None,binary=False,stdout_limit=None):
     from sc.skill_replay_runtime import start_owned,close_owned

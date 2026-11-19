@@ -3462,7 +3462,7 @@
       "implementation": [
         {
           "path": "scripts/skill_baseline.py",
-          "sha256": "038973a2c434352cc0cb3382a9b533c502154f3e9e53a94785e6f0e0d8961069"
+          "sha256": "757261e51d41701e5d55acf4adcdaf3a1ddc14766a7f6b97c67259c686404b82"
         },
         {
           "path": "scripts/vdd/compile_plan.py",
@@ -3610,31 +3610,31 @@
           "function": "fingerprint",
           "line": 403,
           "path": "scripts/skill_baseline.py",
-          "sha256": "038973a2c434352cc0cb3382a9b533c502154f3e9e53a94785e6f0e0d8961069"
+          "sha256": "757261e51d41701e5d55acf4adcdaf3a1ddc14766a7f6b97c67259c686404b82"
         },
         {
           "function": "validation_snapshot",
           "line": 346,
           "path": "scripts/skill_baseline.py",
-          "sha256": "038973a2c434352cc0cb3382a9b533c502154f3e9e53a94785e6f0e0d8961069"
+          "sha256": "757261e51d41701e5d55acf4adcdaf3a1ddc14766a7f6b97c67259c686404b82"
         },
         {
           "function": "approved",
           "line": 1172,
           "path": "scripts/skill_baseline.py",
-          "sha256": "038973a2c434352cc0cb3382a9b533c502154f3e9e53a94785e6f0e0d8961069"
+          "sha256": "757261e51d41701e5d55acf4adcdaf3a1ddc14766a7f6b97c67259c686404b82"
         },
         {
           "function": "require_runtime_component",
           "line": 576,
           "path": "scripts/skill_baseline.py",
-          "sha256": "038973a2c434352cc0cb3382a9b533c502154f3e9e53a94785e6f0e0d8961069"
+          "sha256": "757261e51d41701e5d55acf4adcdaf3a1ddc14766a7f6b97c67259c686404b82"
         },
         {
           "function": "validate_runtime_component",
           "line": 600,
           "path": "scripts/skill_baseline.py",
-          "sha256": "038973a2c434352cc0cb3382a9b533c502154f3e9e53a94785e6f0e0d8961069"
+          "sha256": "757261e51d41701e5d55acf4adcdaf3a1ddc14766a7f6b97c67259c686404b82"
         },
         {
           "function": "validate_import_closure",
@@ -3778,7 +3778,7 @@
           "function": "TestChannel.serve",
           "line": 1396,
           "path": "scripts/skill_baseline.py",
-          "sha256": "038973a2c434352cc0cb3382a9b533c502154f3e9e53a94785e6f0e0d8961069"
+          "sha256": "757261e51d41701e5d55acf4adcdaf3a1ddc14766a7f6b97c67259c686404b82"
         },
         {
           "path": "scripts/skill_baseline_evidence.py",
@@ -4234,7 +4234,7 @@
         },
         {
           "path": "scripts/skill_baseline.py",
-          "sha256": "038973a2c434352cc0cb3382a9b533c502154f3e9e53a94785e6f0e0d8961069"
+          "sha256": "757261e51d41701e5d55acf4adcdaf3a1ddc14766a7f6b97c67259c686404b82"
         }
       ],
       "intent": "A fresh CI runner tests the complete candidate through the guarded native channel before admission and normal metrics; any required failure stops before admission. No direct full-suite copy-root bypass.",

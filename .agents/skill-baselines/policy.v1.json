@@ -6442,7 +6442,7 @@
       {
         "target_id": "target-0ac2847498626ad5bad9a031f4fdd42f374d38642f6e3a182021e307ba14cbf4",
         "selector": ".agents/skills/vdd-execution-plan/scripts/tests/test_ch456_selector_path_projection.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "selector-path-projection-controlled.v2",
         "actual_owner": "vdd",
         "required_by": [
           "vdd"
@@ -6460,13 +6460,19 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/vdd-execution-plan/scripts/tests/test_ch456_selector_path_projection.py"
           ],
-          "implementation": [],
+          "implementation": [
+            ".agents/skills/vdd-execution-plan/scripts/execution_contract.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_selector_path_projection.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_execution_contract_patch.py"
+          ],
           "fixtures": [],
-          "configuration": [],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -6474,18 +6480,55 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: the selected tests substitute the worker transport and coverage callback. All inspected paths and generated records are inside the private temporary fixture; the active source imports and root collection controls are sealed.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts/tests",
+              "recursive": false,
+              "kind": "python"
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "selector-path-projection-controlled-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "reason": "ADR-0041: bind the actual controlled interpreter, its pytest dependency closure and observed startup; the fixture does not call external tools or services."
         },
         "resource_keys": [],
         "isolation": {
-          "mode": "existing-native-unit",
-          "state_completeness": "unknown",
-          "unknown_targets": "global-serial-barrier"
+          "mode": "owned-native-private-fixture",
+          "state_completeness": "complete",
+          "parallel_safe": false,
+          "reason": "ADR-0041: filesystem changes stay in tmp_path. Monkeypatches and imported module state never leave the native process."
         },
         "grouping_constraints": {
           "legacy_parallel": false,
@@ -6504,8 +6547,8 @@
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
         },
         "reuse_review": {
-          "status": "needs-review",
-          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
+          "status": "needs-current-validation",
+          "reason": "The original incomplete native receipt did not seal this controlled execution profile."
         }
       },
       {

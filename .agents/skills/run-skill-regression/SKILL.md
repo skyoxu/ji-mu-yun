@@ -35,10 +35,12 @@ external evidence source options. `same_run_reused_claims` counts actual shares
 separately from historical reuse.
 
 For evidence reuse, call `orchestrate-plan --mode reuse` before execution.
-When collecting a clean scoped proof for later composition, pass
-`--require-composable-inputs` to the clean plan and run. It checks the scoped
-input contracts before starting tests; the reuse owner still verifies original
-ownership, exact applicability and settlement at adoption.
+For a fresh run whose receipts must support later composition, pass
+`--require-composable-inputs` to both plan and run, in `clean` or `fresh-shared`
+mode. The owner reports all incomplete input contracts in the selected scope
+before starting tests. A fresh measurement without this flag may produce valid
+current-run passes for incomplete contracts. The reuse owner still verifies
+original ownership, exact applicability and settlement at adoption.
 The owner discovers registered target lineages from historical runs and cycles,
 and compatible registered legacy success sources. Optional repeated
 `--source-run <logs/terminal/run.json>` inputs add explicit terminal sources.
