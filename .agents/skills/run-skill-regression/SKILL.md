@@ -51,8 +51,9 @@ verifier independently reproduces both sealed environment digests using their
 original roots. Other contracts retain strict environment comparison. An explicitly
 source-reviewed bounded read profile may instead prove that encoding or ambient
 path differences do not affect its actual assertions. Interpreter/distribution
-bytes, pytest startup controls, required source/case identity and import-shadowing
-names still bind. Missing old values are never filled from the current machine;
+bytes, test-runner startup controls, required source/case identity and
+import-shadowing names still bind. Missing old values are never filled from the
+current machine;
 source-backed startup observations may be read from the original case report.
 Run with an explicit `--new-cycle <name>` for the authorized execution cost domain,
 or `--cycle <existing-name>` to retain its costs and native retry-review chain.
@@ -133,9 +134,10 @@ private resources. This declaration applies to disjoint discovery roots. It
 leaves input applicability, including declared environment values, intact. Actual
 active reservations, applicable failures and bank settlements still check every
 source in plan, execution and review. This distinction never deletes a lease or
-declares an interrupted original settled. Active transitive pytest/plugin runtime
-dependencies are recorded; an old missing dependency identity remains insufficient
-until authentic evidence or an authorized current targeted measurement closes it.
+declares an interrupted original settled. Active transitive runtime dependencies
+of the test runner and its plugins are recorded. An old missing dependency
+identity remains insufficient until authentic evidence or an authorized
+current targeted measurement closes it.
 The planner continues to later registered sources when an earlier compatible
 source is held. For an independent unselected root, a completed related frozen
 unit is authenticated and reconciled to its exact live bank without declaring
