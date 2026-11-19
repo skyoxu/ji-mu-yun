@@ -81,9 +81,15 @@ def path(root, relative, *, exists=True):
     return target
 
 
+JSON_RECORD_BYTES = 16 * 1024 * 1024
+# ADR-0041: a complete composed proof embeds both the frozen candidate
+# and the coverage plan. Their observed combined size exceeds 64 MiB.
+COMPOSED_PROOF_BYTES = 128 * 1024 * 1024
+
+
 def read_json(p):
     p = _cleanup_io_path(p, force=True)
-    if p.stat().st_size > 16 * 1024 * 1024:
+    if p.stat().st_size > JSON_RECORD_BYTES:
         fail('oversized-record')
     return json.loads(p.read_text(encoding='utf-8'))
 
@@ -102,7 +108,33 @@ def _read_candidate_json(p, *, expected_sha256=None):
     return value
 
 
+def _read_measurement_json(p):
+    physical = _cleanup_io_path(p, force=True)
+    if physical.stat().st_size <= JSON_RECORD_BYTES:
+        return read_json(p)
+    with physical.open('rb') as stream:
+        raw = stream.read(COMPOSED_PROOF_BYTES + 1)
+    if len(raw) > COMPOSED_PROOF_BYTES:
+        fail('regression-measurement-oversized')
+    value = json.loads(raw.decode('utf-8'))
+    if (not isinstance(value, dict) or value.get('schema') != 'toolchain.skill-baseline-measurement.v2'
+            or not isinstance(value.get('reviewed_materialization'), dict)):
+        fail('oversized-record')
+    return value
+
+
+def composed_proof_bytes(value, *, error, newline=False):
+    raw = wire(value) + (b'\n' if newline else b'')
+    if len(raw) > COMPOSED_PROOF_BYTES:
+        fail(error)
+    return raw
+
+
 def atomic(p, value, *, replace=False):
+    atomic_bytes(p, wire(value) + b'\n', replace=replace)
+
+
+def atomic_bytes(p, raw, *, replace=False):
     physical = _cleanup_io_path(p, force=True)
     physical.parent.mkdir(parents=True, exist_ok=True)
     if physical.is_symlink() or (physical.exists() and not replace):
@@ -112,7 +144,7 @@ def atomic(p, value, *, replace=False):
     try:
         with temporary.open('xb') as stream:
             owned = True
-            stream.write(wire(value) + b'\n')
+            stream.write(raw)
             stream.flush()
             os.fsync(stream.fileno())
         # ADR-0041: ordinary Windows status readers briefly deny replacement.
@@ -2200,9 +2232,13 @@ def publish_admission(root, enrolled, results, pointer, bootstrap, increments, h
         if current(root) != pointer:
             fail('admission-concurrent-update')
         if enrolled != candidate(root,names):fail('candidate-changed-before-publication')
+        certificate_payload = None
         if coverage:
             from skill_baseline_evidence import verify_coverage
             verify_coverage(sys.modules[__name__],root,coverage,enrolled)
+            certificate_payload = composed_proof_bytes(
+                {'schema':evidence_contract.CURRENT_CERTIFICATE,'candidate':enrolled,'coverage':coverage},
+                error='regression-certificate-oversized')
         bindings = _publication_bindings(root, enrolled)
         if publication_bindings is not None and bindings != publication_bindings:
             fail('measurement-derived-publication-changed')
@@ -2231,10 +2267,10 @@ def publish_admission(root, enrolled, results, pointer, bootstrap, increments, h
                 'predecessor': scope.get(name), 'incremental_tests': increments.get(name, [])}
             if not bootstrap and name not in scope:
                 admission['initial_enrollment'] = True
-            if coverage:
+            if certificate_payload is not None:
                 proof=directory/'coverage.json.gz'
-                payload={'schema':evidence_contract.CURRENT_CERTIFICATE,'candidate':enrolled,'coverage':coverage}
-                with gzip.open(_cleanup_io_path(proof,force=True),'xb') as stream:stream.write(wire(payload))
+                with gzip.open(_cleanup_io_path(proof,force=True),'xb') as stream:
+                    stream.write(certificate_payload)
                 admission['coverage']={'path':proof.relative_to(root).as_posix(),'sha256':digest(_cleanup_io_path(proof,force=True).read_bytes())}
             if continuation:
                 from skill_baseline_continuation import certificate
@@ -2267,7 +2303,7 @@ def admit_measurement(root, measurement_path):
     location = path(root, measurement_path)
     if not location.is_relative_to(root / 'logs'):
         fail('measurement-location')
-    value = read_json(location)
+    value = _read_measurement_json(location)
     enrolled = value['candidate']
     names = list(enrolled['skills'])
     if (value.get('schema') not in {'toolchain.skill-baseline-measurement.v1','toolchain.skill-baseline-measurement.v2'}

@@ -1007,8 +1007,9 @@ def read_coverage_certificate(api,root,admission,*,live=False):
     ref=admission['coverage'];file=api.path(root,ref['path'])
     if not file.is_relative_to(root/api.STORE) or api.digest(api._cleanup_io_path(file,force=True).read_bytes())!=ref['sha256']:
         api.fail('regression-certificate-corrupt')
-    with gzip.open(api._cleanup_io_path(file,force=True),'rb') as stream:raw=stream.read(32*1024*1024+1)
-    if len(raw)>32*1024*1024:api.fail('regression-certificate-oversized')
+    with gzip.open(api._cleanup_io_path(file,force=True),'rb') as stream:
+        raw=stream.read(api.COMPOSED_PROOF_BYTES+1)
+    if len(raw)>api.COMPOSED_PROOF_BYTES:api.fail('regression-certificate-oversized')
     data=json.loads(raw)
     if data.get('schema')!=CURRENT_CERTIFICATE:api.fail('regression-unknown-certificate-schema')
     if data['candidate']['skills'].get(admission['skill'])!=admission['candidate_skill']:

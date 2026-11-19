@@ -154,13 +154,13 @@ MATERIALIZATION='toolchain.reviewed-regression-materialization.v1'
 
 def verify_materialization(api,root,measured):
     """ADR-0041: review provenance is rechecked by the existing admit entry."""
-    from skill_baseline_continuation import _read
+    from skill_baseline_continuation import _read, _run_read
     binding=measured.get('reviewed_materialization')
     if (not isinstance(binding,dict) or set(binding)!={'schema','result','review','run','authorizes'}
             or binding.get('schema')!=MATERIALIZATION or binding.get('authorizes')!=[]):
         api.fail('regression-materialization-binding')
     result=_read(api,root,binding['result']);_read(api,root,binding['review'])
-    state=_read(api,root,binding['run'])
+    state=_run_read(api,root,reference=binding['run'])
     if result.get('run')!=binding['run']['path']:api.fail('regression-materialization-run-binding')
     review(api,root,binding['result']['path'],binding['review']['path'])
     from skill_baseline_continuation import _reference
@@ -177,7 +177,7 @@ def verify_materialization(api,root,measured):
 def materialize(api,root,result_location,review_location,output,*,bootstrap=False):
     """ADR-0041: explicitly seal verified combined evidence; never publish."""
     import skill_baseline_evidence as evidence
-    from skill_baseline_continuation import _reference,_read,_ready_measurement
+    from skill_baseline_continuation import _reference,_read,_ready_measurement,_run_read
     from skill_regression_orchestrator import original_reference
     root=Path(root).resolve();out=api.path(root,output,exists=False)
     if not out.is_relative_to(root/'logs') or out==root/'logs':api.fail('regression-output-outside-logs')
@@ -189,7 +189,7 @@ def materialize(api,root,result_location,review_location,output,*,bootstrap=Fals
         references[key]=_reference(api,root,file)
     result=_read(api,root,references['result'])
     references['run']=_reference(api,root,api.path(root,result['run']))
-    state=_read(api,root,references['run'])
+    state=_run_read(api,root,reference=references['run'])
     review(api,root,result_location,review_location)
     if state['plan'].get('execution_policy',{}).get('mode') not in FRESH_MODES|{'reuse'}:
         api.fail('regression-materialization-mode')
@@ -229,12 +229,14 @@ def materialize(api,root,result_location,review_location,output,*,bootstrap=Fals
     verify_materialization(api,root,measured)
     if enrolled!=api.candidate(root,list(enrolled['skills'])) or pointer!=api.current(root):
         api.fail('measurement-candidate-or-predecessor-changed')
+    measurement_bytes=api.composed_proof_bytes(
+        measured,error='regression-measurement-oversized',newline=True)
     # Exclusive directory creation prevents overwriting prior or racing evidence.
     physical=api._cleanup_io_path(out,force=True);physical.mkdir(parents=True,exist_ok=False)
     for file,raw in payloads:
         file=api._cleanup_io_path(file,force=True);file.parent.mkdir(parents=True,exist_ok=True)
         with file.open('xb') as stream:stream.write(raw)
-    api.atomic(out/'measurement.json',measured)
+    api.atomic_bytes(out/'measurement.json',measurement_bytes)
     return {'status':'measured-only','measurement':(out/'measurement.json').relative_to(root).as_posix(),
             'authorizes':[]}
 
