@@ -23,6 +23,23 @@ from skill_regression_modes import (git_state,validate_execution_policy,current_
 
 ADMISSION_SUPPLEMENT_OPTION='JIMUYUN_REGRESSION_ADMISSION_SUPPLEMENT'
 
+# ADR-0041: a maintainer-authorized allowance for precisely one VDD attempt.
+_VDD_SUPPLEMENT_APPROVAL={
+    'request':'Sentinel_b41182a8d2548191819571b80ce985be',
+    'approval':'Sentinel_8132bcd33e508191b67cebab8bb0e3ac',
+    'parent_cycle':'fourth-fresh-shared-20261119-01',
+    'parent_git':'449ae88f50e4af76f69a26893f118172d5c430f2',
+    'parent_obligation':'obligation-288b92e7e4333d559124cd0e5a8fff529641dc5a107c4c688e7762aff342bc58',
+    'parent_bank':'cycle-7ee8d841f2cf18edd570d38d132fb7449f4d14c95ffd1b2d70b4bc69bdf6700e',
+    'parent_attempt_sha256':'7e0f702fb9e3f2a6602e9585a52e46834afab78666bf1140dda733c11e1c4547',
+    'sibling_obligation':'obligation-854e19941e78645a0a0a934fb4340f348d9f04a5147312417c3ca2a6f80bf61c',
+    'sibling_bank':'cycle-84201e6d4f0b9f00e6bf82f235478c52bbed249fc6f79aa4f1aa1eb40ee5c0f3',
+    'sibling_attempt_sha256':'e43d00c65879cf5991db9c153b242358bce9f66a6905d07515e0083dbcd98dda',
+    'maximum_additional_seconds':1200,
+    'prior_spent_milliseconds':989562,
+    'retention_sha256':'d73b39d62fc25d71c853491fcd9bf3f59225450e487dc4e3a7957169bb409882',
+}
+
 DECISIONS=('reusable','needs-review','needs-current-validation','insufficient-information','not-reusable')
 
 
@@ -127,7 +144,7 @@ def verify_related_frozen_bank(api,root,row):
 
 def guard_reuse_history(api,root,obligation,*,executing_cycle=False,independent_owner=False,
                         verify_retained_scope=False,verify_quarantined_scope=False,
-                        settled_supplement_parent=None):
+                        settled_supplement_parent=None, settled_distinct_supplement_sibling=None):
     """All related original owners remain authoritative across source cycles."""
     from skill_baseline_continuation import _related_v3_banks,known_banks,_scope_lease_key
     from skill_baseline_scheduler import LEASES
@@ -153,11 +170,11 @@ def guard_reuse_history(api,root,obligation,*,executing_cycle=False,independent_
         rows=_related_v3_banks(api,root,selector,tid,cycle=cycle,include_target=True,allow_owned=True,known_selectors=known_selectors)
         for row in rows:
             if row.get('applicable_failure') and (executing_cycle is False or cycle!=executing_cycle):
-                # Only the explicit read-only supplement path supplies an exact
-                # authenticated parent. Other related histories still block.
+                # A scoped supplement can identify a sealed parent and a
+                # settled, independently owned sibling. Other failures block.
                 parent = {'root': str(root), 'cycle': cycle, 'target_id': row['target_id'],
                           'bank_key': row['bank_key'], 'lineage': row['lineage']}
-                if settled_supplement_parent != parent:
+                if parent not in (settled_supplement_parent, settled_distinct_supplement_sibling):
                     api.fail('regression-related-history-failure-needs-original-owner')
             from skill_baseline_continuation import _bank_path
             bank=_bank_path(api,root,row['bank_key'])
@@ -229,8 +246,10 @@ def guard_related_root(api,target_root,producer,obligation,*,selected_source=Non
     if admission_supplement:
         parent=admission_supplement['parent']
         if parent['root']==str(producer) and parent['identity']['obligation_id']==obligation['obligation_id']:
-            guards['settled_supplement_parent']={'root':str(producer),'cycle':parent['cycle'],
-                'target_id':obligation['target_id'],'bank_key':parent['budget']['key'],'lineage':parent['lineage']}
+            guards['settled_supplement_parent']=_supplement_owner_scope(parent)
+            sibling=admission_supplement.get('settled_distinct_sibling')
+            if sibling is not None:
+                guards['settled_distinct_supplement_sibling']=_supplement_owner_scope(sibling)
     return guard_reuse_history(api,producer,obligation,executing_cycle=executing_cycle,**guards)
 
 
@@ -648,6 +667,8 @@ def run(api,root,names,selectors,out_name,*,mode='reuse',workers=3,batch=True,so
     sources={oid:item['attempt'] for oid,item in proposed['reusable_claims'].items()}
     if supplemental and supplemental['parent']['identity']['obligation_id'] in sources:
         api.fail('regression-admission-supplement-already-covered')
+    if supplemental and supplemental.get('budget_approval'):
+        _verify_supplement_retention(api,Path(json.loads(request)['retained_plan']),proposed)
     native=out/'native'
     run_location=(native/'run.json').relative_to(root).as_posix()
 
@@ -982,9 +1003,62 @@ def _supplement_observation(api, root, location, oid, expected):
     }
 
 
+def _supplement_owner_scope(observation):
+    return {'root':observation['root'],'cycle':observation['cycle'],
+        'target_id':observation['identity']['target_id'],'bank_key':observation['budget']['key'],
+        'lineage':observation['lineage']}
+
+
+def _approved_supplement(api, owner, parent_run, parent, token):
+    grant=_VDD_SUPPLEMENT_APPROVAL
+    if (token!=grant['approval'] or parent['cycle']['id']!=grant['parent_cycle']
+            or parent['git']['head']!=grant['parent_git'] or parent['identity']['consumer']!='vdd'
+            or parent['identity']['obligation_id']!=grant['parent_obligation']
+            or parent['budget']['key']!=grant['parent_bank']
+            or parent['attempt']['sha256']!=grant['parent_attempt_sha256']
+            or round(parent['budget']['spent']*1000)!=grant['prior_spent_milliseconds']):
+        api.fail('regression-admission-supplement-budget-approval-mismatch')
+    sibling=_supplement_observation(api,owner,parent_run,grant['sibling_obligation'],'failed')
+    if (sibling['identity']['consumer']!='quick-dev' or sibling['run_id']!=parent['run_id']
+            or sibling['identity']['target_id']!=parent['identity']['target_id']
+            or sibling['identity']['selector']!=parent['identity']['selector']
+            or sibling['budget']['key']!=grant['sibling_bank']
+            or sibling['attempt']['sha256']!=grant['sibling_attempt_sha256']):
+        api.fail('regression-admission-supplement-sibling-not-distinct')
+    return {'budget_approval':grant,'settled_distinct_sibling':sibling}
+
+
+def _verify_supplement_retention(api, path, plan):
+    raw=path.read_bytes()
+    if api.digest(raw)!=_VDD_SUPPLEMENT_APPROVAL['retention_sha256']:
+        api.fail('regression-admission-supplement-retention-identity')
+    for row in json.loads(raw)['per_obligation']:
+        oid=row['obligation']
+        obligation=plan['coverage']['obligations'].get(oid,{})
+        prior=row['current']
+        claim=plan['reusable_claims'].get(oid,{})
+        if (obligation.get('selector')!=prior['selector']
+                or obligation.get('consumer')!=prior['consumer']
+                or claim.get('attempt')!=prior['attempt']):
+            api.fail('regression-admission-supplement-retained-proof-changed:'+oid)
+
+
+def _supplement_allowance(api, owner, supplement):
+    parent=supplement['parent']
+    if 'budget_approval' not in supplement:
+        return 1800-parent['budget']['spent']
+    grant=_approved_supplement(api,owner,supplement['parent_run'],parent,
+        supplement['budget_approval']['approval'])
+    if any(supplement.get(key)!=value for key,value in grant.items()):
+        api.fail('regression-admission-supplement-budget-approval-drift')
+    return grant['budget_approval']['maximum_additional_seconds']
+
+
 def _prepare_admission_supplement(api, root, names, roots, checkout, request):
     """Authenticate the settled end of one exact pre-dispatch relationship."""
-    if (not isinstance(request,dict) or set(request)!={'parent_root','parent_run','obligation','candidate'}
+    standard={'parent_root','parent_run','obligation','candidate'}
+    scoped={'budget_approval','retained_plan'}
+    if (not isinstance(request,dict) or set(request) not in (standard,standard|scoped)
             or not all(isinstance(value,str) for value in request.values())
             or set(names)!={'quick-dev','vdd'} or checkout['head']!=request['candidate']):
         api.fail('regression-admission-supplement-request')
@@ -999,7 +1073,12 @@ def _prepare_admission_supplement(api, root, names, roots, checkout, request):
     if base==checkout['head'] or not re.fullmatch(r'(?:[0-9a-f]{40}|[0-9a-f]{64})',base):
         api.fail('regression-admission-supplement-parent-candidate')
     _impact_git(api,root,'merge-base','--is-ancestor',base,checkout['head'])
-    return {'parent_run':request['parent_run'],'parent':parent,'git_head':checkout['head']}
+    supplement={'parent_run':request['parent_run'],'parent':parent,'git_head':checkout['head']}
+    if 'budget_approval' in request:
+        _impact_git(api,root,'merge-base','--is-ancestor','8746e5d4ccd39fc69166fa8e3e7352e7bf2b6e30',checkout['head'])
+        supplement.update(_approved_supplement(api,parent_root,request['parent_run'],parent,
+            request['budget_approval']))
+    return supplement
 
 
 def _admission_supplement_receipt(api, root, binding, supplement):
@@ -1016,10 +1095,14 @@ def _admission_supplement_receipt(api, root, binding, supplement):
     return owner,file,proof
 
 
-def _admission_parent_lock_keys(api, parent):
+def _admission_parent_lock_keys(api, supplement):
     from skill_baseline_continuation import _scope_lease_key
-    return (parent['budget']['key'],_scope_lease_key(api,parent['identity']['selector']),
-            'lineage-'+parent['cycle']['id']+'-'+parent['identity']['target_id'])
+    parent=supplement['parent']
+    keys={parent['budget']['key'],_scope_lease_key(api,parent['identity']['selector']),
+          'lineage-'+parent['cycle']['id']+'-'+parent['identity']['target_id']}
+    if 'settled_distinct_sibling' in supplement:
+        keys.add(supplement['settled_distinct_sibling']['budget']['key'])
+    return sorted(keys)
 
 
 @contextmanager
@@ -1056,7 +1139,7 @@ def lock_admission_supplement(api, root, binding, budget_key):
     owner,file,proof=_admission_supplement_receipt(api,root,binding,supplement)
     bank=_bank_path(api,root,budget_key)
     with ExitStack() as locks:
-        for key in sorted(_admission_parent_lock_keys(api,parent)):
+        for key in _admission_parent_lock_keys(api,supplement):
             locks.enter_context(budget_lease(api,owner,key,root/relative,retain_paths=(bank,)))
         observed=_supplement_observation(api,owner,supplement['parent_run'],identity['obligation_id'],'failed')
         if observed!=parent:
@@ -1065,7 +1148,9 @@ def lock_admission_supplement(api, root, binding, budget_key):
                            admission_supplement=supplement)
         if bank.exists() and api.read_json(bank)!={'spent':0,'failures':0}:
             api.fail('regression-admission-supplement-current-bank-not-fresh')
-        remaining=1800-parent['budget']['spent']
+        remaining=_supplement_allowance(api,owner,supplement)
+        if file.exists():
+            api.fail('regression-admission-supplement-parent-already-used')
         if remaining<=0 or binding['linked_budget_remaining'][budget_key]<remaining:
             api.fail('regression-admission-supplement-budget-unavailable')
         binding['linked_budget_remaining'][budget_key]=remaining
@@ -1105,15 +1190,16 @@ def verify_admission_supplement_claim(api, root, plan, obligation, native, curre
     request=_read(api,root,artifacts['request.json'])
     acquired={lease['budget_key'] for lease in request['lease_acquisitions']['leases']
         if lease['owner_root']==str(owner)}
-    if not set(_admission_parent_lock_keys(api,parent))<=acquired:
+    if not set(_admission_parent_lock_keys(api,supplement))<=acquired:
         api.fail('regression-admission-supplement-parent-lease-proof')
     start=_read(api,root,artifacts['budget-start.json'])
     end=_read(api,root,artifacts['budget-end.json'])
     exit_=_read(api,root,artifacts['exit.json'])
     key,=binding['budget_keys']
+    remaining=_supplement_allowance(api,owner,supplement)
     if (start['prior']!={'spent':0,'failures':0}
-            or not 0<end['spent']<=1800-parent['budget']['spent']
-            or binding['linked_budget_remaining']!={key:1800-parent['budget']['spent']}
+            or not 0<end['spent']<=remaining
+            or binding['linked_budget_remaining']!={key:remaining}
             or not 0<=end['failures']<=1 or exit_.get('cleanup')!='confirmed'
             or exit_.get('reader_complete') is not True):
         api.fail('regression-admission-supplement-budget-proof')
@@ -1154,7 +1240,10 @@ def _supplement_options(prog, *, add_help=True, dispatch=False):
     parser = argparse.ArgumentParser(prog=prog, add_help=add_help, allow_abbrev=False)
     parser.add_argument('--parent-root', required=True)
     parser.add_argument('--parent-run', required=True)
-    if not dispatch:
+    if dispatch:
+        parser.add_argument('--budget-approval')
+        parser.add_argument('--retained-plan')
+    else:
         parser.add_argument('--current-run', required=True)
     parser.add_argument('--obligation', required=True)
     parser.add_argument('--candidate', required=True)
@@ -1326,7 +1415,7 @@ def main():
     if impact:return _impact_command(command,impact.case_impact_from)
     if supplement and argv[0]=='plan':return _supplement_plan_command(command,supplement)
     if supplement:
-        options=json.dumps(vars(supplement),sort_keys=True)
+        options=json.dumps({k:v for k,v in vars(supplement).items() if v is not None},sort_keys=True)
         return subprocess.run(command,shell=False,env={**os.environ,ADMISSION_SUPPLEMENT_OPTION:options}).returncode
     return subprocess.run(command,shell=False).returncode
 

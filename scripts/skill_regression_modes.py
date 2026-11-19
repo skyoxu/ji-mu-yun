@@ -580,6 +580,13 @@ def inspect(api,root,names,selectors,*,prepare_git_from=None):
     return report
 
 def require_ready(api,root,names,selectors):
+    from skill_baseline_scheduler import ADMISSION_SUPPLEMENT
+    supplement=ADMISSION_SUPPLEMENT.get()
+    if supplement:
+        selector=supplement['parent']['identity']['selector']
+        if selector not in selectors:
+            api.fail('regression-admission-supplement-preflight-scope')
+        selectors=[selector]
     report=inspect(api,root,names,selectors)
     if report['status']!='ready':raise PreflightFailure(report)
     return report

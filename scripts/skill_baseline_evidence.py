@@ -647,6 +647,10 @@ def plan(api, root, names, selectors=None, *, workers=3, batch=True, execution_p
                 or exact[0]['row']['actual_owner']!=identity['actual_owner']):
             api.fail('regression-admission-supplement-plan-scope')
         result['admission_supplement']=supplement
+        if 'settled_distinct_sibling' in supplement:
+            # The owner prepares the target lineage on its first physical group.
+            first=exact[0]['group_id']
+            result['physical_groups']={first:physical[first],**physical}
     result['coverage_request_id']=_id(api,result)
     return result
 
