@@ -1158,7 +1158,7 @@
       {
         "target_id": "target-670df63c80cc7dde407d59c4fd3a3bd08e426bebd5b7d97d58617e74fcc5e7ef",
         "selector": ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_ch456_final_completion_gate.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "reviewed-private-regression-inputs.v1",
         "actual_owner": "quick-dev",
         "required_by": [
           "quick-dev"
@@ -1176,13 +1176,18 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_ch456_final_completion_gate.py"
           ],
-          "implementation": [],
+          "implementation": [
+            "scripts/quick_dev/evaluate_final_completion.py",
+            "scripts/quick_dev/run_ch456_final_acceptance.py"
+          ],
           "fixtures": [],
-          "configuration": [],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -1190,12 +1195,53 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: The test loads the exact completion evaluator and runner by source path. Evidence files are locally generated and the runner subprocess seam is mocked.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools/tests",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/quick_dev",
+              "recursive": false,
+              "kind": "python"
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "reviewed-private-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "reason": "ADR-0041: bind the controlled interpreter, its installed runtime and the reviewed native startup."
         },
         "resource_keys": [],
         "isolation": {
@@ -1220,8 +1266,8 @@
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
         },
         "reuse_review": {
-          "status": "needs-review",
-          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
+          "status": "needs-current-validation",
+          "reason": "The fourth-round native attempt predates this source, namespace and environment declaration."
         }
       },
       {
@@ -2526,7 +2572,7 @@
       {
         "target_id": "target-3c82bbd15096b77fb38d8c28072fb3d5b99396ad47177239479cc289ea779274",
         "selector": ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_dotnet_production_entry.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "reviewed-private-regression-inputs.v1",
         "actual_owner": "quick-dev",
         "required_by": [
           "quick-dev"
@@ -2544,13 +2590,18 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_dotnet_production_entry.py"
           ],
-          "implementation": [],
+          "implementation": [
+            ".agents/skills/quick-dev-tdd-adapter/tools/red_production_entry_guard.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/dotnet_production_entry.py"
+          ],
           "fixtures": [],
-          "configuration": [],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -2558,12 +2609,48 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: The test creates and parses private C# project and Python source fixtures. It does not invoke dotnet.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools/tests",
+              "recursive": false,
+              "kind": "python"
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "reviewed-private-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "reason": "ADR-0041: bind the controlled interpreter, its installed runtime and the reviewed native startup."
         },
         "resource_keys": [],
         "isolation": {
@@ -2588,8 +2675,8 @@
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
         },
         "reuse_review": {
-          "status": "needs-review",
-          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
+          "status": "needs-current-validation",
+          "reason": "The fourth-round native attempt predates this source, namespace and environment declaration."
         }
       },
       {
@@ -5084,7 +5171,7 @@
       {
         "target_id": "target-c4be7687b4af0d372fd8910b95971a78aa87e2a39e14dbf462968d2693bb347f",
         "selector": ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_stage_recovery.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "reviewed-private-regression-inputs.v1",
         "actual_owner": "quick-dev",
         "required_by": [
           "quick-dev"
@@ -5102,13 +5189,21 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_stage_recovery.py"
           ],
-          "implementation": [],
+          "implementation": [
+            ".agents/skills/quick-dev-tdd-adapter/tools/route_plan_directory.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/loop_plan_directory.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_lifecycle_runner.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/run_slice_lifecycle.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_observation.py"
+          ],
           "fixtures": [],
-          "configuration": [],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -5116,12 +5211,58 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: The test explicitly loads the routing and lifecycle entry modules, including the observed stage-observation source. The dynamic validator and red/successor records are generated inside private fixtures.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools/tests",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/python",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/toolchain/canonical_evidence",
+              "recursive": false,
+              "kind": "python"
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "reviewed-private-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "reason": "ADR-0041: bind the controlled interpreter, its installed runtime and the reviewed native startup."
         },
         "resource_keys": [],
         "isolation": {
@@ -5146,8 +5287,8 @@
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
         },
         "reuse_review": {
-          "status": "needs-review",
-          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
+          "status": "needs-current-validation",
+          "reason": "The fourth-round native attempt predates this source, namespace and environment declaration."
         }
       },
       {
@@ -5731,7 +5872,7 @@
       {
         "target_id": "target-5f0ddac1806ad63b395606dd4e5524c714d944444182d19397bb344530404b47",
         "selector": ".agents/skills/vdd-execution-plan/scripts/tests/test_ch456_failed_resume.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "reviewed-private-regression-inputs.v1",
         "actual_owner": "vdd",
         "required_by": [
           "vdd"
@@ -5749,13 +5890,21 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/vdd-execution-plan/scripts/tests/test_ch456_failed_resume.py"
           ],
-          "implementation": [],
-          "fixtures": [],
-          "configuration": [],
+          "implementation": [
+            ".agents/skills/vdd-execution-plan/scripts/semantic_compiler_authority.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_compiler_gate.py",
+            "scripts/quick_dev/approved_budget_replay.py"
+          ],
+          "fixtures": [
+            ".agents/skills/vdd-execution-plan/scripts/tests/test_ch456_compiler_closure.py"
+          ],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -5763,12 +5912,106 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: The compiler-closure fixture generates its plan and recall data privately. Git path discovery is bounded to that fixture and the worker replies are injected.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts/tests",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/quick_dev",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/sc",
+              "recursive": false,
+              "kind": "python"
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "reviewed-private-git-discovery-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "reason": "ADR-0041: bind the controlled interpreter, its installed runtime and the reviewed native startup. Git discovery uses the bound executable and launch variables inside the generated tree.",
+          "environment_keys": [
+            "APPDATA",
+            "COMSPEC",
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+            "GIT_ATTR_NOSYSTEM",
+            "GIT_COMMON_DIR",
+            "GIT_CONFIG",
+            "GIT_CONFIG_COUNT",
+            "GIT_CONFIG_GLOBAL",
+            "GIT_CONFIG_NOSYSTEM",
+            "GIT_CONFIG_PARAMETERS",
+            "GIT_CONFIG_SYSTEM",
+            "GIT_DEFAULT_HASH",
+            "GIT_DEFAULT_REF_FORMAT",
+            "GIT_DIR",
+            "GIT_EXEC_PATH",
+            "GIT_INDEX_FILE",
+            "GIT_NAMESPACE",
+            "GIT_NO_REPLACE_OBJECTS",
+            "GIT_OBJECT_DIRECTORY",
+            "GIT_TEMPLATE_DIR",
+            "GIT_WORK_TREE",
+            "HOME",
+            "HOMEDRIVE",
+            "HOMEPATH",
+            "LANG",
+            "LC_ALL",
+            "LOCALAPPDATA",
+            "SYSTEMROOT",
+            "TEMP",
+            "TMP",
+            "USERPROFILE",
+            "XDG_CONFIG_HOME"
+          ],
+          "executables": [
+            {
+              "name": "git",
+              "probe_args": [
+                "--version"
+              ],
+              "stdout_prefix": "git version "
+            }
+          ]
         },
         "resource_keys": [],
         "isolation": {
@@ -5793,14 +6036,14 @@
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
         },
         "reuse_review": {
-          "status": "needs-review",
-          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
+          "status": "needs-current-validation",
+          "reason": "The fourth-round native attempt predates this source, namespace and environment declaration."
         }
       },
       {
         "target_id": "target-a2e0962cbf5653370feb90b35c4423f6a48314072f44628cfb2b2246e3e9bdc7",
         "selector": ".agents/skills/vdd-execution-plan/scripts/tests/test_ch456_grouped_v3_and_obligation_gap_repair.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "reviewed-private-regression-inputs.v1",
         "actual_owner": "vdd",
         "required_by": [
           "vdd"
@@ -5818,13 +6061,19 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/vdd-execution-plan/scripts/tests/test_ch456_grouped_v3_and_obligation_gap_repair.py"
           ],
-          "implementation": [],
+          "implementation": [
+            ".agents/skills/vdd-execution-plan/scripts/semantic_compiler_gate.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_group_repair_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_obligation_gap_repair_patch.py"
+          ],
           "fixtures": [],
-          "configuration": [],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -5832,12 +6081,48 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: The cases inject worker replies, ground their owners in local fixtures, and write only to the private source or cache directories.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts/tests",
+              "recursive": false,
+              "kind": "python"
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "reviewed-private-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "reason": "ADR-0041: bind the controlled interpreter, its installed runtime and the reviewed native startup."
         },
         "resource_keys": [],
         "isolation": {
@@ -5862,8 +6147,8 @@
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
         },
         "reuse_review": {
-          "status": "needs-review",
-          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
+          "status": "needs-current-validation",
+          "reason": "The fourth-round native attempt predates this source, namespace and environment declaration."
         }
       },
       {
@@ -7727,7 +8012,7 @@
       {
         "target_id": "target-290c372be2890e0ec19000108438a8238d43739fee62f0a36422c52ecc812229",
         "selector": ".agents/skills/vdd-execution-plan/scripts/tests/test_ch456_v3_harness_lane.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "reviewed-private-regression-inputs.v1",
         "actual_owner": "vdd",
         "required_by": [
           "vdd"
@@ -7745,13 +8030,23 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/vdd-execution-plan/scripts/tests/test_ch456_v3_harness_lane.py"
           ],
-          "implementation": [],
-          "fixtures": [],
-          "configuration": [],
+          "implementation": [
+            ".agents/skills/vdd-execution-plan/scripts/semantic_feasibility_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_compiler_gate.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_execution_contract_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_group_repair_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_explicit_path_contract_patch.py"
+          ],
+          "fixtures": [
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/ch456-v3-harness-lane.json"
+          ],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -7759,12 +8054,91 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: The checked-in harness JSON generates a private source tree. Live repair is rejected; the only Git operation is local path discovery inside that tree.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts/tests",
+              "recursive": false,
+              "kind": "python"
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "reviewed-private-git-discovery-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "reason": "ADR-0041: bind the controlled interpreter, its installed runtime and the reviewed native startup. Git discovery uses the bound executable and launch variables inside the generated tree.",
+          "environment_keys": [
+            "APPDATA",
+            "COMSPEC",
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+            "GIT_ATTR_NOSYSTEM",
+            "GIT_COMMON_DIR",
+            "GIT_CONFIG",
+            "GIT_CONFIG_COUNT",
+            "GIT_CONFIG_GLOBAL",
+            "GIT_CONFIG_NOSYSTEM",
+            "GIT_CONFIG_PARAMETERS",
+            "GIT_CONFIG_SYSTEM",
+            "GIT_DEFAULT_HASH",
+            "GIT_DEFAULT_REF_FORMAT",
+            "GIT_DIR",
+            "GIT_EXEC_PATH",
+            "GIT_INDEX_FILE",
+            "GIT_NAMESPACE",
+            "GIT_NO_REPLACE_OBJECTS",
+            "GIT_OBJECT_DIRECTORY",
+            "GIT_TEMPLATE_DIR",
+            "GIT_WORK_TREE",
+            "HOME",
+            "HOMEDRIVE",
+            "HOMEPATH",
+            "LANG",
+            "LC_ALL",
+            "LOCALAPPDATA",
+            "SYSTEMROOT",
+            "TEMP",
+            "TMP",
+            "USERPROFILE",
+            "XDG_CONFIG_HOME"
+          ],
+          "executables": [
+            {
+              "name": "git",
+              "probe_args": [
+                "--version"
+              ],
+              "stdout_prefix": "git version "
+            }
+          ]
         },
         "resource_keys": [],
         "isolation": {
@@ -7789,8 +8163,8 @@
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
         },
         "reuse_review": {
-          "status": "needs-review",
-          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
+          "status": "needs-current-validation",
+          "reason": "The fourth-round native attempt predates this source, namespace and environment declaration."
         }
       },
       {
@@ -8824,7 +9198,7 @@
       {
         "target_id": "target-b3194ee608b896646d2110f461f6ff978ba033cf7e5f28e8fa599bce9803bdd1",
         "selector": ".agents/skills/vdd-execution-plan/scripts/tests/test_expected_red_guard_preservation.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "reviewed-private-regression-inputs.v1",
         "actual_owner": "vdd",
         "required_by": [
           "vdd"
@@ -8842,13 +9216,24 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/vdd-execution-plan/scripts/tests/test_expected_red_guard_preservation.py"
           ],
-          "implementation": [],
-          "fixtures": [],
-          "configuration": [],
+          "implementation": [
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_execution_contract_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_contract_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_expected_red_eligibility_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/quick_dev_handoff.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/case_evidence.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/pytest_case_collector.py"
+          ],
+          "fixtures": [
+            ".agents/skills/vdd-execution-plan/scripts/tests/fixtures/expected_red_guard_returned.json"
+          ],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -8856,12 +9241,53 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: The checked-in expected-RED JSON is read at collection. The compiler and Quick Dev case helpers operate on generated dictionaries.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts/tests",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools",
+              "recursive": false,
+              "kind": "python"
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "reviewed-private-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "reason": "ADR-0041: bind the controlled interpreter, its installed runtime and the reviewed native startup."
         },
         "resource_keys": [],
         "isolation": {
@@ -8886,8 +9312,8 @@
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
         },
         "reuse_review": {
-          "status": "needs-review",
-          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
+          "status": "needs-current-validation",
+          "reason": "The fourth-round native attempt predates this source, namespace and environment declaration."
         }
       },
       {
@@ -10116,7 +10542,7 @@
       {
         "target_id": "target-8306e3892b4a7e3b40ca4ba93f2c4f5eaf455b9548c6c877a77777ded7abfad9",
         "selector": ".agents/skills/vdd-execution-plan/scripts/tests/test_semantic_compiler_ch456.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "reviewed-private-regression-inputs.v1",
         "actual_owner": "vdd",
         "required_by": [
           "vdd"
@@ -10134,13 +10560,18 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/vdd-execution-plan/scripts/tests/test_semantic_compiler_ch456.py"
           ],
-          "implementation": [],
+          "implementation": [
+            ".agents/skills/vdd-execution-plan/scripts/semantic_compiler.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_compiler_gate.py"
+          ],
           "fixtures": [],
-          "configuration": [],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -10148,12 +10579,48 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: The fixture creates requirements and predecessors privately, with an injected worker cache and a guard against missing live worker inputs.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts/tests",
+              "recursive": false,
+              "kind": "python"
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "reviewed-private-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "reason": "ADR-0041: bind the controlled interpreter, its installed runtime and the reviewed native startup."
         },
         "resource_keys": [],
         "isolation": {
@@ -10178,8 +10645,8 @@
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
         },
         "reuse_review": {
-          "status": "needs-review",
-          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
+          "status": "needs-current-validation",
+          "reason": "The fourth-round native attempt predates this source, namespace and environment declaration."
         }
       },
       {
@@ -10764,7 +11231,7 @@
       {
         "target_id": "target-04a4e6f0346f018ddb8988b0681a49e638d2d11bcb80a212afd9f862fb99a11a",
         "selector": ".agents/skills/vdd-execution-plan/scripts/tests/test_v3_selective_cache_repair.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "reviewed-private-regression-inputs.v1",
         "actual_owner": "vdd",
         "required_by": [
           "vdd"
@@ -10782,13 +11249,19 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/vdd-execution-plan/scripts/tests/test_v3_selective_cache_repair.py"
           ],
-          "implementation": [],
+          "implementation": [
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_group_repair_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_contract_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_execution_contract_patch.py"
+          ],
           "fixtures": [],
-          "configuration": [],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -10796,12 +11269,48 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: Cache files are private and worker/discovery inputs are injected. The fixture shadows the backend with a local substitute.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts/tests",
+              "recursive": false,
+              "kind": "python"
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "reviewed-private-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "reason": "ADR-0041: bind the controlled interpreter, its installed runtime and the reviewed native startup."
         },
         "resource_keys": [],
         "isolation": {
@@ -10826,8 +11335,8 @@
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
         },
         "reuse_review": {
-          "status": "needs-review",
-          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
+          "status": "needs-current-validation",
+          "reason": "The fourth-round native attempt predates this source, namespace and environment declaration."
         }
       },
       {
