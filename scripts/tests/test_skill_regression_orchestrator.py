@@ -1,4 +1,5 @@
 """ADR-0041: clean/reuse contracts use real Git and native proof fixtures."""
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -1283,7 +1284,10 @@ def test_case_impact_cli_uses_real_native_collection_and_authority(tmp_path,fail
     selector=TARGETS[1]
     code=root/'tests/test_feature.py'
     if failed:
-        original=code.read_bytes()
+        # Backend diagnostics remain capped at 64 KiB. A real historical test
+        # blob may be larger and must still reach the applicability checks.
+        original=code.read_bytes()+b'\n'+(b'# historical source content\n'*3000)
+        assert len(original)>65536
         code.write_bytes(original.replace(b'== 3',b'== 4'))
         git(root,'add','.')
         git(root,'-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-m','Expected fixture failure')
@@ -1310,3 +1314,38 @@ def test_case_impact_cli_uses_real_native_collection_and_authority(tmp_path,fail
         assert not item['reference']
     else:assert item['status']=='reuse' and item['reference']
     assert original_run.read_bytes()==original_bytes and api.current(root) is None
+
+
+def test_case_impact_source_refuses_missing_non_blob_and_oversized_objects(tmp_path,monkeypatch):
+    root=tmp_path/'repo'
+    root.mkdir()
+    relative='tests/test_large.py'
+    put(root,relative,'#'*(orchestrator.IMPACT_SOURCE_LIMIT+1))
+    git(root,'init')
+    git(root,'add','.')
+    git(root,'-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-m','Oversized blob')
+    revision=git(root,'rev-parse','HEAD').strip()
+    original_git=orchestrator._impact_git
+    calls=[]
+
+    def observe(*args,**kwargs):
+        calls.append(args[2:])
+        return original_git(*args,**kwargs)
+
+    monkeypatch.setattr(orchestrator,'_impact_git',observe)
+    for path in ('tests/test_missing.py','tests'):
+        with pytest.raises(ValueError,match='regression-impact-source-blob-unavailable'):
+            orchestrator._impact_source_blob(api,root,revision,path)
+    with pytest.raises(ValueError,match='regression-impact-source-blob-too-large'):
+        orchestrator._impact_source_blob(api,root,revision,relative)
+    assert len(calls)==3 and all(call[1]=='ls-tree' for call in calls)
+
+
+def test_case_impact_source_refuses_same_size_different_content(tmp_path,monkeypatch):
+    original=b'pass\n'
+    object_id=hashlib.sha1(b'blob 5\0'+original).hexdigest().encode('ascii')
+    listing=b'100644 blob '+object_id+b' 5\ttest_example.py\0'
+    outputs=iter([listing,b'fail\n'])
+    monkeypatch.setattr(orchestrator,'_impact_git',lambda *args,**kw:next(outputs))
+    with pytest.raises(ValueError,match='regression-impact-source-blob-identity-mismatch'):
+        orchestrator._impact_source_blob(api,tmp_path,'0'*40,'test_example.py')

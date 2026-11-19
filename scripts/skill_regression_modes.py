@@ -308,25 +308,34 @@ class PreflightFailure(ValueError):
         self.preflight=report
         super().__init__('SKILL_ADMISSION:regression-launch-preflight-failed')
 
-def _capture(command,root,environment,*,input_data=None,binary=False):
+def _capture(command,root,environment,*,input_data=None,binary=False,stdout_limit=None):
     from sc.skill_replay_runtime import start_owned,close_owned
     with tempfile.TemporaryDirectory(prefix='sr-pf-') as directory:
         base=Path(directory);out=base/'stdout';err=base/'stderr';data=base/'stdin'
         data.write_bytes(input_data or b'')
+        def check_size():
+            output_size=out.stat().st_size
+            error_size=err.stat().st_size
+            if stdout_limit is None:
+                if output_size+error_size>65536:raise ValueError('preflight-probe-output-limit')
+            else:
+                if output_size>stdout_limit:raise ValueError('regression-impact-source-output-limit')
+                if error_size>65536:raise ValueError('preflight-probe-output-limit')
+
         with out.open('wb') as stdout,err.open('wb') as stderr,data.open('rb') as stdin:
             options={'cwd':root,'env':environment,'stdin':stdin,'stdout':stdout,'stderr':stderr,'shell':False}
             process=start_owned(command,**options)
             deadline=time.monotonic()+10
             try:
                 while process.poll() is None:
-                    if out.stat().st_size+err.stat().st_size>65536:raise ValueError('preflight-probe-output-limit')
+                    check_size()
                     if time.monotonic()>=deadline:raise subprocess.TimeoutExpired(command,10)
                     job=getattr(process,'_tc_d1_job',None)
                     if job is not None:job.observe()
                     try:process.wait(timeout=.01 if job is not None else .05)
                     except subprocess.TimeoutExpired:pass
             finally:close_owned(process)
-        if out.stat().st_size+err.stat().st_size>65536:raise ValueError('preflight-probe-output-limit')
+        check_size()
         output=out.read_bytes();errors=err.read_bytes()
         if not binary:output=output.decode('utf-8');errors=errors.decode('utf-8')
         return subprocess.CompletedProcess(command,process.returncode,output,errors)

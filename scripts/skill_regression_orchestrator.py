@@ -4,9 +4,11 @@ This component plans and verifies. The baseline owner alone starts native units.
 No checkout mutation, admission publication or model call occurs here.
 """
 from __future__ import annotations
+import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 from skill_baseline_evidence import candidate_identity_cache
@@ -553,21 +555,50 @@ def _classify_case_impact(nodes, approved, before, old_failed, changed, *, reaso
             'reasons':sorted(why)}
 
 
-def _impact_git(api,root,*args):
+IMPACT_SOURCE_LIMIT = 1024 * 1024
+
+
+def _impact_git(api,root,*args,stdout_limit=None):
     from skill_regression_modes import _capture
 
-    env=dict(os.environ,GIT_OPTIONAL_LOCKS='0',GIT_NO_LAZY_FETCH='1')
-    result=_capture(['git',*args],root,env,binary=True)
+    env=dict(os.environ,GIT_OPTIONAL_LOCKS='0',GIT_NO_LAZY_FETCH='1',GIT_NO_REPLACE_OBJECTS='1')
+    result=_capture(['git',*args],root,env,binary=True,stdout_limit=stdout_limit)
     if result.returncode:api.fail('regression-impact-git-evidence-unavailable')
     return result.stdout
+
+
+def _impact_source_blob(api,root,base,source):
+    """ADR-0041: bind the binary source read to a bounded, immutable Git blob."""
+    listing=_impact_git(api,root,'--literal-pathspecs','ls-tree','--full-tree','-l','-z',base,'--',source)
+    metadata,tab,name=listing.partition(b'\t')
+    fields=metadata.split()
+    if (not tab or name!=source.encode('utf-8')+b'\0' or len(fields)!=4
+            or fields[0] not in {b'100644',b'100755'} or fields[1]!=b'blob'
+            or not re.fullmatch(rb'(?:[0-9a-f]{40}|[0-9a-f]{64})',fields[2])
+            or not fields[3].isdigit()):
+        api.fail('regression-impact-source-blob-unavailable')
+    object_id=fields[2].decode('ascii')
+    size=int(fields[3])
+    if size>IMPACT_SOURCE_LIMIT:api.fail('regression-impact-source-blob-too-large')
+    payload=_impact_git(api,root,'cat-file','blob',object_id,stdout_limit=size)
+    algorithm='sha1' if len(object_id)==40 else 'sha256'
+    identity=hashlib.new(algorithm,f'blob {size}\0'.encode('ascii'))
+    identity.update(payload)
+    if len(payload)!=size or identity.hexdigest()!=object_id:
+        api.fail('regression-impact-source-blob-identity-mismatch')
+    return payload
 
 
 def _changed_definitions(api,root,base,source,changed):
     import skill_baseline_evidence as evidence
 
     if source not in changed:return set()
-    old=api.test_inventory_source(_impact_git(api,root,'show',base+':'+source).decode('utf-8'),source)
-    new=api.test_inventory_source(api.path(root,source).read_text(encoding='utf-8'),source)
+    old=api.test_inventory_source(_impact_source_blob(api,root,base,source).decode('utf-8'),source)
+    with api.path(root,source).open('rb') as stream:
+        current=stream.read(IMPACT_SOURCE_LIMIT+1)
+    if len(current)>IMPACT_SOURCE_LIMIT:api.fail('regression-impact-current-source-too-large')
+    text=current.decode('utf-8').replace('\r\n','\n').replace('\r','\n')
+    new=api.test_inventory_source(text,source)
     return {name for name,current in new.items()
             if name not in old or not evidence.case_inputs_equal(old[name],current)}
 
