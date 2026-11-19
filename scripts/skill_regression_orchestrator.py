@@ -705,6 +705,169 @@ def case_impact(api,root,plan,location):
         'original_run':str(file),'obligations':rows,'test_cases_executed':0,'authorizes':[]}
 
 
+def _supplement_observation(api, root, location, oid, expected):
+    """Read one native, owner-indexed observation without closing its lineage."""
+    import skill_baseline_evidence as evidence
+    from skill_baseline_continuation import (_bank_path, _cycle_resource_guard, _lineage, _read,
+        _scope_lease_key, _verify_lineage_budgets, regression_status, verify_lineage_claim)
+
+    file = api.path(root, location)
+    state = regression_status(api, root, location)
+    plan = state['plan']
+    if (state['state'] != 'terminal'
+            or (expected == 'passed' and state['terminal_reason'] != 'completed')):
+        api.fail('regression-supplement-run-not-terminal')
+    if expected == 'passed' and set(plan['obligations']) != {oid}:
+        api.fail('regression-supplement-current-scope')
+    if oid not in plan['obligations']:
+        api.fail('regression-supplement-obligation-mismatch')
+    obligation = plan['obligations'][oid]
+    if (obligation['obligation_id'] != oid or not obligation['required']
+            or not re.fullmatch(r'target-[0-9a-f]{64}', obligation['target_id'])):
+        api.fail('regression-supplement-obligation-mismatch')
+    target = obligation['target_id']
+    selector = obligation['selector']
+    if expected == 'passed' and not obligation['input_contract']['complete']:
+        api.fail('regression-supplement-current-inputs-incomplete')
+    cycle = current_cycle(api, root, state['verification_cycle']['id'])
+    if state['verification_cycle'] != cycle or cycle.get('budget_unit') != 'obligation-group.v1':
+        api.fail('regression-supplement-cycle-binding')
+    origin = api.read_json(api.path(root, (file.parent/'run-origin.json').relative_to(root).as_posix()))
+    coverage_id = api.digest(api.wire({k: v for k, v in plan.items() if k != 'coverage_request_id'}))
+    if (plan['coverage_request_id'] != coverage_id
+            or origin['coverage_request_id'] != coverage_id or origin['run_id'] != state['run_id']
+            or origin['verification_cycle'] != cycle
+            or origin['candidate_sha256'] != state['candidate_ref']['candidate_sha256']):
+        api.fail('regression-supplement-run-binding')
+    item = state['claims'].get(oid, {})
+    reference = item.get('attempt')
+    if (item.get('origin') != 'fresh' or item.get('evidence_state') != expected
+            or not isinstance(reference, dict) or set(reference) != {'path', 'sha256'}):
+        api.fail('regression-supplement-invalid-native-receipt')
+    native = evidence.verify_attempt(api, root, reference)
+    binding = native['binding']
+    if (native['schema'] != evidence.ATTEMPT or binding['producer_root'] != str(root)
+            or binding['verification_cycle'] != cycle or binding['run_id'] != state['run_id']
+            or binding['coverage_request_id'] != coverage_id
+            or binding['attempt_id'] != item['attempt_id']
+            or native['origin_candidate'] != state['candidate_ref']):
+        api.fail('regression-supplement-attempt-binding')
+    groups = [g for g in native['groups'].values() if oid in g['members']]
+    if len(groups) != 1:
+        api.fail('regression-supplement-obligation-mismatch')
+    group, = groups
+    if (group['selector'] != selector or group['row']['target_id'] != target
+            or group['members'] != [oid] or not any(c['obligation_id'] == oid
+                and c['consumer'] == obligation['consumer'] for c in group['row']['consumers'])):
+        api.fail('regression-supplement-obligation-mismatch')
+    actual = evidence.claim(api, root, plan, obligation, reference, current_run=origin,
+                            live=expected == 'passed')
+    native_exit = _read(api, root, native['artifacts']['exit.json'])
+    if (actual != item or native_exit.get('cleanup') != 'confirmed'
+            or native_exit.get('reader_complete') is not True or native_exit.get('timeout') is not None
+            or native_exit.get('exit_code') != (0 if expected == 'passed' else 1)):
+        api.fail('regression-supplement-invalid-native-receipt')
+    history = _lineage(api, root, target, cycle)
+    if expected == 'passed':
+        verify_lineage_claim(api, root, obligation, item)
+    else:
+        _verify_lineage_budgets(api, root, history, target)
+    key = native['budget_keys'][group['group_id']]
+    scoped = [row for row in history['attempts'] if key in
+              evidence.verify_attempt(api, root, row['reference'])['budget_keys'].values()]
+    if not scoped or (scoped[-1]['reference'], scoped[-1]['state']) != (reference, expected):
+        api.fail('regression-supplement-later-or-unindexed-receipt')
+    bank = _bank_path(api, root, key)
+    leases = bank.parent/'.leases'
+    resources = obligation.get('resource_keys', [])
+    _cycle_resource_guard(api, root, cycle, selector, resources)
+    lease_keys = [key, _scope_lease_key(api, selector), 'lineage-'+cycle['id']+'-'+target]
+    lease_keys.extend('resource-'+api.digest(api.wire(resource)) for resource in resources)
+    if any((leases/(lease_key+'.json')).exists() for lease_key in lease_keys):
+        api.fail('regression-supplement-owner-held')
+    settled = api.read_json(bank)
+    if set(settled) != {'spent', 'failures'}:
+        api.fail('regression-supplement-budget-unsettled')
+    result_file = api.path(root, (file.parent.parent/'orchestration-result.json').relative_to(root).as_posix())
+    result = api.read_json(result_file)
+    plan_file = api.path(root, (result_file.parent/'orchestration-plan.json').relative_to(root).as_posix())
+    with api._cleanup_io_path(plan_file, force=True).open('rb') as stream:
+        raw = stream.read(64*1024*1024 + 1)
+    if len(raw) > 64*1024*1024:
+        api.fail('regression-orchestration-plan-oversized')
+    proposed = json.loads(raw)
+    plan_id = api.digest(api.wire({k: v for k, v in proposed.items() if k != 'plan_id'}))
+    if (result.get('schema') != RESULT or result.get('run') != file.relative_to(root).as_posix()
+            or result.get('native_state') != state['state']
+            or result.get('native_terminal_reason') != state['terminal_reason']
+            or result['git'].get('root') != str(root) or result['git'].get('clean') is not True
+            or proposed.get('schema') != PLAN or proposed.get('plan_id') != plan_id
+            or result.get('plan_id') != plan_id or result.get('mode') != proposed.get('mode')
+            or proposed.get('git') != result['git'] or proposed.get('coverage') != plan):
+        api.fail('regression-supplement-result-binding')
+    if expected == 'passed':
+        enrolled = evidence.read_candidate(api, root, state['candidate_ref'])
+        if enrolled != api.candidate(root, list(enrolled['skills'])):
+            api.fail('regression-supplement-current-candidate')
+    identity = {field: obligation[field] for field in ('obligation_id', 'target_id', 'selector', 'consumer')}
+    identity['actual_owner'] = group['row']['actual_owner']
+    return {
+        'identity': identity,
+        'git': result['git'], 'root': str(root), 'run_id': state['run_id'], 'cycle': cycle,
+        'candidate_sha256': origin['candidate_sha256'], 'attempt': reference, 'outcome': expected,
+        'exit': native_exit, 'budget': {'key': key, **settled},
+    }
+
+
+def verify_settled_supplement(api, root, parent_root, parent_run, current_run, oid, candidate):
+    """Verify an explicit pair of receipts, with no admission or execution authority."""
+    root = Path(root).resolve()
+    checkout = git_state(api, root, require_clean=True)
+    if checkout['head'] != candidate:
+        api.fail('regression-supplement-current-candidate')
+    roots = readonly_evidence_roots(api, root, [parent_root])
+    if len(roots) != 1:
+        api.fail('regression-supplement-independent-parent-required')
+    parent_root, _ = roots[0]
+    if parent_root.is_relative_to(root) or root.is_relative_to(parent_root):
+        api.fail('regression-supplement-independent-parent-required')
+    parent = _supplement_observation(api, parent_root, parent_run, oid, 'failed')
+    current = _supplement_observation(api, root, current_run, oid, 'passed')
+    if current['git'] != checkout or git_state(api, root, require_clean=True) != checkout:
+        api.fail('regression-supplement-current-candidate')
+    if (parent['identity'] != current['identity'] or parent['run_id'] == current['run_id']
+            or parent['budget']['key'] == current['budget']['key']
+            or parent['candidate_sha256'] == current['candidate_sha256']):
+        api.fail('regression-supplement-lineage-mismatch')
+    base = parent['git']['head']
+    if (base == candidate or not re.fullmatch(r'(?:[0-9a-f]{40}|[0-9a-f]{64})', base)):
+        api.fail('regression-supplement-parent-candidate')
+    _impact_git(api, root, 'merge-base', '--is-ancestor', base, candidate)
+    return {'schema': 'toolchain.regression-settled-supplement-verification.v1',
+        'status': 'verified-association', 'obligation': current['identity'], 'parent': parent, 'current': current,
+        'admission_credit': False, 'authorizes': []}
+
+
+def _supplement_command(argv):
+    import argparse
+    import skill_baseline as api
+
+    parser = argparse.ArgumentParser(prog='skill_regression_orchestrator.py verify-supplement')
+    parser.add_argument('--parent-root', required=True)
+    parser.add_argument('--parent-run', required=True)
+    parser.add_argument('--current-run', required=True)
+    parser.add_argument('--obligation', required=True)
+    parser.add_argument('--candidate', required=True)
+    options = parser.parse_args(argv)
+    try:
+        value = verify_settled_supplement(api, api.ROOT, options.parent_root, options.parent_run,
+                                         options.current_run, options.obligation, options.candidate)
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
+        value = {'status': 'blocked', 'reason': str(error), 'admission_credit': False, 'authorizes': []}
+    print(json.dumps(value, ensure_ascii=True, sort_keys=True))
+    return 0 if value['status'] == 'verified-association' else 1
+
+
 def _impact_command(command, location):
     import skill_baseline as api
 
@@ -725,7 +888,8 @@ def _impact_command(command, location):
 def main():
     # Retain canonical owner ancestry and Python options in a standalone call.
     argv=sys.argv[1:]
-    if not argv or argv[0] not in {'plan','run','review'}:raise SystemExit('Use plan, run or review')
+    if argv and argv[0]=='verify-supplement':return _supplement_command(argv[1:])
+    if not argv or argv[0] not in {'plan','run','review'}:raise SystemExit('Use plan, run, review or verify-supplement')
     impact=None
     if any(arg.split('=',1)[0]=='--case-impact-from' for arg in argv[1:]):
         import argparse
