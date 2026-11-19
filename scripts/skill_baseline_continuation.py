@@ -1219,12 +1219,14 @@ def _finalize_coordinator(api,root,out,state):
 def regression_run(api, root, names, selectors, out_name, *, resume_from=None, workers=3,
                    batch=True, retry_review=None, fresh_baseline=False, new_cycle=None,
                    execution_policy=None, reuse_references=None, expected_checkout=None, existing_cycle=None,
-                   reuse_evidence_roots=()):
+                   reuse_evidence_roots=(), stop_on_invalid_receipt=False):
     """Single coordinator writer; ordinary controls never require an LLM."""
     from contextlib import ExitStack
     from skill_baseline_scheduler import LEASES, budget_lease, execute, inherit_owner_leases
     root=Path(root)
     mode=(execution_policy or {}).get('mode')
+    if stop_on_invalid_receipt and (mode!='reuse' or workers!=1):
+        api.fail('regression-receipt-stop-requires-serial-reuse-run')
     if execution_policy is not None:
         from skill_regression_modes import git_state,validate_execution_policy
         validate_execution_policy(api,execution_policy,names)
@@ -1297,6 +1299,8 @@ def regression_run(api, root, names, selectors, out_name, *, resume_from=None, w
         'claims':claims,'attempts':new_attempts,'process_owner':{'pid':os.getpid(),'state':'not-started','processes_started':0},
         'notifications':{'delivery':'not-configured','fallback_interval_seconds':300,'ready_event_id':None},
         'upload':{'status':'not-applicable','reason':'No upload chain exists'},'authorizes':[]}
+    if stop_on_invalid_receipt:
+        state['stop_on_invalid_receipt']=True
     control_timing={'run_state_write_seconds':0.0,'result_processing_inclusive_seconds':0.0,
                     'attempt_and_lineage_inclusive_seconds':0.0,
                     'observer_seconds':0.0}
@@ -1515,10 +1519,12 @@ def regression_run(api, root, names, selectors, out_name, *, resume_from=None, w
             jobs.append({**({'consumer_stage':entry['consumer_stage']} if execution_policy else {}),
                 'unit':attempt_id,'order':len(jobs),'target':entry['batch_id'],
                 'selectors':targets,'groups':{gid:groups[gid] for gid in pending},'keys':keys,'scoped_banks':scoped_banks,
+                'obligations':sorted(oid for gid in pending for oid in groups[gid]['members']),
                 'budget_key':frozen['budget_keys'][0], 'budget_keys':frozen['budget_keys'],
                 'resource_keys':entry['resource_keys'],'binding':frozen,'parallel':entry['parallel'],
                 'directory':out/attempt_id})
         def control():
+            if 'receipt_dispatch_stop' in state:return 'blocked'
             p=out/'control.json'
             if not p.exists():return None
             value=api.read_json(p)
@@ -1706,8 +1712,28 @@ def regression_run(api, root, names, selectors, out_name, *, resume_from=None, w
             key=lambda j:min(priorities[selector] for selector in j['selectors']))
         def timed_completed(job,output):
             started=time.monotonic()
-            try:completed(job,output)
-            finally:control_timing['result_processing_inclusive_seconds']+=time.monotonic()-started
+            error=None
+            try:
+                completed(job,output)
+            except (OSError,ValueError,KeyError,TypeError) as exc:
+                if not stop_on_invalid_receipt:raise
+                error={'type':type(exc).__name__,'message':str(exc)}
+            finally:
+                control_timing['result_processing_inclusive_seconds']+=time.monotonic()-started
+            if not stop_on_invalid_receipt:return
+            # ADR-0041: use the saved authoritative claim, with one in-flight
+            # job, before allowing the scheduler to start any other batch.
+            invalid=[]
+            for oid in job['obligations']:
+                claim=claims.get(oid,{})
+                if (claim.get('evidence_state')!='passed' or claim.get('origin')!='fresh'
+                        or claim.get('attempt_id')!=job['unit'] or not claim.get('attempt')):
+                    invalid.append(oid)
+            if error is not None or invalid:
+                state['receipt_dispatch_stop']={'batch_id':job['target'],'attempt_id':job['unit'],
+                    'directory':job['directory'].relative_to(root).as_posix(),
+                    'invalid_obligations':invalid,'error':error}
+                save()
         def timed_observe(trigger):
             started=time.monotonic()
             try:regression_observe(api,root,(out/'run.json').relative_to(root).as_posix(),trigger)

@@ -481,7 +481,8 @@ def plan(api,root,names,selectors=None,*,mode='reuse',workers=3,batch=True,sourc
 
 
 @candidate_identity_cache()
-def run(api,root,names,selectors,out_name,*,mode='reuse',workers=3,batch=True,source_runs=(),new_cycle=None,cycle=None,retry_review=None,evidence_roots=()):
+def run(api,root,names,selectors,out_name,*,mode='reuse',workers=3,batch=True,source_runs=(),new_cycle=None,cycle=None,
+        retry_review=None,evidence_roots=(),stop_on_invalid_receipt=False):
     from skill_baseline_continuation import regression_run
     root=Path(root).resolve()
     checkout=git_state(api,root,require_clean=True)
@@ -501,7 +502,8 @@ def run(api,root,names,selectors,out_name,*,mode='reuse',workers=3,batch=True,so
     regression_run(api,root,names,selectors,(out/'native').relative_to(root).as_posix(),
         workers=workers,batch=batch,new_cycle=new_cycle,existing_cycle=cycle,execution_policy=policy,
         reuse_references=sources,expected_checkout=checkout,retry_review=retry_review,
-        reuse_evidence_roots=[state['root'] for state in proposed.get('evidence_roots',[])])
+        reuse_evidence_roots=[state['root'] for state in proposed.get('evidence_roots',[])],
+        stop_on_invalid_receipt=stop_on_invalid_receipt)
     return finish_run(api,root,out,proposed,checkout)
 
 

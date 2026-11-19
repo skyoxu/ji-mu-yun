@@ -2417,6 +2417,8 @@ def main():
     parser.add_argument('--run', help='Persisted v3 run.json under logs/.')
     parser.add_argument('--control', choices=['pause','cancel'])
     parser.add_argument('--no-batch', action='store_true')
+    parser.add_argument('--stop-on-invalid-receipt', action='store_true',
+        help='In a reuse run, use one worker and stop before dispatching again if a batch has no valid passing receipt.')
     parser.add_argument('--fresh-baseline', action='store_true', help='New run only: execute eligible targets now; resume inherits only this baseline completed proof.')
     parser.add_argument('--new-cycle', help='New run only: named independent bounded verification cycle; preserves all historical results and costs.')
     parser.add_argument('--mode', choices=['clean','fresh-shared','reuse'])
@@ -2430,6 +2432,9 @@ def main():
         help='For clean or fresh-shared evidence collection, refuse incomplete input contracts before running tests.')
     args = parser.parse_args()
     try:
+        if args.stop_on_invalid_receipt and (args.action!='orchestrate-run' or args.mode!='reuse'
+                or args.workers not in (None, 1)):
+            fail('regression-receipt-stop-requires-serial-reuse-run')
         if args.require_composable_inputs and (args.action not in {'orchestrate-plan','orchestrate-run'}
                 or (args.mode or 'clean') not in {'clean','fresh-shared'} or args.interruption_recovery):
             fail('regression-composable-inputs-fresh-collection-only')
@@ -2495,9 +2500,11 @@ def main():
                 if args.interruption_recovery:
                     from skill_baseline_recovery import claim_successor
                     claim_successor(sys.modules[__name__],args.interruption_recovery,ROOT,args.target,names,args.new_cycle,args.out)
-                result=orchestrator.run(api,ROOT,names,args.target,args.out,mode=args.mode or 'clean',workers=args.workers or 3,
+                workers=args.workers or (1 if args.stop_on_invalid_receipt else 3)
+                receipt_stop={'stop_on_invalid_receipt':True} if args.stop_on_invalid_receipt else {}
+                result=orchestrator.run(api,ROOT,names,args.target,args.out,mode=args.mode or 'clean',workers=workers,
                     batch=not args.no_batch,source_runs=args.source_run,new_cycle=args.new_cycle,cycle=args.cycle,retry_review=args.retry_review,
-                    **composable,**({'evidence_roots':args.evidence_root} if args.evidence_root else {}))
+                    **composable,**receipt_stop,**({'evidence_roots':args.evidence_root} if args.evidence_root else {}))
         elif args.action in {'plan','status','run','resume','control'}:
             from skill_baseline_continuation import regression_run, regression_status, regression_control
             from skill_baseline_evidence import plan
