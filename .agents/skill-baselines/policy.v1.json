@@ -11135,7 +11135,7 @@
       {
         "target_id": "target-32de9a876e8371b9dbc20ce09fdb4fc45cf693e6c0d2f0cb7a143d4154337ba3",
         "selector": "scripts/python/tests/test_toolchain_workflow_repair_e2e.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "toolchain-workflow-repair-native.v2",
         "actual_owner": "toolchain-component",
         "required_by": [
           "quick-dev",
@@ -11164,26 +11164,132 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             "scripts/python/tests/test_toolchain_workflow_repair_e2e.py"
           ],
-          "implementation": [],
+          "implementation": [
+            "execution-plans/2026-08-18-toolchain-workflow-repair/tools/terminal_full.py",
+            "scripts/python/_knowledge_locator_core.py",
+            "scripts/python/knowledge_context_validation.py",
+            "scripts/python/knowledge_gate_projection.py",
+            "scripts/python/skill_input_candidate.py",
+            "scripts/python/skill_input_consumption.py",
+            "scripts/python/skill_input_coverage.py",
+            "scripts/python/skill_input_current.py",
+            "scripts/python/skill_input_gate.py",
+            "scripts/python/skill_input_generation.py",
+            "scripts/python/skill_input_protocol.py",
+            "scripts/python/skill_input_requirements.py",
+            "scripts/python/skill_input_retention.py",
+            "scripts/python/skill_input_selection.py",
+            "scripts/python/skill_input_transport.py",
+            "scripts/python/skill_input_v2.py"
+          ],
           "fixtures": [],
           "configuration": [],
-          "data": [],
+          "data": [
+            ".agents/skills/quick-dev-tdd-adapter/references/skill-input-contract.v1.json",
+            ".agents/skills/run-phase-bootstrap-review/references/skill-input-contract.v1.json",
+            ".agents/skills/run-refactor-implementation-acceptance/references/skill-input-contract.v1.json",
+            ".agents/skills/vdd-execution-plan/references/skill-input-contract.v1.json"
+          ],
           "resolution": [],
           "interpreter_plugins": [],
           "collector_rules": [
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041/0060: the test reads four repository Skill contracts, executes the historical terminal entry, and seals every module read by validator_identity. Generated inputs, Git objects, and retention state are created inside private pytest fixtures.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/python",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/python/tests",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "execution-plans/2026-08-18-toolchain-workflow-repair/tools",
+              "recursive": false,
+              "kind": "python"
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "toolchain-workflow-repair-controlled-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "environment_keys": [
+            "APPDATA",
+            "COMSPEC",
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+            "GIT_ATTR_NOSYSTEM",
+            "GIT_COMMON_DIR",
+            "GIT_CONFIG",
+            "GIT_CONFIG_COUNT",
+            "GIT_CONFIG_GLOBAL",
+            "GIT_CONFIG_NOSYSTEM",
+            "GIT_CONFIG_PARAMETERS",
+            "GIT_CONFIG_SYSTEM",
+            "GIT_DEFAULT_HASH",
+            "GIT_DEFAULT_REF_FORMAT",
+            "GIT_DIR",
+            "GIT_EXEC_PATH",
+            "GIT_INDEX_FILE",
+            "GIT_NAMESPACE",
+            "GIT_NO_REPLACE_OBJECTS",
+            "GIT_OBJECT_DIRECTORY",
+            "GIT_TEMPLATE_DIR",
+            "GIT_WORK_TREE",
+            "HOME",
+            "HOMEDRIVE",
+            "HOMEPATH",
+            "LANG",
+            "LC_ALL",
+            "LOCALAPPDATA",
+            "SYSTEMROOT",
+            "TEMP",
+            "TMP",
+            "USERPROFILE",
+            "XDG_CONFIG_HOME"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "executables": [
+            {
+              "name": "git",
+              "probe_args": [
+                "--version"
+              ],
+              "stdout_prefix": "git version "
+            }
+          ],
+          "reason": "ADR-0041/0060: bind the controlled Pytest distribution closure, actual Git executable, and Git configuration and repository-routing variables. All Git repositories and request files used by the tests belong to their temporary fixtures."
         },
         "resource_keys": [],
         "isolation": {
@@ -11211,7 +11317,7 @@
         },
         "reuse_review": {
           "status": "needs-review",
-          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
+          "reason": "Historical native attempts predate this closed dependency and environment declaration. Original incomplete receipts still require independent applicability evidence."
         }
       },
       {
