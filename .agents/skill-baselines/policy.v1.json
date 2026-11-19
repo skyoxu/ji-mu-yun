@@ -6511,7 +6511,7 @@
       {
         "target_id": "target-0df9076712fdf697e928217a331eefade832ad751a1277fb2fac5599bce46025",
         "selector": ".agents/skills/vdd-execution-plan/scripts/tests/test_ch456_semantic_chain_audit.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "source-audited-sealed-local-unit.v1",
         "actual_owner": "vdd",
         "required_by": [
           "vdd"
@@ -6529,13 +6529,17 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/vdd-execution-plan/scripts/tests/test_ch456_semantic_chain_audit.py"
           ],
-          "implementation": [],
+          "implementation": [
+            ".agents/skills/vdd-execution-plan/scripts/semantic_chain_audit.py"
+          ],
           "fixtures": [],
-          "configuration": [],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -6543,18 +6547,28 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: purely in-memory semantic-chain audit with generated dictionaries. Root collection controls are captured in native startup observations.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts/tests",
+              "recursive": false,
+              "kind": "python"
+            }
+          ],
+          "applicability": "sealed-local-unit.v1"
         },
         "environment_profile": {
           "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "status": "complete",
+          "reason": "ADR-0041: bind the native interpreter and the complete active distribution closure. The tests and audited helper do not read ambient environment."
         },
         "resource_keys": [],
         "isolation": {
-          "mode": "existing-native-unit",
-          "state_completeness": "unknown",
-          "unknown_targets": "global-serial-barrier"
+          "mode": "owned-native-pure-or-private-fixture",
+          "state_completeness": "complete",
+          "parallel_safe": false,
+          "reason": "ADR-0041: the in-memory audit and deepcopy mutate no external state. The import-path change is process-local; native scratch remains privately owned."
         },
         "grouping_constraints": {
           "legacy_parallel": false,
