@@ -14,6 +14,7 @@ import time
 
 CANCELLATION = ContextVar('native_regression_cancellation', default=None)
 LEASES = ContextVar('native_regression_leases', default=())
+REUSE_RECEIPT_CHECK = ContextVar('native_regression_reuse_receipt_check', default=None)
 LEASE = 'toolchain.skill-unit-lease.v2'
 LEASE_PROOF = 'toolchain.native-lease-acquisitions.v1'
 
@@ -112,6 +113,10 @@ def execute(jobs, worker, completed, *, workers, parallel_targets, independent_t
     """Only this calling thread mutates shared results/events; workers own IO."""
     if type(workers) is not int or workers not in (1, 3):
         raise ValueError('Only one or three native workers are supported')
+    receipt_check=REUSE_RECEIPT_CHECK.get()
+    if receipt_check is not None and workers!=1:
+        raise ValueError('The reuse receipt check requires one native worker')
+    receipt_members={}
     independent=list(independent_targets)
     if len(set(independent))!=len(independent) or not set(independent)<=set(parallel_targets):
         raise ValueError('Independent targets require explicit reviewed parallel registration')
@@ -180,7 +185,10 @@ def execute(jobs, worker, completed, *, workers, parallel_targets, independent_t
                         job = pending.pop(index); slot = slots.pop(0)
                         announce('unit-starting', job, slot)
                         held.update(resources(job))
+                        if receipt_check is not None:
+                            members=tuple(sorted(oid for group in job['groups'].values() for oid in group['members']))
                         future = pool.submit(invoke, job, slot)
+                        if receipt_check is not None:receipt_members[future]=members
                         running[future] = (job, slot)
                         maximum = max(maximum, len(running))
                         if job['target'] not in parallel:
@@ -192,7 +200,17 @@ def execute(jobs, worker, completed, *, workers, parallel_targets, independent_t
                     job, slot = running.pop(future)
                     try:
                         result = future.result()
-                        completed(job, result)
+                        completion_error=None
+                        try:
+                            completed(job, result)
+                        except (OSError,ValueError,KeyError,TypeError) as error:
+                            if receipt_check is None:raise
+                            completion_error=error
+                        # ADR-0041: verify the saved result before another native submit.
+                        if receipt_check is not None and not receipt_check(
+                                job, receipt_members.pop(future), completion_error):
+                            cancellation.set()
+                            pending.clear()
                         observe_safely('completion')
                         announce('unit-recorded', job, slot)
                     except BaseException as error:

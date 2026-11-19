@@ -483,7 +483,10 @@ def plan(api,root,names,selectors=None,*,mode='reuse',workers=3,batch=True,sourc
 @candidate_identity_cache()
 def run(api,root,names,selectors,out_name,*,mode='reuse',workers=3,batch=True,source_runs=(),new_cycle=None,cycle=None,
         retry_review=None,evidence_roots=(),stop_on_invalid_receipt=False):
-    from skill_baseline_continuation import regression_run
+    from skill_baseline_continuation import regression_control,regression_run,regression_status
+    from skill_baseline_scheduler import REUSE_RECEIPT_CHECK
+    if stop_on_invalid_receipt and (mode!='reuse' or workers!=1):
+        api.fail('regression-receipt-stop-requires-serial-reuse-run')
     root=Path(root).resolve()
     checkout=git_state(api,root,require_clean=True)
     if not selectors or bool(new_cycle)==bool(cycle):api.fail('regression-orchestration-explicit-targets-and-cycle-required')
@@ -498,12 +501,39 @@ def run(api,root,names,selectors,out_name,*,mode='reuse',workers=3,batch=True,so
     if not out.is_relative_to(root/'logs') or out.exists():api.fail('regression-fresh-logs-output-required')
     policy=proposed['coverage']['execution_policy']
     sources={oid:item['attempt'] for oid,item in proposed['reusable_claims'].items()}
+    native=out/'native'
+    run_location=(native/'run.json').relative_to(root).as_posix()
+
+    def check_receipt(job,members,error):
+        saved=regression_status(api,root,run_location)
+        binding=job['binding']
+        matches=(saved['run_id']==binding['run_id'] and
+            saved['plan']['coverage_request_id']==binding['coverage_request_id'] and
+            saved['candidate_ref']['candidate_sha256']==binding['candidate_sha256'])
+        invalid=[]
+        for oid in members:
+            claim=saved['claims'].get(oid,{})
+            if (not matches or claim.get('evidence_state')!='passed' or claim.get('origin')!='fresh'
+                    or claim.get('attempt_id')!=job['unit'] or not claim.get('attempt')):
+                invalid.append(oid)
+        if not invalid and error is None:return True
+        api.atomic(native/'receipt-dispatch-stop.json',{'run_id':saved['run_id'],
+            'coverage_request_id':saved['plan']['coverage_request_id'],'batch_id':job['target'],
+            'attempt_id':job['unit'],'invalid_obligations':invalid,
+            'error':{'type':type(error).__name__,'message':str(error)} if error is not None else None,
+            'authorizes':[]})
+        if not (native/'control.json').exists():regression_control(api,root,run_location,'pause')
+        return False
+
     # The owner repeats Git, input, source-claim and lineage checks before IO.
-    regression_run(api,root,names,selectors,(out/'native').relative_to(root).as_posix(),
-        workers=workers,batch=batch,new_cycle=new_cycle,existing_cycle=cycle,execution_policy=policy,
-        reuse_references=sources,expected_checkout=checkout,retry_review=retry_review,
-        reuse_evidence_roots=[state['root'] for state in proposed.get('evidence_roots',[])],
-        stop_on_invalid_receipt=stop_on_invalid_receipt)
+    token=REUSE_RECEIPT_CHECK.set(check_receipt if stop_on_invalid_receipt else None)
+    try:
+        regression_run(api,root,names,selectors,native.relative_to(root).as_posix(),
+            workers=workers,batch=batch,new_cycle=new_cycle,existing_cycle=cycle,execution_policy=policy,
+            reuse_references=sources,expected_checkout=checkout,retry_review=retry_review,
+            reuse_evidence_roots=[state['root'] for state in proposed.get('evidence_roots',[])])
+    finally:
+        REUSE_RECEIPT_CHECK.reset(token)
     return finish_run(api,root,out,proposed,checkout)
 
 
