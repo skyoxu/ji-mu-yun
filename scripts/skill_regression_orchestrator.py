@@ -815,6 +815,7 @@ def _supplement_observation(api, root, location, oid, expected):
         'identity': identity,
         'git': result['git'], 'root': str(root), 'run_id': state['run_id'], 'cycle': cycle,
         'candidate_sha256': origin['candidate_sha256'], 'attempt': reference, 'outcome': expected,
+        'input_contract_sha256': item['input_contract_sha256'],
         'exit': native_exit, 'budget': {'key': key, **settled},
     }
 
@@ -848,24 +849,67 @@ def verify_settled_supplement(api, root, parent_root, parent_run, current_run, o
         'admission_credit': False, 'authorizes': []}
 
 
-def _supplement_command(argv):
+def _supplement_options(prog, *, add_help=True):
     import argparse
-    import skill_baseline as api
 
-    parser = argparse.ArgumentParser(prog='skill_regression_orchestrator.py verify-supplement')
+    parser = argparse.ArgumentParser(prog=prog, add_help=add_help, allow_abbrev=False)
     parser.add_argument('--parent-root', required=True)
     parser.add_argument('--parent-run', required=True)
     parser.add_argument('--current-run', required=True)
     parser.add_argument('--obligation', required=True)
     parser.add_argument('--candidate', required=True)
-    options = parser.parse_args(argv)
+    return parser
+
+
+def _read_supplement(api, options, *, plan=None):
     try:
         value = verify_settled_supplement(api, api.ROOT, options.parent_root, options.parent_run,
                                          options.current_run, options.obligation, options.candidate)
+        if plan is not None:
+            scope = plan['coverage']['obligations'].get(options.obligation)
+            if scope is None or plan['git'] != value['current']['git']:
+                api.fail('regression-supplement-plan-scope-or-candidate')
+            identity = value['obligation']
+            fields = ('obligation_id', 'target_id', 'selector', 'consumer')
+            groups = plan['coverage']['physical_groups'].values()
+            owners = {g['row']['actual_owner'] for g in groups if options.obligation in g['members']}
+            if (any(scope[key] != identity[key] for key in fields)
+                    or owners != {identity['actual_owner']}
+                    or api.digest(api.wire(scope['input_contract'])) != value['current']['input_contract_sha256']):
+                api.fail('regression-supplement-plan-input-or-owner')
+        return value
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
-        value = {'status': 'blocked', 'reason': str(error), 'admission_credit': False, 'authorizes': []}
+        return {'status': 'blocked', 'reason': str(error), 'admission_credit': False, 'authorizes': []}
+
+
+def _supplement_command(argv):
+    import skill_baseline as api
+
+    options = _supplement_options('skill_regression_orchestrator.py verify-supplement').parse_args(argv)
+    value = _read_supplement(api, options)
     print(json.dumps(value, ensure_ascii=True, sort_keys=True))
     return 0 if value['status'] == 'verified-association' else 1
+
+
+def _supplement_plan_command(command, options):
+    """Keep the canonical plan and its evidence decisions intact."""
+    import skill_baseline as api
+
+    planned = subprocess.run(command, capture_output=True, shell=False, check=False)
+    sys.stderr.buffer.write(planned.stderr)
+    if not planned.stdout:
+        return planned.returncode or 1
+    plan = json.loads(planned.stdout)
+    if plan.get('schema') != PLAN:
+        sys.stdout.buffer.write(planned.stdout)
+        return planned.returncode or 1
+    association = _read_supplement(api, options, plan=plan)
+    verified = association['status'] == 'verified-association'
+    report = {'schema': 'toolchain.regression-plan-with-supplement-observation.v1',
+        'status': plan['status'] if verified else 'blocked', 'plan': plan,
+        'settled_supplement': association, 'admission_credit': False, 'authorizes': []}
+    print(json.dumps(report, ensure_ascii=True, sort_keys=True))
+    return planned.returncode if verified else 1
 
 
 def _impact_command(command, location):
@@ -891,7 +935,15 @@ def main():
     if argv and argv[0]=='verify-supplement':return _supplement_command(argv[1:])
     if not argv or argv[0] not in {'plan','run','review'}:raise SystemExit('Use plan, run, review or verify-supplement')
     impact=None
-    if any(arg.split('=',1)[0]=='--case-impact-from' for arg in argv[1:]):
+    supplement=None
+    flags={arg.split('=',1)[0] for arg in argv[1:]}
+    if flags & {'--parent-root','--parent-run','--current-run','--obligation'}:
+        parser = _supplement_options('skill_regression_orchestrator.py plan', add_help=False)
+        if argv[0]!='plan' or '--case-impact-from' in flags:
+            parser.error('Supplement verification options require plan without --case-impact-from')
+        supplement, remaining = parser.parse_known_args(argv[1:])
+        argv = [argv[0], *remaining]
+    if '--case-impact-from' in flags:
         import argparse
         options=argparse.ArgumentParser(add_help=False,allow_abbrev=False)
         options.add_argument('--case-impact-from',type=Path)
@@ -909,6 +961,7 @@ def main():
     command=[sys.executable,'-B',*options,str(Path(__file__).with_name('skill_baseline.py')),
         'orchestrate-'+argv[0],*argv[1:]]
     if impact:return _impact_command(command,impact.case_impact_from)
+    if supplement:return _supplement_plan_command(command,supplement)
     return subprocess.run(command,shell=False).returncode
 
 
