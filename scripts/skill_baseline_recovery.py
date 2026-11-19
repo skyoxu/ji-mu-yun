@@ -384,7 +384,7 @@ def _recover_unstarted_supplement(api, root, file, state):
                     or lease.name!=key+'.json' or key in rows
                     or not re.fullmatch(r'[0-9a-f]{48}',acquisition['acquisition_id'])):
                 api.fail('regression-recovery-supplement-lease-binding')
-            rows[key]=(lease,api.digest(lease.read_bytes()),acquisition)
+            rows[key]=(lease,api.digest(api._cleanup_io_path(lease,force=True).read_bytes()),acquisition)
         if 'run-'+run_id not in rows:
             api.fail('regression-recovery-owner-acquisitions-missing')
         archive.mkdir(parents=True,exist_ok=True)
@@ -403,9 +403,11 @@ def _recover_unstarted_supplement(api, root, file, state):
             _exclusive(api,receipt,binding)
         for key,(lease,digest,_) in sorted(rows.items()):
             if lease.parent==leases:
-                if api.digest(lease.read_bytes())!=digest:
+                if api.digest(api._cleanup_io_path(lease,force=True).read_bytes())!=digest:
                     api.fail('regression-recovery-original-changed')
-                lease.rename(archive/(key+'.json'))
+                source=api._cleanup_io_path(lease,force=True)
+                target=api._cleanup_io_path(archive/(key+'.json'),force=True)
+                source.rename(target)
         if len(list(archive.glob('*.json')))!=len(rows):
             api.fail('regression-recovery-supplement-archive-incomplete')
     return {'status':binding['status'],'recovery':str(receipt),'archived_leases':len(rows),
