@@ -15,6 +15,7 @@ import time
 CANCELLATION = ContextVar('native_regression_cancellation', default=None)
 LEASES = ContextVar('native_regression_leases', default=())
 REUSE_RECEIPT_CHECK = ContextVar('native_regression_reuse_receipt_check', default=None)
+ADMISSION_SUPPLEMENT = ContextVar('native_admission_supplement', default=None)
 LEASE = 'toolchain.skill-unit-lease.v2'
 LEASE_PROOF = 'toolchain.native-lease-acquisitions.v1'
 
@@ -55,7 +56,7 @@ def release_lease(physical):
 
 
 @contextmanager
-def budget_lease(api, root, budget_key, output, *, retain_banks=()):
+def budget_lease(api, root, budget_key, output, *, retain_banks=(), retain_paths=()):
     """All native entry paths share one fail-closed OS-exclusive bank lease."""
     folder = Path(root) / 'logs/workflow-unit-budgets/skill-baseline'
     logical = folder / '.leases' / (budget_key + '.json')
@@ -79,7 +80,7 @@ def budget_lease(api, root, budget_key, output, *, retain_banks=()):
                  for key in {budget_key,*retain_banks}]
         # A crash never reaches here. Unknown reservations retain the lease;
         # there is deliberately no timeout, takeover, reset or PID-only unlock.
-        if not any(bank.exists() and 'active_attempt' in api.read_json(bank) for bank in banks):
+        if not any(bank.exists() and 'active_attempt' in api.read_json(bank) for bank in [*banks,*retain_paths]):
             release_lease(physical)
 
 
@@ -122,6 +123,14 @@ def execute(jobs, worker, completed, *, workers, parallel_targets, independent_t
         raise ValueError('Independent targets require explicit reviewed parallel registration')
     priority={target:index for index,target in enumerate(independent)}
     pending = list(jobs)
+    supplement = ADMISSION_SUPPLEMENT.get()
+    if supplement:
+        oid = supplement['parent']['identity']['obligation_id']
+        pending = [job for job in pending if len(job['groups'])==1
+                   and next(iter(job['groups'].values()))['members']==[oid]]
+        if len(pending)!=1 or workers!=1:
+            raise ValueError('SKILL_ADMISSION:regression-admission-supplement-dispatch-scope')
+        pending[0]['binding']['admission_supplement']=supplement
     # Only independently reviewed tasks may move ahead of original barriers.
     # Unreviewed/serial tasks keep their order and never overlap any worker.
     pending=sorted([job for job in pending if job['target'] in priority],key=lambda job:priority[job['target']])+[

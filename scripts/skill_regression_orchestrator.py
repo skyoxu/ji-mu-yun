@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+from contextlib import ExitStack, contextmanager
 import re
 import subprocess
 import sys
@@ -19,6 +20,8 @@ RESULT='toolchain.regression-orchestration-result.v1'
 REVIEW='toolchain.regression-orchestration-review.v1'
 from skill_regression_modes import (git_state,validate_execution_policy,current_cycle,output_path,
     execution_diagnostics,review,finish_run)
+
+ADMISSION_SUPPLEMENT_OPTION='JIMUYUN_REGRESSION_ADMISSION_SUPPLEMENT'
 
 DECISIONS=('reusable','needs-review','needs-current-validation','insufficient-information','not-reusable')
 
@@ -194,7 +197,8 @@ def guard_reuse_history(api,root,obligation,*,executing_cycle=False,independent_
     return {'retained_independent_owners':retained,'settled_related_frozen_units':scoped}
 
 
-def guard_related_root(api,target_root,producer,obligation,*,selected_source=None,executing_cycle=False):
+def guard_related_root(api,target_root,producer,obligation,*,selected_source=None,executing_cycle=False,
+                       admission_supplement=None):
     """A discovery root does not own another isolated proof's process lease.
 
     A revalidated quarantine may only isolate one cleanup-only lineage from a
@@ -219,6 +223,14 @@ def guard_related_root(api,target_root,producer,obligation,*,selected_source=Non
     guards={'independent_owner':True} if independent else {'verify_retained_scope':True} if scope_check else {}
     if self_contained and disjoint and Path(selected_source).resolve()==Path(target_root).resolve():
         guards['verify_quarantined_scope']=True
+    if admission_supplement is None:
+        from skill_baseline_scheduler import ADMISSION_SUPPLEMENT
+        admission_supplement=ADMISSION_SUPPLEMENT.get()
+    if admission_supplement:
+        parent=admission_supplement['parent']
+        if parent['root']==str(producer) and parent['identity']['obligation_id']==obligation['obligation_id']:
+            guards['settled_supplement_parent']={'root':str(producer),'cycle':parent['cycle'],
+                'target_id':obligation['target_id'],'bank_key':parent['budget']['key'],'lineage':parent['lineage']}
     return guard_reuse_history(api,producer,obligation,executing_cycle=executing_cycle,**guards)
 
 
@@ -607,14 +619,24 @@ def plan(api,root,names,selectors=None,*,mode='reuse',workers=3,batch=True,sourc
 def run(api,root,names,selectors,out_name,*,mode='reuse',workers=3,batch=True,source_runs=(),new_cycle=None,cycle=None,
         retry_review=None,evidence_roots=(),stop_on_invalid_receipt=False):
     from skill_baseline_continuation import regression_control,regression_run,regression_status
-    from skill_baseline_scheduler import REUSE_RECEIPT_CHECK
+    from skill_baseline_scheduler import ADMISSION_SUPPLEMENT, REUSE_RECEIPT_CHECK
+    request=os.environ.pop(ADMISSION_SUPPLEMENT_OPTION,None)
+    if request is not None:
+        if mode!='reuse' or workers!=1 or batch or not new_cycle or cycle or retry_review:
+            api.fail('regression-admission-supplement-requires-serial-fresh-cycle')
+        stop_on_invalid_receipt=True
     if stop_on_invalid_receipt and (mode!='reuse' or workers!=1):
         api.fail('regression-receipt-stop-requires-serial-reuse-run')
     root=Path(root).resolve()
     checkout=git_state(api,root,require_clean=True)
     if not selectors or bool(new_cycle)==bool(cycle):api.fail('regression-orchestration-explicit-targets-and-cycle-required')
     if retry_review and (mode!='reuse' or not cycle):api.fail('regression-retry-review-requires-current-reuse-cycle')
-    proposed=plan(api,root,names,selectors,mode=mode,workers=workers,batch=batch,source_runs=source_runs,cycle=cycle,evidence_roots=evidence_roots)
+    supplemental=_prepare_admission_supplement(api,root,names,evidence_roots,checkout,json.loads(request)) if request is not None else None
+    token=ADMISSION_SUPPLEMENT.set(supplemental)
+    try:
+        proposed=plan(api,root,names,selectors,mode=mode,workers=workers,batch=batch,source_runs=source_runs,cycle=cycle,evidence_roots=evidence_roots)
+    finally:
+        ADMISSION_SUPPLEMENT.reset(token)
     if proposed['coverage']['unknown_selectors']:api.fail('regression-orchestration-unknown-selectors')
     if retry_review:
         from skill_baseline_continuation import _reference
@@ -624,6 +646,8 @@ def run(api,root,names,selectors,out_name,*,mode='reuse',workers=3,batch=True,so
     if not out.is_relative_to(root/'logs') or out.exists():api.fail('regression-fresh-logs-output-required')
     policy=proposed['coverage']['execution_policy']
     sources={oid:item['attempt'] for oid,item in proposed['reusable_claims'].items()}
+    if supplemental and supplemental['parent']['identity']['obligation_id'] in sources:
+        api.fail('regression-admission-supplement-already-covered')
     native=out/'native'
     run_location=(native/'run.json').relative_to(root).as_posix()
 
@@ -650,12 +674,14 @@ def run(api,root,names,selectors,out_name,*,mode='reuse',workers=3,batch=True,so
 
     # The owner repeats Git, input, source-claim and lineage checks before IO.
     token=REUSE_RECEIPT_CHECK.set(check_receipt if stop_on_invalid_receipt else None)
+    supplement_token=ADMISSION_SUPPLEMENT.set(supplemental)
     try:
         regression_run(api,root,names,selectors,native.relative_to(root).as_posix(),
             workers=workers,batch=batch,new_cycle=new_cycle,existing_cycle=cycle,execution_policy=policy,
             reuse_references=sources,expected_checkout=checkout,retry_review=retry_review,
             reuse_evidence_roots=[state['root'] for state in proposed.get('evidence_roots',[])])
     finally:
+        ADMISSION_SUPPLEMENT.reset(supplement_token)
         REUSE_RECEIPT_CHECK.reset(token)
     return finish_run(api,root,out,proposed,checkout)
 
@@ -928,8 +954,11 @@ def _supplement_observation(api, root, location, oid, expected):
     _cycle_resource_guard(api, root, cycle, selector, resources)
     lease_keys = [key, _scope_lease_key(api, selector), 'lineage-'+cycle['id']+'-'+target]
     lease_keys.extend('resource-'+api.digest(api.wire(resource)) for resource in resources)
-    if any((leases/(lease_key+'.json')).exists() for lease_key in lease_keys):
-        api.fail('regression-supplement-owner-held')
+    from skill_baseline_scheduler import LEASES
+    for lease_key in lease_keys:
+        lease=leases/(lease_key+'.json')
+        if lease.exists() and api.read_json(lease) not in LEASES.get():
+            api.fail('regression-supplement-owner-held')
     settled = api.read_json(bank)
     if set(settled) != {'spent', 'failures'}:
         api.fail('regression-supplement-budget-unsettled')
@@ -951,6 +980,143 @@ def _supplement_observation(api, root, location, oid, expected):
         'lineage': lineage,
         'exit': native_exit, 'budget': {'key': key, **settled},
     }
+
+
+def _prepare_admission_supplement(api, root, names, roots, checkout, request):
+    """Authenticate the settled end of one exact pre-dispatch relationship."""
+    if (not isinstance(request,dict) or set(request)!={'parent_root','parent_run','obligation','candidate'}
+            or not all(isinstance(value,str) for value in request.values())
+            or set(names)!={'quick-dev','vdd'} or checkout['head']!=request['candidate']):
+        api.fail('regression-admission-supplement-request')
+    parent_root=Path(request['parent_root']).resolve()
+    sources={p for p,_ in readonly_evidence_roots(api,root,roots)}
+    if parent_root not in sources or parent_root.is_relative_to(root) or root.is_relative_to(parent_root):
+        api.fail('regression-admission-supplement-parent-root')
+    parent=_supplement_observation(api,parent_root,request['parent_run'],request['obligation'],'failed')
+    if parent['budget']['failures']!=1 or not 0<parent['budget']['spent']<1800:
+        api.fail('regression-admission-supplement-parent-budget')
+    base=parent['git']['head']
+    if base==checkout['head'] or not re.fullmatch(r'(?:[0-9a-f]{40}|[0-9a-f]{64})',base):
+        api.fail('regression-admission-supplement-parent-candidate')
+    _impact_git(api,root,'merge-base','--is-ancestor',base,checkout['head'])
+    return {'parent_run':request['parent_run'],'parent':parent,'git_head':checkout['head']}
+
+
+def _admission_supplement_receipt(api, root, binding, supplement):
+    """The old owner records one successor for its exact settled failure."""
+    parent=supplement['parent']
+    owner=Path(parent['root'])
+    relative=('logs/skill-regression-cycles/'+parent['cycle']['id']+'/admission-supplements/'
+        +parent['budget']['key']+'.json')
+    file=api.path(owner,relative,exists=False)
+    proof={'schema':'toolchain.regression-admission-supplement.v1','root':str(root),
+        'run_id':binding['run_id'],'candidate_sha256':binding['candidate_sha256'],
+        'coverage_request_id':binding['coverage_request_id'],'admission_supplement':supplement,
+        'attempt_id':binding['attempt_id'],'authorizes':[]}
+    return owner,file,proof
+
+
+def _admission_parent_lock_keys(api, parent):
+    from skill_baseline_continuation import _scope_lease_key
+    return (parent['budget']['key'],_scope_lease_key(api,parent['identity']['selector']),
+            'lineage-'+parent['cycle']['id']+'-'+parent['identity']['target_id'])
+
+
+@contextmanager
+def lock_admission_supplement(api, root, binding, budget_key):
+    """Use the existing source and current owner locks and cumulative cap."""
+    import skill_baseline_evidence as evidence
+    from skill_baseline_continuation import _bank_path, regression_status
+    from skill_baseline_scheduler import budget_lease
+    supplement=binding['admission_supplement']
+    parent=supplement['parent']
+    identity=parent['identity']
+    if (binding['schema']!=evidence.ATTEMPT or binding['producer_root']!=str(root)
+            or binding['budget_keys']!=[budget_key] or binding['selectors']!=[identity['selector']]
+            or binding['budget_selectors']!={budget_key:[identity['selector']]}
+            or git_state(api,root,require_clean=True)['head']!=supplement['git_head']):
+        api.fail('regression-admission-supplement-dispatch-binding')
+    relative=Path(binding['owned_scratch']['output'])
+    if relative.name!=binding['attempt_id']:
+        api.fail('regression-admission-supplement-dispatch-binding')
+    run=(relative.parent/'run.json').as_posix()
+    state=regression_status(api,root,run)
+    origin=api.read_json(api.path(root,(relative.parent/'run-origin.json').as_posix()))
+    coverage=state['plan']
+    candidate=evidence.read_candidate(api,root,state['candidate_ref'])
+    if (coverage.get('admission_supplement')!=supplement or coverage['consumers']!=['quick-dev','vdd']
+            or state['run_id']!=binding['run_id'] or origin['run_id']!=binding['run_id']
+            or coverage['coverage_request_id']!=binding['coverage_request_id']
+            or origin['coverage_request_id']!=binding['coverage_request_id']
+            or state['candidate_ref']['candidate_sha256']!=binding['candidate_sha256']
+            or origin['candidate_sha256']!=binding['candidate_sha256']
+            or binding['verification_cycle']!=state['verification_cycle']
+            or candidate!=api.candidate(root,list(candidate['skills']))):
+        api.fail('regression-admission-supplement-run-binding')
+    owner,file,proof=_admission_supplement_receipt(api,root,binding,supplement)
+    bank=_bank_path(api,root,budget_key)
+    with ExitStack() as locks:
+        for key in sorted(_admission_parent_lock_keys(api,parent)):
+            locks.enter_context(budget_lease(api,owner,key,root/relative,retain_paths=(bank,)))
+        observed=_supplement_observation(api,owner,supplement['parent_run'],identity['obligation_id'],'failed')
+        if observed!=parent:
+            api.fail('regression-admission-supplement-parent-drift')
+        guard_related_root(api,root,owner,coverage['obligations'][identity['obligation_id']],
+                           admission_supplement=supplement)
+        if bank.exists() and api.read_json(bank)!={'spent':0,'failures':0}:
+            api.fail('regression-admission-supplement-current-bank-not-fresh')
+        remaining=1800-parent['budget']['spent']
+        if remaining<=0 or binding['linked_budget_remaining'][budget_key]<remaining:
+            api.fail('regression-admission-supplement-budget-unavailable')
+        binding['linked_budget_remaining'][budget_key]=remaining
+        # A source-owned single-use association prevents spending the same
+        # old remainder again in a different cycle or checkout. It contains
+        # references only; total cost remains in the existing native banks.
+        api.atomic(file,proof)
+        yield
+
+
+def verify_admission_supplement_claim(api, root, plan, obligation, native, current_run, fresh):
+    """Allow this native proof only inside its authentic admission run."""
+    from skill_baseline_continuation import _read
+    binding=native['binding']
+    supplement=binding.get('admission_supplement')
+    planned=plan.get('admission_supplement')
+    if 'admission_supplement' not in binding:
+        if planned and planned['parent']['identity']['obligation_id']==obligation['obligation_id']:
+            api.fail('regression-admission-supplement-fresh-receipt-required')
+        return
+    if (not supplement or not fresh or planned!=supplement or plan.get('consumers')!=['quick-dev','vdd']
+            or supplement['parent']['identity']['obligation_id']!=obligation['obligation_id']
+            or binding['producer_root']!=str(root)
+            or current_run.get('coverage_request_id')!=binding['coverage_request_id']
+            or current_run.get('verification_cycle')!=binding['verification_cycle']
+            or len(native['groups'])!=1
+            or next(iter(native['groups'].values()))['members']!=[obligation['obligation_id']]):
+        api.fail('regression-admission-supplement-same-run-only')
+    parent=supplement['parent']
+    owner,file,proof=_admission_supplement_receipt(api,root,binding,supplement)
+    if api.read_json(file)!=proof:
+        api.fail('regression-admission-supplement-owner-binding')
+    observed=_supplement_observation(api,owner,supplement['parent_run'],obligation['obligation_id'],'failed')
+    if observed!=parent:
+        api.fail('regression-admission-supplement-parent-drift')
+    artifacts=native['artifacts']
+    request=_read(api,root,artifacts['request.json'])
+    acquired={lease['budget_key'] for lease in request['lease_acquisitions']['leases']
+        if lease['owner_root']==str(owner)}
+    if not set(_admission_parent_lock_keys(api,parent))<=acquired:
+        api.fail('regression-admission-supplement-parent-lease-proof')
+    start=_read(api,root,artifacts['budget-start.json'])
+    end=_read(api,root,artifacts['budget-end.json'])
+    exit_=_read(api,root,artifacts['exit.json'])
+    key,=binding['budget_keys']
+    if (start['prior']!={'spent':0,'failures':0}
+            or not 0<end['spent']<=1800-parent['budget']['spent']
+            or binding['linked_budget_remaining']!={key:1800-parent['budget']['spent']}
+            or not 0<=end['failures']<=1 or exit_.get('cleanup')!='confirmed'
+            or exit_.get('reader_complete') is not True):
+        api.fail('regression-admission-supplement-budget-proof')
 
 
 def verify_settled_supplement(api, root, parent_root, parent_run, current_run, oid, candidate):
@@ -982,13 +1148,14 @@ def verify_settled_supplement(api, root, parent_root, parent_run, current_run, o
         'admission_credit': False, 'authorizes': []}
 
 
-def _supplement_options(prog, *, add_help=True):
+def _supplement_options(prog, *, add_help=True, dispatch=False):
     import argparse
 
     parser = argparse.ArgumentParser(prog=prog, add_help=add_help, allow_abbrev=False)
     parser.add_argument('--parent-root', required=True)
     parser.add_argument('--parent-run', required=True)
-    parser.add_argument('--current-run', required=True)
+    if not dispatch:
+        parser.add_argument('--current-run', required=True)
     parser.add_argument('--obligation', required=True)
     parser.add_argument('--candidate', required=True)
     return parser
@@ -1131,9 +1298,12 @@ def main():
     supplement=None
     flags={arg.split('=',1)[0] for arg in argv[1:]}
     if flags & {'--parent-root','--parent-run','--current-run','--obligation'}:
-        parser = _supplement_options('skill_regression_orchestrator.py plan', add_help=False)
-        if argv[0]!='plan' or '--case-impact-from' in flags:
-            parser.error('Supplement verification options require plan without --case-impact-from')
+        parser = _supplement_options('skill_regression_orchestrator.py '+argv[0],
+            add_help=False,dispatch=argv[0]=='run')
+        if argv[0] not in {'plan','run'} or '--case-impact-from' in flags:
+            parser.error('Supplement options require plan or run without --case-impact-from')
+        if argv[0]=='run' and '--current-run' in flags:
+            parser.error('A supplement run must produce its own current receipt')
         supplement, remaining = parser.parse_known_args(argv[1:])
         argv = [argv[0], *remaining]
     if '--case-impact-from' in flags:
@@ -1154,7 +1324,10 @@ def main():
     command=[sys.executable,'-B',*options,str(Path(__file__).with_name('skill_baseline.py')),
         'orchestrate-'+argv[0],*argv[1:]]
     if impact:return _impact_command(command,impact.case_impact_from)
-    if supplement:return _supplement_plan_command(command,supplement)
+    if supplement and argv[0]=='plan':return _supplement_plan_command(command,supplement)
+    if supplement:
+        options=json.dumps(vars(supplement),sort_keys=True)
+        return subprocess.run(command,shell=False,env={**os.environ,ADMISSION_SUPPLEMENT_OPTION:options}).returncode
     return subprocess.run(command,shell=False).returncode
 
 

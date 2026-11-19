@@ -362,6 +362,12 @@ def execution_owner(api, root, binding, *, budget_key):
         descriptor = (binding or {}).get('budget_owner')
         if descriptor is None:
             if (binding or {}).get('schema')==ATTEMPT:api.fail('bridge-budget-owner-required')
+            if binding and 'admission_supplement' in binding:
+                from skill_regression_orchestrator import lock_admission_supplement
+                with lock_admission_supplement(api,root,binding,budget_key):
+                    handed_off=True
+                    yield root
+                return
             handed_off=True
             yield root
             return

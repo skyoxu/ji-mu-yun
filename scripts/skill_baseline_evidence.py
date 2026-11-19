@@ -521,7 +521,8 @@ def input_contract(api, root, row):
     return result
 
 
-def plan(api, root, names, selectors=None, *, workers=3, batch=True, execution_policy=None, verification_cycle=None,reuse_evidence_roots=()):
+def plan(api, root, names, selectors=None, *, workers=3, batch=True, execution_policy=None, verification_cycle=None,
+         reuse_evidence_roots=(), admission_supplement=None):
     if type(workers) is not int or workers not in (1,3): api.fail('regression-workers-must-be-one-or-three')
     if execution_policy is not None:
         from skill_regression_modes import validate_execution_policy
@@ -633,6 +634,19 @@ def plan(api, root, names, selectors=None, *, workers=3, batch=True, execution_p
         result['same_run_sources']=sources
     if verification_cycle is not None:result['verification_cycle']=verification_cycle
     if reuse_evidence_roots:result['reuse_evidence_roots']=sorted({str(Path(p).resolve()) for p in reuse_evidence_roots})
+    from skill_baseline_scheduler import ADMISSION_SUPPLEMENT
+    supplement=admission_supplement if admission_supplement is not None else ADMISSION_SUPPLEMENT.get()
+    if supplement:
+        identity=supplement['parent']['identity']
+        obligation=obligations.get(identity['obligation_id'],{})
+        exact=[g for g in physical.values() if g['members']==[identity['obligation_id']]]
+        scopes={r['selector'] for r in catalog_rows(api,root,sorted(names))}
+        if (sorted(names)!=['quick-dev','vdd'] or mode!='reuse' or workers!=1 or batch
+                or set(requested)!=scopes or not obligation.get('required') or len(exact)!=1
+                or any(obligation.get(k)!=identity[k] for k in ('obligation_id','target_id','selector','consumer'))
+                or exact[0]['row']['actual_owner']!=identity['actual_owner']):
+            api.fail('regression-admission-supplement-plan-scope')
+        result['admission_supplement']=supplement
     result['coverage_request_id']=_id(api,result)
     return result
 
@@ -813,6 +827,10 @@ def _execution_isolation(isolation):
 
 def claim(api, root, plan_, obligation, reference, *, fresh=False, current_run=None, live=False, target_root=None):
     same_run_mode=plan_.get('execution_policy',{}).get('mode')=='fresh-shared'
+    supplement=plan_.get('admission_supplement')
+    if (supplement and supplement['parent']['identity']['obligation_id']==obligation['obligation_id']
+            and reference.get('schema')):
+        api.fail('regression-admission-supplement-fresh-receipt-required')
     if same_run_mode and reference.get('schema'):
         api.fail('regression-fresh-shared-original-must-be-native')
     if reference.get('schema')=='toolchain.regression-external-attempt-reference.v1':
@@ -832,6 +850,9 @@ def claim(api, root, plan_, obligation, reference, *, fresh=False, current_run=N
         and value['binding']['candidate_sha256']==current_run['candidate_sha256']
         and value['binding']['coverage_request_id']==plan_['coverage_request_id'])
     if same_run_mode and not fresh:api.fail('regression-fresh-shared-original-must-be-current-run')
+    if 'admission_supplement' in value['binding'] or plan_.get('admission_supplement'):
+        from skill_regression_orchestrator import verify_admission_supplement_claim
+        verify_admission_supplement_claim(api,root,plan_,obligation,value,current_run,fresh)
     old=next((g for g in value['groups'].values() if obligation['obligation_id'] in g['members']),None)
     reasons=[]
     if live and plan_.get('execution_policy',{}).get('mode')=='reuse':
@@ -961,7 +982,8 @@ def verify_coverage(api, root, value, enrolled, *, live=True):
     if live:
         current=plan(api,root,plan_['consumers'],plan_['requested_selectors'],workers=plan_['workers'],
                      batch=any(len(b['selectors'])>1 for b in plan_['batches']),execution_policy=plan_.get('execution_policy'),verification_cycle=plan_.get('verification_cycle'),
-                     reuse_evidence_roots=plan_.get('reuse_evidence_roots',()))
+                     reuse_evidence_roots=plan_.get('reuse_evidence_roots',()),
+                     admission_supplement=plan_.get('admission_supplement'))
         required_now={k:o for k,o in current['obligations'].items() if o['required']}
         required_then={k:o for k,o in obligations.items() if o['required']}
         if required_now!=required_then or current.get('same_run_sources')!=plan_.get('same_run_sources'):
