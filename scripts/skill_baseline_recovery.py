@@ -101,8 +101,8 @@ def _context(api, location):
     state = regression_status(api, root, file.relative_to(root).as_posix())
     if state['state'] == 'terminal' and state.get('terminal_reason') != 'unknown':
         api.fail('regression-recovery-not-an-unknown-interruption')
-    if state['plan'].get('execution_policy', {}).get('mode') != 'clean':
-        api.fail('regression-recovery-independent-clean-only')
+    if state['plan'].get('execution_policy', {}).get('mode') not in {'clean','fresh-shared'}:
+        api.fail('regression-recovery-fresh-execution-only')
     if not state.get('verification_cycle'):api.fail('regression-recovery-cycle-required')
     candidate = evidence.read_candidate(api, root, state['candidate_ref'])
     # Reuse the native frozen runtime bindings, with no extra hash allowlist.
@@ -319,6 +319,100 @@ def recover(api, location):
     return {'status':value['status'], 'recovery':str(output), 'result_state':'incomplete',
             'unknown_cost_charged_to_full_reserved_allowance':True,
             'originals_retained':True, 'tests_reusable':False, 'authorizes':[]}
+
+
+def quarantined_discovery_scope(api, root, selector, target_id, scope_path):
+    """Recheck a retained cleanup-only interruption before using independent evidence."""
+    from skill_baseline_continuation import (_active_v3_bank_scopes, _lineage, _lineage_path,
+        _scope_overlaps, _verify_lineage_budgets)
+    from skill_baseline_evidence import verify_attempt
+
+    lease = api.read_json(scope_path)
+    directory = api.path(root, lease['output'])
+    origin_file = directory/'run-origin.json'
+    if not origin_file.is_file():return None
+    origin = api.read_json(origin_file)
+    run_id = origin['run_id']
+    receipt_file = api.path(root, f'logs/skill-regression-recoveries/{run_id}/recovery.json', exists=False)
+    if not receipt_file.is_file():return None
+    source, file, state, candidate, controls = _context(api, directory/'run.json')
+    plan = state['plan']
+    plan_id = api.digest(api.wire({key:value for key,value in plan.items() if key!='coverage_request_id'}))
+    if (source != root or state['run_id'] != run_id or state['state'] != 'terminal'
+            or state['terminal_reason'] != 'unknown' or plan['execution_policy']['mode'] != 'fresh-shared'
+            or plan.get('coverage_request_id') != plan_id or origin.get('coverage_request_id') != plan_id):
+        api.fail('regression-discovery-quarantine-scope')
+    with ExitStack() as stack:
+        actual = _inspect(api, root, file, state, candidate, controls, stack)
+        if not _same(actual, api.read_json(receipt_file)):
+            api.fail('regression-recovery-receipt-changed')
+        if not any(row['acquisition'] == lease and row['reference'] == _ref(api, root, scope_path)
+                   for row in actual['leases_retained']):
+            api.fail('regression-discovery-quarantine-lease')
+        units = [unit for unit in actual['units'] if
+                 api.read_json(directory/unit['unit']/'request.json')['frozen']['selectors'] == [selector]]
+        if len(units) != 1:api.fail('regression-discovery-quarantine-scope')
+        unit, = units
+        attempt_path = (directory/unit['unit']/'attempt.json').relative_to(root).as_posix()
+        references = [ref for ref in state['attempts'] if ref['path'] == attempt_path]
+        if len(references) != 1:api.fail('regression-discovery-quarantine-attempt')
+        reference, = references
+        attempt = verify_attempt(api, root, reference)
+        if (attempt['binding']['coverage_request_id'] != plan_id
+                or attempt['binding']['run_id'] != run_id):
+            api.fail('regression-discovery-quarantine-attempt')
+        if len(attempt['groups']) != 1:api.fail('regression-discovery-quarantine-scope')
+        group_id, = attempt['groups']
+        group = attempt['groups'][group_id]
+        exit_ = unit['test_exit'] or {}
+        projection = attempt['projections'][group_id]
+        if (group['selector'] != selector or group['row']['target_id'] != target_id
+                or exit_.get('exit_code') != 0 or exit_.get('cleanup') != 'unconfirmed'
+                or exit_.get('reader_complete') is not True or exit_.get('timeout') is not None
+                or projection['evidence_state'] != 'incomplete'
+                or projection['reasons'] != ['batch-incomplete-or-cleanup-unknown']
+                or not projection['phases'] or any(e['outcome'] != 'passed' for e in projection['phases'])
+                or any(row['historical_failures'] for row in unit['budget_charges'])):
+            api.fail('regression-discovery-quarantine-not-cleanup-only')
+        cycle = state['verification_cycle']
+        history = _lineage(api, root, target_id, cycle)
+        if [(row['state'], row['reference']) for row in history['attempts'] if row['state'] != 'passed'] != [('incomplete', reference)]:
+            api.fail('regression-discovery-quarantine-related-failure')
+        # The normal history verifier requires budget-end, which is genuinely
+        # absent for this one row. Verify approved siblings normally and account
+        # for the absent end solely through the revalidated original reservation.
+        passed = [row for row in history['attempts'] if row['state'] == 'passed']
+        _verify_lineage_budgets(api, root, {**history, 'attempts':passed}, target_id)
+        reserved = [row['bank'] for row in unit['budget_charges']]
+        for bank in reserved:_read_ref(api, root, bank)
+        accounted_banks = {Path(bank['path']).stem for bank in reserved}
+        for row in passed:
+            if row['reference'] not in state['attempts']:
+                api.fail('regression-discovery-quarantine-unregistered-sibling')
+            old = verify_attempt(api, root, row['reference'])
+            for gid, member in old['groups'].items():
+                if member['row']['target_id'] == target_id:
+                    accounted_banks.add(old['budget_keys'][gid])
+        if set(history['banks']) != accounted_banks:
+            api.fail('regression-discovery-quarantine-unbound-bank')
+        lineage_path = _lineage_path(api, root, target_id, cycle)
+        known = {g['row']['target_id']:g['selector'] for g in state['plan']['physical_groups'].values()}
+        other_banks = set()
+        for sibling in lineage_path.parent.glob('*.json'):
+            if sibling == lineage_path:continue
+            original_scope = known.get(sibling.stem)
+            if not original_scope:api.fail('regression-discovery-quarantine-unregistered-sibling')
+            other = _lineage(api, root, sibling.stem, cycle)
+            if any(_scope_overlaps(name, selector) for name in (original_scope, *other.get('selectors', []))):
+                api.fail('regression-discovery-quarantine-overlap')
+            other_banks.update(other['banks'])
+        active = _active_v3_bank_scopes(api, root, other_banks, known_only=True)
+        if active is None or any(_scope_overlaps(name, selector) for name in active):
+            api.fail('regression-discovery-quarantine-overlap')
+        return {'reason':'stopped-incomplete-discovery-scope-quarantined', 'cycle':cycle,
+                'lineage':_ref(api, root, lineage_path),
+                'recovery':_ref(api, root, receipt_file), 'attempt':reference,
+                'reserved_banks':reserved}
 
 
 def claim_successor(api, location, target_root, selectors, consumers, cycle, output):

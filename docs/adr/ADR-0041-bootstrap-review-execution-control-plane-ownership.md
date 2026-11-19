@@ -1739,9 +1739,9 @@ is hard-killed before its finalizers. The ordinary resume, owner-only lease
 release and unknown-cleanup rejection remain unchanged. The new `recover --run`
 entry verifies the original root, native candidate/runtime bindings, post-Job
 process-start receipt, exact frozen command, reservation, scratch owner and channel.
-Only the existing independent clean Windows recipe is supported. The original
-continuation, process launcher and Job implementation must match their native
-frozen runtime bindings and the currently implemented containment semantics.
+The existing Windows recipe is supported for both `clean` and `fresh-shared`
+origins. The original continuation, process launcher and Job implementation must
+match their native frozen runtime bindings and the current containment semantics.
 
 This private Job is unnamed and non-inheritable, is assigned while the collector
 is suspended, disallows breakaway and sets KILL_ON_JOB_CLOSE. Its sole owner
@@ -1772,6 +1772,15 @@ named clean cycle. It uses ordinary finite per-consumer native banks and imports
 no test results. A consumed claim cannot silently retry. Reuse mode, in-place
 continuation, deletion of old leases, synthetic successful termination and
 admission remain outside this recovery authority.
+
+When a cleanly isolated target already has independent applicable native proof,
+reuse may consult a distinct discovery root without importing its quarantined
+`fresh-shared` result. It revalidates the quarantine, retained acquisition,
+stopped resources, exact cleanup-only selector, original reservation, settled
+sibling budgets, and the absence of other overlap in that cycle. The abandoned
+attempt remains incomplete and supplies no passing proof. This exception does
+not authorize new execution against the old scope or bypass an active or
+unknown owner, a genuine failure, or another unsettled lineage.
 
 The successor freshness check covers this owner's skill-baseline budget namespace,
 regression cycles and lineages. Other committed historical workflow budget domains

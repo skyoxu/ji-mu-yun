@@ -11,7 +11,7 @@ from scripts.tests.test_skill_baseline_continuation import _root,_run,_session,_
 
 
 @contextmanager
-def _hard_interruption_fixture(tmp_path):
+def _hard_interruption_fixture(tmp_path, mode='clean'):
     """ADR-0041/0058: a real collector and nested child lose their Job owner."""
     import os, subprocess, time
     import skill_baseline_recovery as recovery
@@ -32,7 +32,7 @@ def test_beta():
     assert 1 == 1
 ''')
     argv = [sys.executable, *native_python_flags(), str(root/'scripts/skill_baseline.py'),
-        'orchestrate-run', '--mode', 'clean', '--workers', '1', '--new-cycle', 'interrupted',
+        'orchestrate-run', '--mode', mode, '--workers', '1', '--new-cycle', 'interrupted',
         '--target', 'tests/test_feature.py::test_alpha', '--out', 'logs/interrupted']
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1')
     env.pop(baseline.CHANNEL, None)
@@ -54,10 +54,12 @@ def test_beta():
 
 
 @pytest.mark.skipif(sys.platform != 'win32', reason='Windows Job interruption contract')
-@pytest.mark.parametrize('alternate_case',[False,True])
-def test_hard_interruption_recovery_retains_unknown_cost_and_one_isolated_successor(tmp_path,alternate_case):
+@pytest.mark.parametrize('mode,alternate_case',[
+    pytest.param('clean',False,id='False'), pytest.param('clean',True,id='True'),
+    pytest.param('fresh-shared',False,id='fresh-shared')])
+def test_hard_interruption_recovery_retains_unknown_cost_and_one_isolated_successor(tmp_path,mode,alternate_case):
     import skill_baseline_recovery as recovery
-    with _hard_interruption_fixture(tmp_path) as (root, owner, out, unit):
+    with _hard_interruption_fixture(tmp_path,mode) as (root, owner, out, unit):
         owner.kill(); owner.wait(timeout=10)
         descendant=baseline.read_json(root/'logs/started-child.json')['pid']
         with recovery._stopped(baseline,descendant) as stopped_child:
@@ -102,10 +104,11 @@ def test_hard_interruption_recovery_retains_unknown_cost_and_one_isolated_succes
 
 
 @pytest.mark.skipif(sys.platform != 'win32', reason='Windows Job interruption contract')
-def test_hard_interruption_recovery_rejects_live_owner_channel_and_changed_controls(tmp_path):
+@pytest.mark.parametrize('mode',['clean','fresh-shared'])
+def test_hard_interruption_recovery_rejects_live_owner_channel_and_changed_controls(tmp_path,mode):
     import socket
     import skill_baseline_recovery as recovery
-    with _hard_interruption_fixture(tmp_path) as (root, owner, out, unit):
+    with _hard_interruption_fixture(tmp_path,mode) as (root, owner, out, unit):
         with pytest.raises(ValueError,match='process-still-active-or-unknown'):
             recovery.recover(baseline,out/'run.json')
         owner.kill();owner.wait(timeout=10)

@@ -119,20 +119,30 @@ def verify_related_frozen_bank(api,root,row):
     return proofs
 
 
-def guard_reuse_history(api,root,obligation,*,executing_cycle=False,independent_owner=False,verify_retained_scope=False):
+def guard_reuse_history(api,root,obligation,*,executing_cycle=False,independent_owner=False,
+                        verify_retained_scope=False,verify_quarantined_scope=False):
     """All related original owners remain authoritative across source cycles."""
     from skill_baseline_continuation import _related_v3_banks,known_banks,_scope_lease_key
     from skill_baseline_scheduler import LEASES
     selector=obligation['selector'];tid=obligation['target_id'];retained=[];scoped=[];closed_scope=False
+    quarantine=None
     scope=api.path(root,'logs/workflow-unit-budgets/skill-baseline/.leases/'+_scope_lease_key(api,selector)+'.json',exists=False)
     if scope.exists() and api.read_json(scope) not in LEASES.get():
-        if not independent_owner:api.fail('regression-related-scope-owner-held')
-        retained.append({'path':scope.relative_to(root).as_posix(),'reason':'independent-unselected-owner-lease-retained'})
+        if verify_quarantined_scope:
+            from skill_baseline_recovery import quarantined_discovery_scope
+            quarantine=quarantined_discovery_scope(api,root,selector,tid,scope)
+        if quarantine:
+            retained.append(quarantine)
+        elif not independent_owner:api.fail('regression-related-scope-owner-held')
+        else:retained.append({'path':scope.relative_to(root).as_posix(),'reason':'independent-unselected-owner-lease-retained'})
     cycles=[None,*registered_cycles(api,root)]
     import skill_baseline_evidence as evidence
     known_selectors={r['target_id']:r['selector']
         for r in evidence.catalog_rows(api,root,list(api.registered_skills(root)))}
     for cycle in cycles:
+        # This exact retained cycle's overlapping lineage and all of its related
+        # banks have already been checked by the live quarantine verifier.
+        if quarantine and cycle==quarantine['cycle']:continue
         rows=_related_v3_banks(api,root,selector,tid,cycle=cycle,include_target=True,allow_owned=True,known_selectors=known_selectors)
         for row in rows:
             # Only the same original execution cycle may perform confirmations.
@@ -179,8 +189,8 @@ def guard_reuse_history(api,root,obligation,*,executing_cycle=False,independent_
 def guard_related_root(api,target_root,producer,obligation,*,selected_source=None,executing_cycle=False):
     """A discovery root does not own another isolated proof's process lease.
 
-    Failures, active reservations and actual bank settlements are never omitted.
-    The selected source and destination keep their full owner checks.
+    A revalidated quarantine may only isolate one cleanup-only lineage from a
+    distinct discovery root when the destination already has applicable proof.
     """
     contract=obligation['input_contract'];declaration=contract.get('declaration',{})
     isolation=obligation.get('isolation',{})
@@ -198,8 +208,10 @@ def guard_related_root(api,target_root,producer,obligation,*,selected_source=Non
         and isolation.get('state_completeness')=='complete')
     independent=self_contained and reviewed
     scope_check=self_contained and disjoint and not independent
-    return guard_reuse_history(api,producer,obligation,executing_cycle=executing_cycle,
-        **({'independent_owner':True} if independent else {'verify_retained_scope':True} if scope_check else {}))
+    guards={'independent_owner':True} if independent else {'verify_retained_scope':True} if scope_check else {}
+    if self_contained and disjoint and Path(selected_source).resolve()==Path(target_root).resolve():
+        guards['verify_quarantined_scope']=True
+    return guard_reuse_history(api,producer,obligation,executing_cycle=executing_cycle,**guards)
 
 
 def _source_references(api,root,locations,cycle,target_ids,*,target_selectors=None):
