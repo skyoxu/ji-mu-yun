@@ -2443,7 +2443,9 @@ def main():
     parser.add_argument('--diagnostic-target', help='One declared module, measured without any admission.')
     parser.add_argument('--resource-recovery', help='Owner-approved one-batch disk recovery request under logs/.')
     parser.add_argument('--frozen-session', action='store_true', help='Freeze input/environment identity and retain resumable real attempts.')
-    parser.add_argument('--resume-from', help='Prior terminal frozen session.json under logs/.')
+    parser.add_argument('--resume-from', help='Prior terminal frozen session or composed native run under logs/.')
+    parser.add_argument('--resume-obligation', action='append', default=[],
+                        help='Exact pending obligation in a frozen reuse composition; repeat per group member.')
     parser.add_argument('--retry-target', help='One exact declared failed target; bounded under the original cumulative key.')
     parser.add_argument('--retry-review', help='Bound explicit impact/evidence review after two consecutive confirmations.')
     parser.add_argument('--workers', type=int, choices=(1,3), help='Frozen unit workers; defaults to three with unknown targets serial.')
@@ -2468,6 +2470,8 @@ def main():
         help='For clean or fresh-shared evidence collection, refuse incomplete input contracts before running tests.')
     args = parser.parse_args()
     try:
+        if args.resume_obligation and (args.action!='orchestrate-run' or args.mode!='reuse' or not args.resume_from):
+            fail('regression-composition-continuation-options')
         if args.stop_on_invalid_receipt and (args.action!='orchestrate-run' or args.mode!='reuse'
                 or args.workers not in (None, 1)):
             fail('regression-receipt-stop-requires-serial-reuse-run')
@@ -2527,20 +2531,22 @@ def main():
                     fail('regression-materialization-options-conflict')
                 result=orchestrator.materialize(api,ROOT,args.result,args.review,args.out,bootstrap=args.bootstrap)
             else:
-                if any((args.resume_from,args.fresh_baseline,args.retry_target,args.frozen_session,
+                composed_resume=bool(args.resume_from and args.mode=='reuse' and args.resume_obligation)
+                if any((args.resume_from and not composed_resume,args.fresh_baseline,args.retry_target,args.frozen_session,
                         args.frozen_target,args.frozen_inputs,args.component,args.bootstrap,args.enroll,
                         args.defer_admission,args.diagnostic_target,args.resource_recovery)):
                     fail('regression-orchestration-options-conflict')
-                if not args.target:fail('regression-explicit-targets-required')
+                if not (args.target or composed_resume):fail('regression-explicit-targets-required')
                 _test_runner_preflight(ROOT)
                 if args.interruption_recovery:
                     from skill_baseline_recovery import claim_successor
                     claim_successor(sys.modules[__name__],args.interruption_recovery,ROOT,args.target,names,args.new_cycle,args.out)
-                workers=args.workers or (1 if args.stop_on_invalid_receipt else 3)
+                workers=args.workers or (1 if args.stop_on_invalid_receipt or composed_resume else 3)
                 receipt_stop={'stop_on_invalid_receipt':True} if args.stop_on_invalid_receipt else {}
+                compose={'resume_from':args.resume_from,'resume_obligations':args.resume_obligation} if composed_resume else {}
                 result=orchestrator.run(api,ROOT,names,args.target,args.out,mode=args.mode or 'clean',workers=workers,
                     batch=not args.no_batch,source_runs=args.source_run,new_cycle=args.new_cycle,cycle=args.cycle,retry_review=args.retry_review,
-                    **composable,**receipt_stop,**({'evidence_roots':args.evidence_root} if args.evidence_root else {}))
+                    **composable,**receipt_stop,**compose,**({'evidence_roots':args.evidence_root} if args.evidence_root else {}))
         elif args.action in {'plan','status','run','resume','control'}:
             from skill_baseline_continuation import regression_run, regression_status, regression_control
             from skill_baseline_evidence import plan

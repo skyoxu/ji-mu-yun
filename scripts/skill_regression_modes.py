@@ -126,6 +126,9 @@ def review(api,root,result_location,review_location):
     state=regression_status(api,root,value['run'])
     if state['state']!='terminal' or state['terminal_reason']!='completed':api.fail('regression-candidate-not-completed')
     if state['plan']!=proposed['coverage']:api.fail('regression-orchestration-plan-binding')
+    if value['mode']=='reuse':
+        from skill_regression_orchestrator import verify_composition_generation
+        verify_composition_generation(api,root,value['run'],state)
     enrolled=evidence.read_candidate(api,root,state['candidate_ref'])
     if enrolled!=api.candidate(root,list(enrolled['skills'])):api.fail('regression-orchestration-current-candidate')
     if assessment.get('obligations')!=sorted(state['plan']['obligations']):api.fail('regression-orchestration-review-coverage')

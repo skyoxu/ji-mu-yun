@@ -634,9 +634,173 @@ def plan(api,root,names,selectors=None,*,mode='reuse',workers=3,batch=True,sourc
     return result
 
 
+COMPOSITION_GENERATIONS='logs/skill-regression-continuations'
+
+
+def _composition_attempts(api,root,state,location):
+    import skill_baseline_evidence as evidence
+    from skill_baseline_continuation import _bank_path,_owned_terminal_facts,_read
+    directory=api.path(root,location).parent
+    facts=_owned_terminal_facts(api,root,directory)
+    requests={p.parent.name for p in directory.glob('*/request.json')}
+    if (facts['state']!='cleanup-confirmed' or {k:state['process_owner'].get(k) for k in facts}!=facts
+            or facts['processes_started']!=facts['raw_requests'] or len(requests)!=len(state['attempts'])):
+        api.fail('regression-composition-parent-cleanup-unverified')
+    selected=set()
+    for ref in state['attempts']:
+        path=api.path(root,ref['path'])
+        if path.parent.parent!=directory or path.name!='attempt.json' or path.parent.name not in requests:
+            api.fail('regression-composition-attempt-inventory')
+        requests.remove(path.parent.name)
+        native=evidence.verify_attempt(api,root,ref)
+        binding=native['binding']
+        if (binding['run_id']!=state['run_id']
+                or binding['coverage_request_id']!=state['plan']['coverage_request_id']
+                or binding['candidate_sha256']!=state['candidate_ref']['candidate_sha256']
+                or binding.get('verification_cycle')!=state['verification_cycle']):
+            api.fail('regression-composition-attempt-identity')
+        selected.update(native['groups'])
+        for key in set(native['budget_keys'].values()):
+            if set(api.read_json(_bank_path(api,root,key)))!={'spent','failures'}:
+                api.fail('regression-composition-attempt-unsettled')
+        exit_=_read(api,root,native['artifacts']['exit.json'])
+        if exit_.get('cleanup')!='confirmed' or exit_.get('reader_complete') is not True:
+            api.fail('regression-composition-parent-cleanup-unverified')
+    return selected
+
+
+def _composition_directory(api,root,run,number):
+    from skill_baseline_continuation import MAX_ATTEMPTS
+    identifier=run['run_id']
+    maximum=MAX_ATTEMPTS*len(run['plan']['obligations'])
+    if not re.fullmatch(r'[a-f0-9]{48}',identifier) or type(number) is not int or not 1<=number<=maximum:
+        api.fail('regression-composition-generation-identity')
+    return api.path(root,f'{COMPOSITION_GENERATIONS}/{identifier}/{number:03}',exists=False)
+
+
+def verify_composition_generation(api,root,location,state):
+    from skill_baseline_continuation import _read,_reference,_run_read
+    expected=None
+    current=0
+    while True:
+        info=state.get('composition_continuation')
+        if not location.startswith(COMPOSITION_GENERATIONS+'/'):
+            if expected not in (None,0) or info is not None or any(c.get('origin')=='fresh' and
+                c.get('attempt',{}).get('path','').startswith(COMPOSITION_GENERATIONS+'/')
+                for c in state['claims'].values()):
+                api.fail('regression-composition-provenance-required')
+            return current
+        if not isinstance(info,dict):api.fail('regression-composition-provenance-required')
+        mark=_read(api,root,info)
+        number=mark['generation']
+        if expected is None:current=number
+        elif number!=expected:api.fail('regression-composition-parent-generation')
+        target=_composition_directory(api,root,state,number)
+        native=target/'native'
+        if (info['path']!=(target/'continuation.json').relative_to(root).as_posix()
+                or api.path(root,location)!=native/'run.json'
+                or mark['schema']!='toolchain.regression-composition-continuation.v1'
+                or mark['run']!=location or mark['run_id']!=state['run_id']
+                or mark['coverage_request_id']!=state['plan']['coverage_request_id']
+                or mark['candidate_ref']!=state['candidate_ref'] or mark['cycle']!=state['verification_cycle']
+                or mark['authorizes']!=[]):
+            api.fail('regression-composition-generation-binding')
+        prior=_run_read(api,root,reference=mark['parent'])
+        parent_location=mark['parent']['path']
+        prior_dir=api.path(root,parent_location).parent
+        if ((number==1 and parent_location.startswith(COMPOSITION_GENERATIONS+'/'))
+                or (number>1 and prior_dir!=target.parent/f'{number-1:03}'/'native')
+                or prior['state']!='terminal' or prior['terminal_reason'] not in {'partial','pause'}
+                or any(prior[k]!=state[k] for k in ('run_id','plan','candidate_ref','predecessor','verification_cycle'))
+                or (prior_dir/'run-origin.json').read_bytes()!=(native/'run-origin.json').read_bytes()
+                or mark['parent_result']!=_reference(api,root,prior_dir.parent/'orchestration-result.json')
+                or mark['origin_sha256']!=api.digest((native/'run-origin.json').read_bytes())):
+            api.fail('regression-composition-parent-binding')
+        groups=state['plan']['physical_groups']
+        selected=set(mark['groups'])
+        if not selected or not selected<=groups.keys() or len(selected)!=len(mark['groups']):
+            api.fail('regression-composition-continuation-scope')
+        scope={oid for gid in selected for oid in groups[gid]['members']}
+        if (any(state['claims'].get(k)!=v for k,v in prior['claims'].items() if k not in scope)
+                or any(k not in scope and k not in prior['claims'] for k in state['claims'])
+                or any(prior['claims'].get(k,{}).get('evidence_state')=='passed' for k in scope)
+                or not _composition_attempts(api,root,state,location)<=selected):
+            api.fail('regression-composition-continuation-delta')
+        expected=number-1
+        location,state=parent_location,prior
+
+
+def _composition_parent(api,root,checkout,names,location,wanted):
+    import skill_baseline_evidence as evidence
+    from skill_baseline_continuation import _reference,_run_read,_scope_overlaps,verify_lineage_claim
+    from skill_regression_modes import current_cycle
+    file=api.path(root,location)
+    run=_run_read(api,root,location)
+    plan_=run['plan']
+    origin_path=file.parent/'run-origin.json'
+    origin=api.read_json(origin_path)
+    origin_bytes=origin_path.read_bytes()
+    result_path=file.parent.parent/'orchestration-result.json'
+    result=api.read_json(result_path)
+    with api._cleanup_io_path(result_path.parent/'orchestration-plan.json',force=True).open('rb') as stream:
+        raw=stream.read(64*1024*1024+1)
+    if len(raw)>64*1024*1024:api.fail('regression-orchestration-plan-oversized')
+    proposed=json.loads(raw)
+    if (run['state']!='terminal' or run['terminal_reason'] not in {'partial','pause'}
+            or result['schema']!=RESULT or result['status']!='partial'
+            or result['run']!=location or result['git']!=checkout
+            or result['native_state']!='terminal' or result['native_terminal_reason']!=run['terminal_reason']
+            or proposed['schema']!=PLAN or proposed['mode']!='reuse'
+            or proposed['coverage']!=plan_ or result['plan_id']!=proposed['plan_id']
+            or api.digest(api.wire({k:v for k,v in proposed.items() if k!='plan_id'}))!=proposed['plan_id']
+            or plan_['execution_policy']['mode']!='reuse' or plan_['workers']!=1
+            or sorted(names)!=plan_['consumers'] or plan_['unknown_selectors']
+            or origin['run_id']!=run['run_id'] or origin['verification_cycle']!=run['verification_cycle']
+            or origin['candidate_sha256']!=run['candidate_ref']['candidate_sha256']
+            or origin['coverage_request_id']!=plan_['coverage_request_id']
+            or api.digest(api.wire({k:v for k,v in plan_.items() if k!='coverage_request_id'}))!=plan_['coverage_request_id']
+            or current_cycle(api,root,run['verification_cycle']['id'])!=run['verification_cycle']
+            or api.current(root)!=run['predecessor']):
+        api.fail('regression-composition-parent-binding')
+    number=verify_composition_generation(api,root,location,run)+1
+    destination=_composition_directory(api,root,run,number)
+    if destination.exists():api.fail('regression-composition-generation-already-claimed')
+    _composition_attempts(api,root,run,location)
+    if evidence.read_candidate(api,root,run['candidate_ref'])!=api.candidate(root,names):
+        api.fail('regression-composition-candidate-drift')
+    selected=set(wanted)
+    obligations=plan_['obligations']
+    retained={oid for oid,c in run['claims'].items() if c['evidence_state']=='passed'}
+    groups={gid:g for gid,g in plan_['physical_groups'].items() if selected.intersection(g['members'])}
+    targets=[g['selector'] for g in groups.values()]
+    if (not selected or len(selected)!=len(wanted) or selected!={oid for g in groups.values() for oid in g['members']}
+            or selected&retained or any(not obligations[k]['required'] or obligations[k]['execution_context'] for k in selected)
+            or any(_scope_overlaps(a,b) for i,a in enumerate(targets) for b in targets[i+1:])
+            or any(_scope_overlaps(target,obligations[k]['selector']) for target in targets for k in retained)):
+        api.fail('regression-composition-continuation-scope')
+    roots=readonly_evidence_roots(api,root,plan_.get('reuse_evidence_roots',[]))
+    for oid in sorted(retained):
+        item=run['claims'][oid]
+        obligation=obligations[oid]
+        source=original_reference(api,root,item['attempt'])[0]
+        for producer,_ in roots:
+            guard_related_root(api,root,producer,obligation,selected_source=source,
+                admission_supplement=plan_.get('admission_supplement'))
+        if evidence.claim(api,root,plan_,obligation,item['attempt'],current_run=origin,live=True)!=item:
+            api.fail('regression-composition-retained-proof-drift:'+oid)
+        verify_lineage_claim(api,root,obligation,item)
+    marker={'schema':'toolchain.regression-composition-continuation.v1','generation':number,
+        'parent':_reference(api,root,file),'parent_result':_reference(api,root,result_path),
+        'run':(destination/'native/run.json').relative_to(root).as_posix(),'run_id':run['run_id'],
+        'coverage_request_id':plan_['coverage_request_id'],'candidate_ref':run['candidate_ref'],
+        'cycle':run['verification_cycle'],'origin_sha256':api.digest(origin_bytes),
+        'groups':sorted(groups),'authorizes':[]}
+    return proposed,destination,{'marker':marker,'run':run,'origin':origin,'origin_bytes':origin_bytes}
+
+
 @candidate_identity_cache()
 def run(api,root,names,selectors,out_name,*,mode='reuse',workers=3,batch=True,source_runs=(),new_cycle=None,cycle=None,
-        retry_review=None,evidence_roots=(),stop_on_invalid_receipt=False):
+        retry_review=None,evidence_roots=(),stop_on_invalid_receipt=False,resume_from=None,resume_obligations=()):
     from skill_baseline_continuation import regression_control,regression_run,regression_status
     from skill_baseline_scheduler import ADMISSION_SUPPLEMENT, REUSE_RECEIPT_CHECK
     request=os.environ.pop(ADMISSION_SUPPLEMENT_OPTION,None)
@@ -644,27 +808,40 @@ def run(api,root,names,selectors,out_name,*,mode='reuse',workers=3,batch=True,so
         if mode!='reuse' or workers!=1 or batch or not new_cycle or cycle or retry_review:
             api.fail('regression-admission-supplement-requires-serial-fresh-cycle')
         stop_on_invalid_receipt=True
+    if resume_from:
+        if (mode!='reuse' or workers!=1 or batch or
+                any((selectors,out_name,source_runs,new_cycle,cycle,retry_review,evidence_roots,request))):
+            api.fail('regression-composition-continuation-options')
+        stop_on_invalid_receipt=True
     if stop_on_invalid_receipt and (mode!='reuse' or workers!=1):
         api.fail('regression-receipt-stop-requires-serial-reuse-run')
     root=Path(root).resolve()
     checkout=git_state(api,root,require_clean=True)
-    if not selectors or bool(new_cycle)==bool(cycle):api.fail('regression-orchestration-explicit-targets-and-cycle-required')
-    if retry_review and (mode!='reuse' or not cycle):api.fail('regression-retry-review-requires-current-reuse-cycle')
-    supplemental=_prepare_admission_supplement(api,root,names,evidence_roots,checkout,json.loads(request)) if request is not None else None
-    token=ADMISSION_SUPPLEMENT.set(supplemental)
-    try:
-        proposed=plan(api,root,names,selectors,mode=mode,workers=workers,batch=batch,source_runs=source_runs,cycle=cycle,evidence_roots=evidence_roots)
-    finally:
-        ADMISSION_SUPPLEMENT.reset(token)
+    continuation=None
+    supplemental=None
+    if resume_from:
+        proposed,out,continuation=_composition_parent(api,root,checkout,names,resume_from,resume_obligations)
+        selectors=proposed['coverage']['requested_selectors']
+    else:
+        if not selectors or bool(new_cycle)==bool(cycle):api.fail('regression-orchestration-explicit-targets-and-cycle-required')
+        if retry_review and (mode!='reuse' or not cycle):api.fail('regression-retry-review-requires-current-reuse-cycle')
+        supplemental=_prepare_admission_supplement(api,root,names,evidence_roots,checkout,json.loads(request)) if request is not None else None
+        token=ADMISSION_SUPPLEMENT.set(supplemental)
+        try:
+            proposed=plan(api,root,names,selectors,mode=mode,workers=workers,batch=batch,source_runs=source_runs,cycle=cycle,evidence_roots=evidence_roots)
+        finally:
+            ADMISSION_SUPPLEMENT.reset(token)
+        out=output_path(api,root,new_cycle or cycle,mode,out_name)
+        if out.is_relative_to(root/COMPOSITION_GENERATIONS):
+            api.fail('regression-composition-output-reserved')
     if proposed['coverage']['unknown_selectors']:api.fail('regression-orchestration-unknown-selectors')
     if retry_review:
         from skill_baseline_continuation import _reference
         proposed['retry_review']=_reference(api,root,api.path(root,retry_review))
         proposed['plan_id']=api.digest(api.wire({k:v for k,v in proposed.items() if k!='plan_id'}))
-    out=output_path(api,root,new_cycle or cycle,mode,out_name)
     if not out.is_relative_to(root/'logs') or out.exists():api.fail('regression-fresh-logs-output-required')
     policy=proposed['coverage']['execution_policy']
-    sources={oid:item['attempt'] for oid,item in proposed['reusable_claims'].items()}
+    sources=None if continuation else {oid:item['attempt'] for oid,item in proposed['reusable_claims'].items()}
     if supplemental and supplemental['parent']['identity']['obligation_id'] in sources:
         api.fail('regression-admission-supplement-already-covered')
     if supplemental and supplemental.get('budget_approval'):
@@ -700,7 +877,8 @@ def run(api,root,names,selectors,out_name,*,mode='reuse',workers=3,batch=True,so
         regression_run(api,root,names,selectors,native.relative_to(root).as_posix(),
             workers=workers,batch=batch,new_cycle=new_cycle,existing_cycle=cycle,execution_policy=policy,
             reuse_references=sources,expected_checkout=checkout,retry_review=retry_review,
-            reuse_evidence_roots=[state['root'] for state in proposed.get('evidence_roots',[])])
+            reuse_evidence_roots=[state['root'] for state in proposed.get('evidence_roots',[])],
+            composition_continuation=continuation)
     finally:
         ADMISSION_SUPPLEMENT.reset(supplement_token)
         REUSE_RECEIPT_CHECK.reset(token)
