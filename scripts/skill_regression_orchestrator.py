@@ -502,10 +502,37 @@ def run(api,root,names,selectors,out_name,*,mode='reuse',workers=3,batch=True,so
     return finish_run(api,root,out,proposed,checkout)
 
 
+def _impact_command(command, location):
+    from skill_regression_case_impact import case_impact
+    import skill_baseline as api
+
+    planned=subprocess.run(command,capture_output=True,shell=False,check=False)
+    sys.stderr.buffer.write(planned.stderr)
+    result=json.loads(planned.stdout)
+    if 'coverage' not in result:
+        sys.stdout.buffer.write(planned.stdout)
+        return planned.returncode
+    try:
+        impact=case_impact(api,api.ROOT,result,location)
+    except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError) as error:
+        impact={'status':'blocked','reason':str(error),'authorizes':[]}
+    print(json.dumps(impact,ensure_ascii=True,sort_keys=True))
+    return 0 if impact['status']=='ready' else 1
+
+
 def main():
     # Retain canonical owner ancestry and Python options in a standalone call.
     argv=sys.argv[1:]
     if not argv or argv[0] not in {'plan','run','review'}:raise SystemExit('Use plan, run or review')
+    impact=None
+    if any(arg.split('=',1)[0]=='--case-impact-from' for arg in argv[1:]):
+        import argparse
+        options=argparse.ArgumentParser(add_help=False,allow_abbrev=False)
+        options.add_argument('--case-impact-from',type=Path)
+        impact,remaining=options.parse_known_args(argv[1:])
+        if argv[0]!='plan' or not any(arg.split('=',1)[0]=='--target' for arg in remaining):
+            options.error('--case-impact-from requires plan and explicit catalog targets')
+        argv=[argv[0],*remaining]
     if argv[0] in {'plan','run'}:
         requested=[argv[i+1] if part=='--mode' and i+1<len(argv) else part.split('=',1)[1]
             for i,part in enumerate(argv) if (part=='--mode' and i+1<len(argv)) or part.startswith('--mode=')]
@@ -513,8 +540,10 @@ def main():
         if not requested:argv += ['--mode','reuse']
     options=[part for key,value in sys._xoptions.items()
         for part in ('-X',key if value is True else key+'='+str(value))]
-    return subprocess.run([sys.executable,'-B',*options,str(Path(__file__).with_name('skill_baseline.py')),
-        'orchestrate-'+argv[0],*argv[1:]],shell=False).returncode
+    command=[sys.executable,'-B',*options,str(Path(__file__).with_name('skill_baseline.py')),
+        'orchestrate-'+argv[0],*argv[1:]]
+    if impact:return _impact_command(command,impact.case_impact_from)
+    return subprocess.run(command,shell=False).returncode
 
 
 if __name__=='__main__':raise SystemExit(main())
