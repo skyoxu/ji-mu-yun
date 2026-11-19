@@ -123,7 +123,8 @@ def verify_related_frozen_bank(api,root,row):
 
 
 def guard_reuse_history(api,root,obligation,*,executing_cycle=False,independent_owner=False,
-                        verify_retained_scope=False,verify_quarantined_scope=False):
+                        verify_retained_scope=False,verify_quarantined_scope=False,
+                        settled_supplement_parent=None):
     """All related original owners remain authoritative across source cycles."""
     from skill_baseline_continuation import _related_v3_banks,known_banks,_scope_lease_key
     from skill_baseline_scheduler import LEASES
@@ -148,9 +149,13 @@ def guard_reuse_history(api,root,obligation,*,executing_cycle=False,independent_
         if quarantine and cycle==quarantine['cycle']:continue
         rows=_related_v3_banks(api,root,selector,tid,cycle=cycle,include_target=True,allow_owned=True,known_selectors=known_selectors)
         for row in rows:
-            # Only the same original execution cycle may perform confirmations.
             if row.get('applicable_failure') and (executing_cycle is False or cycle!=executing_cycle):
-                api.fail('regression-related-history-failure-needs-original-owner')
+                # Only the explicit read-only supplement path supplies an exact
+                # authenticated parent. Other related histories still block.
+                parent = {'root': str(root), 'cycle': cycle, 'target_id': row['target_id'],
+                          'bank_key': row['bank_key'], 'lineage': row['lineage']}
+                if settled_supplement_parent != parent:
+                    api.fail('regression-related-history-failure-needs-original-owner')
             from skill_baseline_continuation import _bank_path
             bank=_bank_path(api,root,row['bank_key'])
             if bank.exists() and 'active_attempt' in api.read_json(bank):api.fail('regression-related-history-unsettled')
@@ -708,8 +713,8 @@ def case_impact(api,root,plan,location):
 def _supplement_observation(api, root, location, oid, expected):
     """Read one native, owner-indexed observation without closing its lineage."""
     import skill_baseline_evidence as evidence
-    from skill_baseline_continuation import (_bank_path, _cycle_resource_guard, _lineage, _read,
-        _scope_lease_key, _verify_lineage_budgets, regression_status, verify_lineage_claim)
+    from skill_baseline_continuation import (_bank_path, _cycle_resource_guard, _lineage, _lineage_path,
+        _read, _reference, _scope_lease_key, _verify_lineage_budgets, regression_status, verify_lineage_claim)
 
     file = api.path(root, location)
     state = regression_status(api, root, location)
@@ -809,6 +814,9 @@ def _supplement_observation(api, root, location, oid, expected):
         enrolled = evidence.read_candidate(api, root, state['candidate_ref'])
         if enrolled != api.candidate(root, list(enrolled['skills'])):
             api.fail('regression-supplement-current-candidate')
+    lineage = _reference(api, root, _lineage_path(api, root, target, cycle))
+    if _read(api, root, lineage) != history:
+        api.fail('regression-supplement-lineage-changed')
     identity = {field: obligation[field] for field in ('obligation_id', 'target_id', 'selector', 'consumer')}
     identity['actual_owner'] = group['row']['actual_owner']
     return {
@@ -816,6 +824,7 @@ def _supplement_observation(api, root, location, oid, expected):
         'git': result['git'], 'root': str(root), 'run_id': state['run_id'], 'cycle': cycle,
         'candidate_sha256': origin['candidate_sha256'], 'attempt': reference, 'outcome': expected,
         'input_contract_sha256': item['input_contract_sha256'],
+        'lineage': lineage,
         'exit': native_exit, 'budget': {'key': key, **settled},
     }
 
@@ -891,8 +900,61 @@ def _supplement_command(argv):
     return 0 if value['status'] == 'verified-association' else 1
 
 
+def _accept_supplement_in_plan(api, plan, association):
+    """Change one planning decision when its only blocker is the verified parent."""
+    oid = association['obligation']['obligation_id']
+    obligation = plan['coverage']['obligations'][oid]
+    parent = association['parent']
+    current = association['current']
+    producer = Path(parent['root'])
+    old = plan['decisions'][oid]
+    sources = old['history']['sources']
+    blocked = [row for row in sources if row['status'] == 'blocked']
+    reason = 'SKILL_ADMISSION:regression-related-history-failure-needs-original-owner'
+    if (plan['actions'][oid] != {'action': 'blocked', 'reasons': [str(producer)+': '+reason], 'authorizes': []}
+            or len(blocked) != 1 or blocked[0]['evidence_root'] != str(producer)
+            or blocked[0]['reasons'] != [reason]
+            or old['evidence']['selected_original'] != current['attempt']):
+        api.fail('regression-supplement-plan-has-other-or-unmatched-blocker')
+    root = Path(current['root'])
+    claim, _ = applicable(api, root, plan['coverage'], obligation, [current['attempt']])
+    if claim is None:
+        api.fail('regression-supplement-current-receipt-not-applicable')
+    exact_parent = {'root': str(producer), 'cycle': parent['cycle'],
+        'target_id': obligation['target_id'], 'bank_key': parent['budget']['key'],
+        'lineage': parent['lineage']}
+    guard_reuse_history(api, producer, obligation, settled_supplement_parent=exact_parent)
+    verified = {**blocked[0], 'status': 'settled-parent-with-current-supplement',
+        'reasons': [], 'original_blocking_reasons': blocked[0]['reasons']}
+    history = [verified if row is blocked[0] else row for row in sources]
+    actions = dict(plan['actions'])
+    actions[oid] = {'action': 'reuse', 'reasons': [], 'authorizes': []}
+    decisions = dict(plan['decisions'])
+    decisions[oid] = decision(obligation, actions[oid], candidate=claim, history=history,
+        source_count=old['evidence']['registered_reference_count'],
+        reference_checks=old['evidence']['reference_checks'])
+    decisions[oid]['reasons'].append('settled-parent-and-current-receipt-verified-for-planning')
+    consumer = obligation['consumer']
+    summary = dict(plan['decision_summary'])
+    counts = dict(summary[consumer])
+    counts[old['status']] -= 1
+    counts[decisions[oid]['status']] += 1
+    summary[consumer] = counts
+    applicability = dict(plan['applicability_summary'])
+    applicability[consumer] = {**applicability[consumer], 'adoptable': applicability[consumer]['adoptable']+1}
+    reuse = dict(plan['reuse_summary'])
+    reuse[consumer] = {**reuse[consumer], 'pending': reuse[consumer]['pending']-1,
+        'reusable': reuse[consumer]['reusable']+1}
+    amended = {**plan, 'actions': actions, 'decisions': decisions, 'decision_summary': summary,
+        'applicability_summary': applicability, 'reuse_summary': reuse,
+        'reusable_claims': {**plan['reusable_claims'], oid: claim},
+        'status': 'blocked' if any(x['action']=='blocked' for x in actions.values()) else plan['coverage']['status']}
+    amended['plan_id'] = api.digest(api.wire({k: v for k, v in amended.items() if k != 'plan_id'}))
+    return amended
+
+
 def _supplement_plan_command(command, options):
-    """Keep the canonical plan and its evidence decisions intact."""
+    """Resolve only the authenticated supplement in the formal read-only plan."""
     import skill_baseline as api
 
     planned = subprocess.run(command, capture_output=True, shell=False, check=False)
@@ -904,12 +966,19 @@ def _supplement_plan_command(command, options):
         sys.stdout.buffer.write(planned.stdout)
         return planned.returncode or 1
     association = _read_supplement(api, options, plan=plan)
+    ordinary_plan_id = plan['plan_id']
+    if association['status'] == 'verified-association':
+        try:
+            plan = _accept_supplement_in_plan(api, plan, association)
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            association = {**association, 'status': 'blocked', 'reason': str(error)}
     verified = association['status'] == 'verified-association'
     report = {'schema': 'toolchain.regression-plan-with-supplement-observation.v1',
         'status': plan['status'] if verified else 'blocked', 'plan': plan,
-        'settled_supplement': association, 'admission_credit': False, 'authorizes': []}
+        'ordinary_plan_id': ordinary_plan_id, 'settled_supplement': association,
+        'admission_credit': False, 'authorizes': []}
     print(json.dumps(report, ensure_ascii=True, sort_keys=True))
-    return planned.returncode if verified else 1
+    return 1 if report['status'] == 'blocked' else 0
 
 
 def _impact_command(command, location):
