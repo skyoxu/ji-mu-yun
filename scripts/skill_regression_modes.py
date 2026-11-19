@@ -351,9 +351,15 @@ def _constant(api,root,reference):
     if len(values)!=1:api.fail('regression-preflight-source-constant-unavailable')
     return values[0]
 
+_HISTORY_REGISTRY = '.agents/skill-baselines/capability-coverage.v1.json'
+_HISTORY_LEDGER_LIMIT = 8 * 1024 * 1024
+
+
 def source_inputs(profile):
     result=set()
     for item in profile.get('git_refs',[]):
+        if item.get('ledger_registry') == _HISTORY_REGISTRY:
+            result.add(_HISTORY_REGISTRY)
         for key in ('path_from','tree_from','commit_from'):
             value=item.get(key,{})
             if isinstance(value,dict) and isinstance(value.get('source'),str):result.add(value['source'])
@@ -362,6 +368,8 @@ def source_inputs(profile):
     return result
 
 def _git_spec(api,root,value):
+    if value == {'ledger_registry': _HISTORY_REGISTRY}:
+        return value
     if isinstance(value,dict) and set(value)=={'commit_from','path'}:
         commit=_constant(api,root,value['commit_from']);path=value['path']
         if (not re.fullmatch(r'(?:[0-9a-f]{40}|[0-9a-f]{64})',commit)
@@ -399,6 +407,43 @@ def _git_blob(api,git,root,environment,spec):
     # replacement of the named blob, without logging its bytes.
     contents=_git(git,root,environment,'show',revision,binary=True)
     return {'object_id':match.group(1),'sha256':api.digest(contents.stdout)} if not contents.returncode else None
+
+def _git_history_ledger(api, git, root, environment):
+    """Bind a tracked coverage input to the exact commit set the tests inspect."""
+    registry = api.read_json(api.path(root, _HISTORY_REGISTRY))
+    reference = registry.get('historical_ledger', {})
+    relative = reference.get('path', '')
+    if not re.fullmatch(r'logs/toolchain-skill-baseline-[0-9]{8}/history-completion/classified-ledger\.json', relative):
+        api.fail('regression-history-ledger-location')
+    ledger_file = api.path(root, relative)
+    with api._cleanup_io_path(ledger_file, force=True).open('rb') as stream:
+        raw = stream.read(_HISTORY_LEDGER_LIMIT + 1)
+    if len(raw) > _HISTORY_LEDGER_LIMIT:
+        api.fail('regression-history-ledger-oversized')
+    ledger_sha = api.digest(raw)
+    if ledger_sha != reference.get('sha256'):
+        api.fail('regression-history-ledger-digest')
+    ledger = json.loads(raw)
+    revision_range = registry['scope']['range']
+    pattern = r'[0-9a-f]{40}'
+    if (ledger.get('schema') != 'toolchain.history-classified-ledger.v1'
+            or ledger.get('range') != revision_range
+            or not re.fullmatch(pattern + r'\^\.\.' + pattern, revision_range)):
+        api.fail('regression-history-ledger-range')
+    environment = {**environment, 'GIT_NO_LAZY_FETCH': '1'}
+    tracked = _git(git, root, environment, 'rev-parse', '--verify', 'HEAD:' + relative)
+    working = _git(git, root, environment, 'hash-object', '--stdin', input_data=raw)
+    if tracked.returncode or working.returncode or tracked.stdout != working.stdout:
+        api.fail('regression-history-ledger-not-tracked-at-head')
+    listing = _git(git, root, environment, 'rev-list', revision_range, '--')
+    commits = sorted(row['commit'] for row in ledger['commits'])
+    if (listing.returncode or not commits or len(commits) != len(set(commits))
+            or sorted(listing.stdout.splitlines()) != commits):
+        api.fail('regression-history-ledger-commit-set')
+    return {'path': relative, 'blob': tracked.stdout.strip(), 'sha256': ledger_sha,
+            'range': revision_range, 'commit_count': len(commits),
+            'commit_set_sha256': api.digest(api.wire(commits))}
+
 
 def _prepare_refs(api,root,source,specs,git,environment):
     from skill_regression_modes import git_state
@@ -513,6 +558,14 @@ def inspect(api,root,names,selectors,*,prepare_git_from=None):
         report['prepared_refs']=_prepare_refs(api,root,prepare_git_from,[spec for spec,_ in specs if 'ref' in spec],git,environment)
     if git:
         for spec,selector in specs:
+            if 'ledger_registry' in spec:
+                try:
+                    ledger = _git_history_ledger(api, git, root, environment)
+                except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
+                    issue(selector, 'git-history-ledger-unavailable', str(error))
+                else:
+                    report['checks'].append({'kind': 'git-history-ledger', 'selector': selector, **spec, **ledger})
+                continue
             if 'commit' in spec:
                 blob=_git_blob(api,git,root,environment,spec)
                 if not blob:issue(selector,'git-blob-unavailable',spec['commit']+':'+spec['path'])
@@ -544,6 +597,15 @@ def input_snapshot(api,root,profile):
     git=shutil.which('git',path=environment.get('PATH'))
     for requirement in profile.get('git_refs',[]):
         spec=_git_spec(api,root,requirement)
+        if 'ledger_registry' in spec:
+            try:
+                ledger = _git_history_ledger(api, git, root, environment) if git else None
+            except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+                ledger = None
+            snapshot['git_refs'].append({**spec, 'ledger': ledger})
+            if not ledger:
+                reasons.append('launch-git-history-ledger-unavailable')
+            continue
         if 'commit' in spec:
             blob=_git_blob(api,git,root,environment,spec)
             snapshot['git_refs'].append({**spec,'blob':blob})
