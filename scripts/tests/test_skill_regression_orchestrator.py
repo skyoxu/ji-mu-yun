@@ -1242,3 +1242,71 @@ def test_formal_launch_real_rg_and_local_main_controls(tmp_path,fault):
     else:
         result=_preflight_run(root,**options)
         _preflight_refused_before_native(root,result,'executable-unavailable' if fault=='rg' else 'git-reference-unavailable')
+
+
+def test_approved_module_retains_exact_native_parameter_order():
+    nodes=['tests/test_scope.py::test_a[1]','tests/test_scope.py::test_a[2]']
+    proof={'path':'logs/known/attempt.json','sha256':'a'*64}
+    approved={'attempt':proof,'nodes':nodes,'evidence_state':'passed'}
+    actual=orchestrator._classify_case_impact(nodes,approved,nodes,[],[],reasons=[])
+    assert actual['status']=='reuse' and actual['reference']==proof
+    assert not actual['minimum_confirmation_nodeids'] and not actual['other_unproven_nodeids']
+
+
+def test_partial_history_preserves_changed_failed_and_unproven_cases_separately():
+    nodes=['a[1]','a[2]','b','c']
+    reasons=['historical-input-contract-incomplete','regression-related-history-failure-needs-original-owner']
+    actual=orchestrator._classify_case_impact(nodes,None,['a[1]','b','c'],['b'],['a[1]'],reasons=reasons)
+    assert actual['status']=='blocked' and actual['reference'] is None
+    assert actual['minimum_confirmation_nodeids']==['a[1]','a[2]','b']
+    assert actual['other_unproven_nodeids']==['c'] and sorted(reasons)==actual['reasons']
+
+
+@pytest.mark.parametrize('other',[['b','a'],['a'],['a','b','c']])
+def test_complete_module_proof_does_not_cover_changed_collection(other):
+    approved={'attempt':{'path':'logs/known/attempt.json'},'nodes':other,'evidence_state':'passed'}
+    actual=orchestrator._classify_case_impact(['a','b'],approved,other,[],[],reasons=[])
+    assert actual['status']=='blocked' and actual['reference'] is None
+    assert 'native-node-order-or-coverage-differs' in actual['reasons']
+
+
+@pytest.mark.parametrize('current,original',[([],[]),(['a','a'],['a']),(['a'],['a','a'])])
+def test_malformed_node_set_fails_closed(current,original):
+    with pytest.raises(ValueError,match='duplicate-or-empty-node-inventory'):
+        orchestrator._classify_case_impact(current,None,original,[],[],reasons=[])
+
+
+@pytest.mark.parametrize('failed',[False, True])
+def test_case_impact_cli_uses_real_native_collection_and_authority(tmp_path,failed):
+    """ADR-0041: the dry report still relies on the ordinary evidence owner."""
+    root=fixture(tmp_path/'repo')
+    selector=TARGETS[1]
+    code=root/'tests/test_feature.py'
+    if failed:
+        original=code.read_bytes()
+        code.write_bytes(original.replace(b'== 3',b'== 4'))
+        git(root,'add','.')
+        git(root,'-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-m','Expected fixture failure')
+    source=invoke(root,'orchestrate-run','--mode','clean','--skill','quick-dev','--workers','1',
+        '--new-cycle','impact-fixture','--out','logs/impact-fixture','--target',selector)
+    value=json.loads(source.stdout.splitlines()[-1])
+    assert value['status']==('partial' if failed else 'review-required'),value
+    original_run=root/value['run']
+    original_bytes=original_run.read_bytes()
+    if failed:
+        code.write_bytes(original)
+        git(root,'add','.')
+        git(root,'-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-m','Repair fixture test')
+    run=subprocess.run([sys.executable,*native_python_flags(),str(root/'scripts/skill_regression_orchestrator.py'),
+        'plan','--skill','quick-dev','--workers','1','--case-impact-from',str(original_run),'--target',selector],
+        cwd=root,capture_output=True,text=True,timeout=90,check=False)
+    impact=json.loads(run.stdout)
+    assert impact['status']==('blocked' if failed else 'ready'),impact
+    item,=impact['obligations']
+    assert item['nodes']==[selector] and impact['test_cases_executed']==0
+    assert item['minimum_confirmation_nodeids']==([selector] if failed else [])
+    if failed:
+        assert any('failure-needs-original-owner' in reason for reason in item['reasons'])
+        assert not item['reference']
+    else:assert item['status']=='reuse' and item['reference']
+    assert original_run.read_bytes()==original_bytes and api.current(root) is None
