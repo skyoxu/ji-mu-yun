@@ -3462,7 +3462,7 @@
       "implementation": [
         {
           "path": "scripts/skill_baseline.py",
-          "sha256": "757261e51d41701e5d55acf4adcdaf3a1ddc14766a7f6b97c67259c686404b82"
+          "sha256": "7ccbac3fbc7e5407c4593f2c14c6da36f2605e77b8706807c1e9834a301662be"
         },
         {
           "path": "scripts/vdd/compile_plan.py",
@@ -3538,25 +3538,25 @@
           "function": "budget_lease",
           "line": 47,
           "path": "scripts/skill_baseline_scheduler.py",
-          "sha256": "12706c482ff85daca5d275ff75113f2897c8e1e43a8dd3aa4c897263b510cef2"
+          "sha256": "bdbb44916e290c62bc470bd78100c242d06245b0822a25c67867f4c74758ebae"
         },
         {
           "function": "execution_profile",
           "line": 75,
           "path": "scripts/skill_baseline_scheduler.py",
-          "sha256": "12706c482ff85daca5d275ff75113f2897c8e1e43a8dd3aa4c897263b510cef2"
+          "sha256": "bdbb44916e290c62bc470bd78100c242d06245b0822a25c67867f4c74758ebae"
         },
         {
           "function": "execute",
           "line": 101,
           "path": "scripts/skill_baseline_scheduler.py",
-          "sha256": "12706c482ff85daca5d275ff75113f2897c8e1e43a8dd3aa4c897263b510cef2"
+          "sha256": "bdbb44916e290c62bc470bd78100c242d06245b0822a25c67867f4c74758ebae"
         },
         {
           "function": "owned_job_resources",
           "line": 208,
           "path": "scripts/skill_baseline_scheduler.py",
-          "sha256": "12706c482ff85daca5d275ff75113f2897c8e1e43a8dd3aa4c897263b510cef2"
+          "sha256": "bdbb44916e290c62bc470bd78100c242d06245b0822a25c67867f4c74758ebae"
         },
         {
           "function": "coverage_subjects",
@@ -3610,31 +3610,31 @@
           "function": "fingerprint",
           "line": 403,
           "path": "scripts/skill_baseline.py",
-          "sha256": "757261e51d41701e5d55acf4adcdaf3a1ddc14766a7f6b97c67259c686404b82"
+          "sha256": "7ccbac3fbc7e5407c4593f2c14c6da36f2605e77b8706807c1e9834a301662be"
         },
         {
           "function": "validation_snapshot",
           "line": 346,
           "path": "scripts/skill_baseline.py",
-          "sha256": "757261e51d41701e5d55acf4adcdaf3a1ddc14766a7f6b97c67259c686404b82"
+          "sha256": "7ccbac3fbc7e5407c4593f2c14c6da36f2605e77b8706807c1e9834a301662be"
         },
         {
           "function": "approved",
           "line": 1172,
           "path": "scripts/skill_baseline.py",
-          "sha256": "757261e51d41701e5d55acf4adcdaf3a1ddc14766a7f6b97c67259c686404b82"
+          "sha256": "7ccbac3fbc7e5407c4593f2c14c6da36f2605e77b8706807c1e9834a301662be"
         },
         {
           "function": "require_runtime_component",
           "line": 576,
           "path": "scripts/skill_baseline.py",
-          "sha256": "757261e51d41701e5d55acf4adcdaf3a1ddc14766a7f6b97c67259c686404b82"
+          "sha256": "7ccbac3fbc7e5407c4593f2c14c6da36f2605e77b8706807c1e9834a301662be"
         },
         {
           "function": "validate_runtime_component",
           "line": 600,
           "path": "scripts/skill_baseline.py",
-          "sha256": "757261e51d41701e5d55acf4adcdaf3a1ddc14766a7f6b97c67259c686404b82"
+          "sha256": "7ccbac3fbc7e5407c4593f2c14c6da36f2605e77b8706807c1e9834a301662be"
         },
         {
           "function": "validate_import_closure",
@@ -3718,19 +3718,19 @@
           "function": "native_leases",
           "line": 21,
           "path": "scripts/skill_baseline_scheduler.py",
-          "sha256": "12706c482ff85daca5d275ff75113f2897c8e1e43a8dd3aa4c897263b510cef2"
+          "sha256": "bdbb44916e290c62bc470bd78100c242d06245b0822a25c67867f4c74758ebae"
         },
         {
           "function": "verify_native_leases",
           "line": 27,
           "path": "scripts/skill_baseline_scheduler.py",
-          "sha256": "12706c482ff85daca5d275ff75113f2897c8e1e43a8dd3aa4c897263b510cef2"
+          "sha256": "bdbb44916e290c62bc470bd78100c242d06245b0822a25c67867f4c74758ebae"
         },
         {
           "function": "release_lease",
           "line": 41,
           "path": "scripts/skill_baseline_scheduler.py",
-          "sha256": "12706c482ff85daca5d275ff75113f2897c8e1e43a8dd3aa4c897263b510cef2"
+          "sha256": "bdbb44916e290c62bc470bd78100c242d06245b0822a25c67867f4c74758ebae"
         },
         {
           "function": "scoped_bank_links",
@@ -3778,7 +3778,7 @@
           "function": "TestChannel.serve",
           "line": 1396,
           "path": "scripts/skill_baseline.py",
-          "sha256": "757261e51d41701e5d55acf4adcdaf3a1ddc14766a7f6b97c67259c686404b82"
+          "sha256": "7ccbac3fbc7e5407c4593f2c14c6da36f2605e77b8706807c1e9834a301662be"
         },
         {
           "path": "scripts/skill_baseline_evidence.py",
@@ -4234,7 +4234,7 @@
         },
         {
           "path": "scripts/skill_baseline.py",
-          "sha256": "757261e51d41701e5d55acf4adcdaf3a1ddc14766a7f6b97c67259c686404b82"
+          "sha256": "7ccbac3fbc7e5407c4593f2c14c6da36f2605e77b8706807c1e9834a301662be"
         }
       ],
       "intent": "A fresh CI runner tests the complete candidate through the guarded native channel before admission and normal metrics; any required failure stops before admission. No direct full-suite copy-root bypass.",
