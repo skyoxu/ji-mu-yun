@@ -2382,7 +2382,7 @@
       {
         "target_id": "target-47febad9519656fa4ffaf073ada3140b80a6e3311f77a7ca4db1e8ac8886832b",
         "selector": ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_ch456_stable_runner.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "reviewed-private-regression-inputs.v1",
         "actual_owner": "quick-dev",
         "required_by": [
           "quick-dev"
@@ -2400,13 +2400,25 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_ch456_stable_runner.py"
           ],
-          "implementation": [],
-          "fixtures": [],
-          "configuration": [],
+          "implementation": [
+            ".agents/skills/quick-dev-tdd-adapter/tools/current_router.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/execution_environment.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/process_executor_v2.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/pytest_case_collector.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stable_runner.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_pipeline.py"
+          ],
+          "fixtures": [
+            ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_ch456_worker_orchestration.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_coverage_predicates.py"
+          ],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -2414,12 +2426,48 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: The public runner exercises generated selector and handoff records, a real RED case collection, and a typed Windows launcher without executing the latter.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": "scripts",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools/tests",
+              "kind": "python",
+              "recursive": false
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "reviewed-private-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "reason": "ADR-0041: Bind the controlled test startup and interpreter."
         },
         "resource_keys": [],
         "isolation": {
@@ -2444,8 +2492,8 @@
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
         },
         "reuse_review": {
-          "status": "needs-review",
-          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
+          "status": "needs-current-validation",
+          "reason": "Historical attempts predate this source and runtime declaration."
         }
       },
       {
@@ -3000,7 +3048,7 @@
       {
         "target_id": "target-19126220066e41a509c2e51bed1329cd0a6bed425eb42f210d07f27ea5e1f1c2",
         "selector": ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_explicit_runtime_red_role.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "reviewed-private-regression-inputs.v1",
         "actual_owner": "quick-dev",
         "required_by": [
           "quick-dev"
@@ -3018,26 +3066,83 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_explicit_runtime_red_role.py"
           ],
-          "implementation": [],
-          "fixtures": [],
-          "configuration": [],
-          "data": [],
+          "implementation": [
+            ".agents/skills/quick-dev-tdd-adapter/tools/execution_environment.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/process_executor_v2.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/pytest_case_collector.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_pipeline.py",
+            ".agents/skills/vdd-execution-plan/scripts/quick_dev_handoff.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_behavior_contract.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_chain_audit.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_plan_contract.py"
+          ],
+          "fixtures": [
+            ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_cer_behavior_routing.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_coverage_predicates.py"
+          ],
+          "configuration": [
+            "conftest.py"
+          ],
+          "data": [
+            "execution-plans/2026-08-05-toolchain-core-skill-replay-portability-and-evaluation-seed/repair/round-7/recompilation-4/cer-repair-1/quick-dev-ready/current-plan/semantic-plan-bundle.v1.json"
+          ],
           "resolution": [],
           "interpreter_plugins": [],
           "collector_rules": [
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: The shared CER fixture executes only probe and expected RED through the fixed Python case collector, against generated targets. The separate governance assertion reads this exact published plan.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": "scripts",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools/tests",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts",
+              "kind": "python",
+              "recursive": false
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "reviewed-private-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "reason": "ADR-0041: Bind the controlled test startup and interpreter."
         },
         "resource_keys": [],
         "isolation": {
@@ -3062,8 +3167,8 @@
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
         },
         "reuse_review": {
-          "status": "insufficient-information",
-          "reason": "Reads the published 08-05 semantic-plan bundle; its exact original payload and source closure are unsealed here."
+          "status": "needs-current-validation",
+          "reason": "Historical attempts predate this source and runtime declaration."
         }
       },
       {
@@ -4618,7 +4723,7 @@
       {
         "target_id": "target-c3a54f5a8f1dcc2b87f0f30c9abe4f71278e3ac3825b6ca76200de835748220c",
         "selector": ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_runtime_stage_pipeline.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "reviewed-private-regression-inputs.v1",
         "actual_owner": "quick-dev",
         "required_by": [
           "quick-dev"
@@ -4636,13 +4741,22 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_runtime_stage_pipeline.py"
           ],
-          "implementation": [],
+          "implementation": [
+            ".agents/skills/quick-dev-tdd-adapter/tools/current_router.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/execution_environment.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/process_executor_v2.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/pytest_case_collector.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/runtime_evidence.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_pipeline.py"
+          ],
           "fixtures": [],
-          "configuration": [],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -4650,12 +4764,48 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: RED execution launches the fixed Python case collector over generated fixtures. Remaining cases check local evidence write guarantees without invoking post-RED shared execution.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": "scripts",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools/tests",
+              "kind": "python",
+              "recursive": false
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "reviewed-private-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "reason": "ADR-0041: Bind the controlled test startup and interpreter."
         },
         "resource_keys": [],
         "isolation": {
@@ -4680,8 +4830,8 @@
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
         },
         "reuse_review": {
-          "status": "needs-review",
-          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
+          "status": "needs-current-validation",
+          "reason": "Historical attempts predate this source and runtime declaration."
         }
       },
       {
@@ -5169,7 +5319,7 @@
       {
         "target_id": "target-e153d8e84400c9898bcd15cd15061199304c9e73a6e94720be461ffda8a0a7bd",
         "selector": ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_skill_quality_red_binding.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "reviewed-private-regression-inputs.v1",
         "actual_owner": "quick-dev",
         "required_by": [
           "quick-dev"
@@ -5187,26 +5337,136 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_skill_quality_red_binding.py"
           ],
-          "implementation": [],
-          "fixtures": [],
-          "configuration": [],
-          "data": [],
+          "implementation": [
+            ".agents/skills/quick-dev-tdd-adapter/tools/red_production_entry_guard.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stable_runner.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_pipeline.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_reentry.py",
+            "scripts/sc/validate_skill_quality.py"
+          ],
+          "fixtures": [
+            "scripts/sc/tests/test_skill_quality_package_b.py"
+          ],
+          "configuration": [
+            "conftest.py"
+          ],
+          "data": [
+            ".agents/skills/run-phase-bootstrap-review/SKILL.md",
+            "scripts/sc/config/skill-authoring-standard.v1.json"
+          ],
           "resolution": [],
           "interpreter_plugins": [],
           "collector_rules": [
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: The fixture initializes only private Git worktrees. Its dynamically loaded Package B helper reads the fixed Bootstrap Skill and checks the presence of the strict validator and policy; it does not open the archived package receipt.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": "scripts",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools/tests",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": "scripts/sc",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": "scripts/sc/tests",
+              "kind": "python",
+              "recursive": false
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "reviewed-private-git-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "reason": "ADR-0041: Bind the controlled test startup and the declared private Git executable.",
+          "executables": [
+            {
+              "name": "git",
+              "probe_args": [
+                "--version"
+              ],
+              "stdout_prefix": "git version "
+            }
+          ],
+          "environment_keys": [
+            "APPDATA",
+            "COMSPEC",
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+            "GIT_ATTR_NOSYSTEM",
+            "GIT_AUTHOR_DATE",
+            "GIT_AUTHOR_EMAIL",
+            "GIT_AUTHOR_NAME",
+            "GIT_COMMITTER_DATE",
+            "GIT_COMMITTER_EMAIL",
+            "GIT_COMMITTER_NAME",
+            "GIT_COMMON_DIR",
+            "GIT_CONFIG",
+            "GIT_CONFIG_COUNT",
+            "GIT_CONFIG_GLOBAL",
+            "GIT_CONFIG_NOSYSTEM",
+            "GIT_CONFIG_PARAMETERS",
+            "GIT_CONFIG_SYSTEM",
+            "GIT_DEFAULT_HASH",
+            "GIT_DEFAULT_REF_FORMAT",
+            "GIT_DIR",
+            "GIT_EXEC_PATH",
+            "GIT_INDEX_FILE",
+            "GIT_NAMESPACE",
+            "GIT_NO_LAZY_FETCH",
+            "GIT_NO_REPLACE_OBJECTS",
+            "GIT_OBJECT_DIRECTORY",
+            "GIT_REPLACE_REF_BASE",
+            "GIT_TEMPLATE_DIR",
+            "GIT_WORK_TREE",
+            "HOME",
+            "HOMEDRIVE",
+            "HOMEPATH",
+            "LANG",
+            "LC_ALL",
+            "LOCALAPPDATA",
+            "SYSTEMROOT",
+            "TEMP",
+            "TMP",
+            "USERPROFILE",
+            "XDG_CONFIG_HOME"
+          ]
         },
         "resource_keys": [],
         "isolation": {
@@ -5231,8 +5491,8 @@
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
         },
         "reuse_review": {
-          "status": "needs-review",
-          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
+          "status": "needs-current-validation",
+          "reason": "Historical attempts predate this source and runtime declaration."
         }
       },
       {
@@ -9521,7 +9781,7 @@
       {
         "target_id": "target-ca9abb3632550acd0e534c41e5f47dcf9623e4a5a6b358456b0ca1c8171f87b6",
         "selector": ".agents/skills/vdd-execution-plan/scripts/tests/test_light_admission.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "reviewed-private-regression-inputs.v1",
         "actual_owner": "vdd",
         "required_by": [
           "vdd"
@@ -9539,26 +9799,200 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/vdd-execution-plan/scripts/tests/test_light_admission.py"
           ],
-          "implementation": [],
-          "fixtures": [],
-          "configuration": [],
-          "data": [],
+          "implementation": [
+            ".agents/skills/quick-dev-tdd-adapter/tools/current_router.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/q1_planned_preflight.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stable_runner.py",
+            ".agents/skills/vdd-execution-plan/scripts/execution_preflight.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_compiler.py",
+            "scripts/quick_dev/run.py",
+            "scripts/sc/model_config.py",
+            "scripts/vdd/compile_plan.py"
+          ],
+          "fixtures": [
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-attempts/v4-published-recall-e9ca66fc079a6660fc5b777f580bb744cc92758e262fa135469330e585c9708e.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/source-replay/74a18c1216214c462b3b9c08c42a532cc3f322d4f4b502ae485327c4c4112bec.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/source-replay/a46bf540515878b9f838401c50e968446665f2d85499dd86585381a5413cdf8c.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v1-FR-1-b0e3a7f1b26dafb6c4c6013b.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v1-FR-3-f7e5c102aa5f74f95df5869d.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v3-schema-repair-group-v7-planned-production-owner-runtime-test-3faf6994aa7bf24a1c19f668.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v3-schema-repair-group-v7-planned-production-owner-runtime-test-66d4b745236f4b6866737410.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v3-schema-repair-group-v7-planned-production-owner-runtime-test-690d5830159a69ad8a09d6d1.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v3-schema-repair-group-v7-planned-production-owner-runtime-test-740a33aaf0464bd1747cb002.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v3-schema-repair-group-v7-planned-production-owner-runtime-test-77974b4786ee5e2f5745c561.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v3-schema-repair-group-v7-planned-production-owner-runtime-test-869c74c628ddb3d8a7ebd835.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v3-schema-repair-group-v7-planned-production-owner-runtime-test-8e330bda3567b54cbeb04edb.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v3-schema-repair-group-v7-planned-production-owner-runtime-test-9bdd91b8d392b103dd47fc1e.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v3-schema-repair-group-v7-planned-production-owner-runtime-test-ab9e845ada6ed4588b6f980c.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v3-schema-repair-group-v7-planned-production-owner-runtime-test-cb5eeaae255df13ce2cfe789.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-3000aa2175dca7d81c771e0f.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-3f1a6a5b2871a0b68d4b7208.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-3f44bb3605737ce72375da85.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-5d525e277157cd53eceaff41.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-662c05d197f9bf0e66a6216e.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-6b376072a4730ef03a77fe73.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-9b410aeeaee0802ae576f825.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-9ea7e99aa2630b9a60fdde5b.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-b6c9eb604304ab9f645de295.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-c9b6b3c3a2681715afb48365.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-cae23d214549b002de51264f.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-cc0c94240787cf29ee427415.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-e86e503895770645795bdc2a.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-f1230021c32583f1f8a22e47.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v4-2c7c1c751700bbf979ce5e57.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v4-atomic-recall-ad0c4a7911fb0d19db653b50.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v4-atomic-recall-chunk-001-7fe310d9041d5a104bb72884.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v4-atomic-recall-chunk-002-0d015c12840f59d28b1fa7dc.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v4-atomic-recall-source-001-857a0979349dd4585c0a6199.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/candidate-repairs/66662ab47bbe22a2acf3c6c703ec735b4860cb53a892382e9efc7aa3e26bb975.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/compiler-progress.jsonl",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/resolved-atomic-recall/51652a2df21137bf105e0ad30bce016b5046e83e3262a81b3a594ddc05f01b43.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/v1-FR-1-de612e9e1a3dd89b5eae72db-last-message.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/v1-FR-3-ba592406d5b757377436e9f3-last-message.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-37de4b8f7e07786db0e813f1-last-message.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-3faf6994aa7bf24a1c19f668-last-message.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-64da731a80031b5e1ece6b5a-last-message.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-66d4b745236f4b6866737410-last-message.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-690d5830159a69ad8a09d6d1-last-message.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-740a33aaf0464bd1747cb002-last-message.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-77974b4786ee5e2f5745c561-last-message.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-869c74c628ddb3d8a7ebd835-last-message.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-8e330bda3567b54cbeb04edb-last-message.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-9bdd91b8d392b103dd47fc1e-last-message.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-ab9e845ada6ed4588b6f980c-last-message.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-b74380de0625e60454cfe65b-last-message.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-c662a51e0dd077fc5c6b5f6c-last-message.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-cb5eeaae255df13ce2cfe789-last-message.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/v4-2fdac611ac27af3747ea138c-last-message.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/v4-atomic-recall-chunk-001-last-message.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/v4-atomic-recall-chunk-002-last-message.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/v4-atomic-recall-source-001-last-message.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/worker-receipts/v1-FR-1-de612e9e1a3d-329ee286efa4.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/worker-receipts/v1-FR-3-ba592406d5b7-329ee286efa4.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/worker-receipts/v3-b723aae2a8e2-179174046fec.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/worker-receipts/v4-2fdac611ac27-998e3d87e2fa.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/worker-receipts/v4-atomic-recall-ad0c4a7911fb-234d90f61ba6.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/worker-schemas/v3-0ec50a77f893.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/worker-schemas/v3-1e3b29d5d4c7.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/worker-schemas/v3-28f53bc86d6e.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/worker-schemas/v3-3033847868b7.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/worker-schemas/v3-35da61ae2b45.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/worker-schemas/v3-4032819944e6.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/worker-schemas/v3-607941579acc.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/worker-schemas/v3-6d8c13dd1a8e.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/worker-schemas/v3-71417a3e5d04.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/worker-schemas/v3-a93d3a097945.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/worker-schemas/v3-ca0a53a7a373.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/worker-schemas/v3-ddf1e5620b37.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/worker-schemas/v3-ded322da99b7.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/worker-schemas/v3-fdf5310fc13d.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/acceptances.v1.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/agent-context/S1/agent-context.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/agent-context/S2/agent-context.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/agent-context/S3/agent-context.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/agent-context/S4/agent-context.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/atomic-recall-alignment.v1.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/compiler-state.v1.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/execution-record.md",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/failure-intents.v1.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/feasibility.v1.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/final-plan-coverage.v1.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/obligations.v1.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/pre-slice-coverage.v1.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/semantic-alignment.v1.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/semantic-chain-audit.v1.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/semantic-plan-bundle.v1.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/slices.v1.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/source-index.v1.json"
+          ],
+          "configuration": [
+            "conftest.py"
+          ],
+          "data": [
+            ".agents/skills/quick-dev-tdd-adapter/tools/case_selection.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/execution_session.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/q1_planned_preflight.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stable_runner.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_light_consumer_admission.py",
+            ".agents/skills/vdd-execution-plan/scripts/execution_contract.py",
+            ".agents/skills/vdd-execution-plan/scripts/execution_preflight.py",
+            ".agents/skills/vdd-execution-plan/scripts/quick_dev_handoff.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_v3_contract_repair.py",
+            ".agents/skills/vdd-execution-plan/scripts/tests/test_light_admission.py",
+            ".agents/skills/vdd-execution-plan/scripts/tests/test_light_delivery_boundaries.py",
+            ".agents/skills/vdd-execution-plan/scripts/tests/test_light_dependency_revision.py",
+            ".agents/skills/vdd-execution-plan/scripts/tests/test_public_source_cache_resume.py",
+            ".agents/skills/vdd-execution-plan/scripts/tests/test_quick_dev_handoff.py",
+            "docs/2026-10-26-toolchain-light-optimizations-requirements-v3.md",
+            "scripts/vdd/compile_plan.py"
+          ],
           "resolution": [],
           "interpreter_plugins": [],
           "collector_rules": [
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: The public admission takes the tracked requirements plus a private copy of the complete predecessor tree. Recovery uses the materialized Quick Dev source and selector readers. Query and worker boundaries are substituted.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": "scripts",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts/tests",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": "scripts/vdd",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary",
+              "kind": "all",
+              "recursive": true
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "reviewed-private-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "reason": "ADR-0041: Bind the controlled test startup and interpreter."
         },
         "resource_keys": [],
         "isolation": {
@@ -9583,14 +10017,14 @@
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
         },
         "reuse_review": {
-          "status": "insufficient-information",
-          "reason": "Copies the published 10-26 Q2-boundary plan and reads its requirements; complete historical tree/content identity is not sealed."
+          "status": "needs-current-validation",
+          "reason": "Historical attempts predate this source and runtime declaration."
         }
       },
       {
         "target_id": "target-50b3dfbd26bfb016b6e4de73484db2e9a8a20419b95a201218313e0c19092143",
         "selector": ".agents/skills/vdd-execution-plan/scripts/tests/test_light_delivery_boundaries.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "reviewed-private-regression-inputs.v1",
         "actual_owner": "vdd",
         "required_by": [
           "vdd"
@@ -9608,26 +10042,76 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/vdd-execution-plan/scripts/tests/test_light_delivery_boundaries.py"
           ],
-          "implementation": [],
+          "implementation": [
+            ".agents/skills/vdd-execution-plan/scripts/execution_contract.py",
+            ".agents/skills/vdd-execution-plan/scripts/execution_preflight.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_compiler.py",
+            "scripts/vdd/compile_plan.py"
+          ],
           "fixtures": [],
-          "configuration": [],
-          "data": [],
+          "configuration": [
+            "conftest.py"
+          ],
+          "data": [
+            "execution-plans/2026-10-27-toolchain-light-optimizations-fixture-ready/semantic-plan-bundle.v1.json"
+          ],
           "resolution": [],
           "interpreter_plugins": [],
           "collector_rules": [
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: The retained delivery assertion only reads the distinct fixture-ready bundle. It calls the compiler missing-input route with query and worker substitutes and checks budget defaults without supervising a child.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": "scripts",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts/tests",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": "scripts/vdd",
+              "kind": "python",
+              "recursive": false
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "reviewed-private-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "reason": "ADR-0041: Bind the controlled test startup and interpreter."
         },
         "resource_keys": [],
         "isolation": {
@@ -9652,14 +10136,14 @@
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
         },
         "reuse_review": {
-          "status": "insufficient-information",
-          "reason": "Reads the published 10-27 fixture-ready semantic-plan bundle; the historical consumed bundle/tree identity is not sealed."
+          "status": "needs-current-validation",
+          "reason": "Historical attempts predate this source and runtime declaration."
         }
       },
       {
         "target_id": "target-ffd3b9c9aecc57b8972975ed5ee28ab0cd931cff67f2a3cb615aab873cce0836",
         "selector": ".agents/skills/vdd-execution-plan/scripts/tests/test_light_dependency_revision.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "reviewed-private-regression-inputs.v1",
         "actual_owner": "vdd",
         "required_by": [
           "vdd"
@@ -9677,26 +10161,178 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/vdd-execution-plan/scripts/tests/test_light_dependency_revision.py"
           ],
-          "implementation": [],
-          "fixtures": [],
-          "configuration": [],
-          "data": [],
+          "implementation": [
+            ".agents/skills/vdd-execution-plan/scripts/execution_contract.py",
+            ".agents/skills/vdd-execution-plan/scripts/execution_preflight.py",
+            ".agents/skills/vdd-execution-plan/scripts/quick_dev_handoff.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_compiler.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_v3_contract_repair.py",
+            "scripts/vdd/compile_plan.py"
+          ],
+          "fixtures": [
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-attempts/v4-published-recall-e9ca66fc079a6660fc5b777f580bb744cc92758e262fa135469330e585c9708e.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/source-replay/74a18c1216214c462b3b9c08c42a532cc3f322d4f4b502ae485327c4c4112bec.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/source-replay/a46bf540515878b9f838401c50e968446665f2d85499dd86585381a5413cdf8c.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v1-FR-1-b0e3a7f1b26dafb6c4c6013b.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v1-FR-3-f7e5c102aa5f74f95df5869d.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v3-schema-repair-group-v7-planned-production-owner-runtime-test-3faf6994aa7bf24a1c19f668.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v3-schema-repair-group-v7-planned-production-owner-runtime-test-66d4b745236f4b6866737410.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v3-schema-repair-group-v7-planned-production-owner-runtime-test-690d5830159a69ad8a09d6d1.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v3-schema-repair-group-v7-planned-production-owner-runtime-test-740a33aaf0464bd1747cb002.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v3-schema-repair-group-v7-planned-production-owner-runtime-test-77974b4786ee5e2f5745c561.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v3-schema-repair-group-v7-planned-production-owner-runtime-test-869c74c628ddb3d8a7ebd835.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v3-schema-repair-group-v7-planned-production-owner-runtime-test-8e330bda3567b54cbeb04edb.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v3-schema-repair-group-v7-planned-production-owner-runtime-test-9bdd91b8d392b103dd47fc1e.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v3-schema-repair-group-v7-planned-production-owner-runtime-test-ab9e845ada6ed4588b6f980c.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v3-schema-repair-group-v7-planned-production-owner-runtime-test-cb5eeaae255df13ce2cfe789.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-3000aa2175dca7d81c771e0f.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-3f1a6a5b2871a0b68d4b7208.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-3f44bb3605737ce72375da85.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-5d525e277157cd53eceaff41.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-662c05d197f9bf0e66a6216e.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-6b376072a4730ef03a77fe73.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-9b410aeeaee0802ae576f825.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-9ea7e99aa2630b9a60fdde5b.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-b6c9eb604304ab9f645de295.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-c9b6b3c3a2681715afb48365.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-cae23d214549b002de51264f.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-cc0c94240787cf29ee427415.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-e86e503895770645795bdc2a.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-f1230021c32583f1f8a22e47.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v4-2c7c1c751700bbf979ce5e57.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v4-atomic-recall-ad0c4a7911fb0d19db653b50.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v4-atomic-recall-chunk-001-7fe310d9041d5a104bb72884.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v4-atomic-recall-chunk-002-0d015c12840f59d28b1fa7dc.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-cache/v4-atomic-recall-source-001-857a0979349dd4585c0a6199.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/candidate-repairs/66662ab47bbe22a2acf3c6c703ec735b4860cb53a892382e9efc7aa3e26bb975.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/compiler-progress.jsonl",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/resolved-atomic-recall/51652a2df21137bf105e0ad30bce016b5046e83e3262a81b3a594ddc05f01b43.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/v1-FR-1-de612e9e1a3dd89b5eae72db-last-message.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/v1-FR-3-ba592406d5b757377436e9f3-last-message.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-37de4b8f7e07786db0e813f1-last-message.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-3faf6994aa7bf24a1c19f668-last-message.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-64da731a80031b5e1ece6b5a-last-message.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-66d4b745236f4b6866737410-last-message.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-690d5830159a69ad8a09d6d1-last-message.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-740a33aaf0464bd1747cb002-last-message.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-77974b4786ee5e2f5745c561-last-message.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-869c74c628ddb3d8a7ebd835-last-message.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-8e330bda3567b54cbeb04edb-last-message.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-9bdd91b8d392b103dd47fc1e-last-message.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-ab9e845ada6ed4588b6f980c-last-message.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-b74380de0625e60454cfe65b-last-message.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-c662a51e0dd077fc5c6b5f6c-last-message.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/v3-schema-repair-group-v7-planned-production-owner-runtime-test-chunk-01-cb5eeaae255df13ce2cfe789-last-message.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/v4-2fdac611ac27af3747ea138c-last-message.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/v4-atomic-recall-chunk-001-last-message.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/v4-atomic-recall-chunk-002-last-message.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/v4-atomic-recall-source-001-last-message.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/worker-receipts/v1-FR-1-de612e9e1a3d-329ee286efa4.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/worker-receipts/v1-FR-3-ba592406d5b7-329ee286efa4.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/worker-receipts/v3-b723aae2a8e2-179174046fec.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/worker-receipts/v4-2fdac611ac27-998e3d87e2fa.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/worker-receipts/v4-atomic-recall-ad0c4a7911fb-234d90f61ba6.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/worker-schemas/v3-0ec50a77f893.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/worker-schemas/v3-1e3b29d5d4c7.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/worker-schemas/v3-28f53bc86d6e.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/worker-schemas/v3-3033847868b7.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/worker-schemas/v3-35da61ae2b45.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/worker-schemas/v3-4032819944e6.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/worker-schemas/v3-607941579acc.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/worker-schemas/v3-6d8c13dd1a8e.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/worker-schemas/v3-71417a3e5d04.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/worker-schemas/v3-a93d3a097945.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/worker-schemas/v3-ca0a53a7a373.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/worker-schemas/v3-ddf1e5620b37.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/worker-schemas/v3-ded322da99b7.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/.compiler-work/worker-schemas/v3-fdf5310fc13d.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/acceptances.v1.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/agent-context/S1/agent-context.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/agent-context/S2/agent-context.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/agent-context/S3/agent-context.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/agent-context/S4/agent-context.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/atomic-recall-alignment.v1.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/compiler-state.v1.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/execution-record.md",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/failure-intents.v1.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/feasibility.v1.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/final-plan-coverage.v1.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/obligations.v1.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/pre-slice-coverage.v1.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/semantic-alignment.v1.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/semantic-chain-audit.v1.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/semantic-plan-bundle.v1.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/slices.v1.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/source-index.v1.json"
+          ],
+          "configuration": [
+            "conftest.py"
+          ],
+          "data": [
+            "docs/2026-10-26-toolchain-light-optimizations-requirements-v3.md"
+          ],
           "resolution": [],
           "interpreter_plugins": [],
           "collector_rules": [
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: Dependency revision copies and hashes every predecessor file, generates the successor and historical-negative cases privately, and substitutes the query and semantic worker.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": "scripts",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts/tests",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": "scripts/vdd",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary",
+              "kind": "all",
+              "recursive": true
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "reviewed-private-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "reason": "ADR-0041: Bind the controlled test startup and interpreter."
         },
         "resource_keys": [],
         "isolation": {
@@ -9721,8 +10357,8 @@
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
         },
         "reuse_review": {
-          "status": "insufficient-information",
-          "reason": "Copies the real 10-26 Q2-boundary tree and requirements; _cleanup_io_path is unchanged, but the consumed historical tree is not authenticated."
+          "status": "needs-current-validation",
+          "reason": "Historical attempts predate this source and runtime declaration."
         }
       },
       {
