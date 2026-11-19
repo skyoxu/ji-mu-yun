@@ -345,10 +345,85 @@ def applicable(api,root,coverage,obligation,references,*,source_root=None):
     return None,sorted(set(rejected))
 
 
+def _current_receipt_location(api, producer, reference, head, sightings):
+    """Screen existing run sidecars without opening every native attempt."""
+    if set(reference) != {'path', 'sha256'} or not isinstance(reference['path'], str):
+        return None
+    relative = Path(reference['path']).parent.parent
+    key = producer, relative
+    if key not in sightings:
+        sightings[key] = None
+        try:
+            run = (relative/'run.json').as_posix()
+            result = api.read_json(api.path(producer, (relative.parent/'orchestration-result.json').as_posix()))
+            if (isinstance(result, dict) and isinstance(result.get('git'), dict)
+                    and result.get('schema') == RESULT and result.get('run') == run
+                    and result.get('native_state') == 'terminal'
+                    and result.get('native_terminal_reason') not in {'unknown', 'blocked'}
+                    and result['git'].get('root') == str(producer)
+                    and result['git'].get('clean') is True and result['git'].get('head') == head):
+                origin = api.read_json(api.path(producer, (relative/'run-origin.json').as_posix()))
+                if isinstance(origin, dict):
+                    sightings[key] = run, origin, head
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+    return sightings[key]
+
+
+def _current_native_receipt(api, producer, reference, location, oid, runs):
+    """Prove that an applicable claim came from this genuine current run."""
+    import skill_baseline_evidence as evidence
+    from skill_baseline_continuation import _read, regression_status
+
+    run, origin, head = location
+    key = producer, run
+    if key not in runs:
+        state = regression_status(api, producer, run)
+        result = _verify_supplement_run_result(api, producer, api.path(producer, run), state)
+        coverage = state['plan']
+        coverage_id = api.digest(api.wire({k: v for k, v in coverage.items() if k != 'coverage_request_id'}))
+        if (origin.get('schema') != 'toolchain.skill-regression-run-origin.v1'
+                or state['state'] != 'terminal' or state['run_id'] != origin['run_id']
+                or state['candidate_ref']['candidate_sha256'] != origin['candidate_sha256']
+                or coverage['coverage_request_id'] != coverage_id or origin['coverage_request_id'] != coverage_id
+                or result['git']['head'] != head):
+            api.fail('regression-current-priority-run-binding')
+        runs[key] = state
+    state = runs[key]
+    item = state['claims'].get(oid, {})
+    if (item.get('origin') != 'fresh' or item.get('evidence_state') != 'passed'
+            or item.get('attempt') != reference):
+        return False
+    native = evidence.verify_attempt(api, producer, reference)
+    binding = native['binding']
+    if (native['schema'] != evidence.ATTEMPT or binding['producer_root'] != str(producer)
+            or native['origin_candidate'] != state['candidate_ref']
+            or binding['run_id'] != origin['run_id']
+            or binding['coverage_request_id'] != origin['coverage_request_id']):
+        return False
+    actual = evidence.claim(api, producer, state['plan'], state['plan']['obligations'][oid],
+                            reference, current_run=origin, live=False)
+    exit_ = _read(api, producer, native['artifacts']['exit.json'])
+    return (actual == item and exit_.get('exit_code') == 0 and exit_.get('cleanup') == 'confirmed'
+            and exit_.get('reader_complete') is True and exit_.get('timeout') is None)
+
+
+def _covers_prior_receipt(current, prior):
+    # An authenticated passing projection has exactly these three passed
+    # phases for each selected node, including every parameter instance.
+    nodes = set(current['nodes'])
+    if not nodes or current['phase_count'] != 3 * len(nodes):
+        return False
+    if prior is None:
+        return True
+    earlier = set(prior['nodes'])
+    return bool(earlier) and prior['phase_count'] == 3 * len(earlier) and earlier <= nodes
+
+
 @candidate_identity_cache()
 def plan(api,root,names,selectors=None,*,mode='reuse',workers=3,batch=True,source_runs=(),cycle=None,evidence_roots=()):
     import skill_baseline_evidence as evidence
-    git_state(api,root,require_clean=True)
+    checkout=git_state(api,root,require_clean=True)
     root=Path(root).resolve();names=sorted(names)
     if mode!='reuse':api.fail('regression-reuse-mode-required')
     external=readonly_evidence_roots(api,root,evidence_roots)
@@ -372,15 +447,28 @@ def plan(api,root,names,selectors=None,*,mode='reuse',workers=3,batch=True,sourc
         for tid,error in errors.items():
             problems.setdefault(tid,[]).append((str(producer)+': ' if producer!=root else '')+error)
     actions={};accepted={};decisions={}
+    sightings={};verified_runs={};candidate_sha=None
     rows={group['selector']:group['row'] for group in coverage['physical_groups'].values()}
     for oid,obligation in sorted(coverage['obligations'].items()):
         item=None;compatible_candidate=None;reasons=[];checks=[];blocked_source_histories={}
+        historical=[];current=[]
         for producer,reference in references.get(obligation['target_id'],[]):
+            location=_current_receipt_location(api,producer,reference,checkout['head'],sightings)
+            if location is not None:
+                if candidate_sha is None:
+                    candidate_sha=api.digest(api.wire(api.candidate(root,names)))
+                if location[1].get('candidate_sha256')==candidate_sha:
+                    current.append((producer,reference,location))
+                    continue
+            historical.append((producer,reference))
+
+        def consider(producer,reference):
+            nonlocal compatible_candidate
             if producer in blocked_source_histories:
                 checks.append({'evidence_root':str(producer),'reference':reference,
                     'status':'not-evaluated-source-history-blocked','reasons':[],
                     'source_history':blocked_source_histories[producer]})
-                continue
+                return None
             candidate,rejected=applicable(api,root,coverage,obligation,[reference],source_root=producer)
             checks.append({'evidence_root':str(producer),'reference':reference,
                 'status':'compatible-authenticated-original' if candidate is not None else 'not-applicable',
@@ -396,9 +484,36 @@ def plan(api,root,names,selectors=None,*,mode='reuse',workers=3,batch=True,sourc
                 except (ValueError,OSError,KeyError,TypeError) as error:
                     checks[-1]['source_history']={'status':'blocked','reasons':[str(error)]}
                     blocked_source_histories[producer]=checks[-1]['source_history']
-                    continue
+                    return None
                 checks[-1]['source_history']={'status':'clear','reasons':[]}
-                item=candidate;break
+            return candidate
+
+        for producer,reference in historical:
+            item=consider(producer,reference)
+            if item is not None:
+                break
+        ordinary_fallback=None
+        for producer,reference,location in current:
+            candidate=consider(producer,reference)
+            if candidate is None:
+                continue
+            try:
+                exact=_current_native_receipt(api,producer,reference,location,oid,verified_runs)
+            except (OSError,ValueError,KeyError,TypeError):
+                exact=False
+            if not exact:
+                # Preserve ordinary applicability, including existing valid
+                # equivalent-consumer evidence, without awarding priority.
+                checks[-1]['current_priority']='original-run-proof-mismatch'
+                ordinary_fallback=ordinary_fallback or candidate
+                continue
+            if not _covers_prior_receipt(candidate,item):
+                checks[-1]['current_priority']='insufficient-node-or-phase-coverage'
+                continue
+            checks[-1]['current_priority']='selected'
+            item=candidate
+            break
+        item=item or ordinary_fallback
         if evidence_roots and item is None and not obligation['input_contract']['complete']:
             # This read-only plan cannot authorize execution or reuse. Do not
             # authenticate foreign histories for a claim that cannot be used.
@@ -460,7 +575,10 @@ def plan(api,root,names,selectors=None,*,mode='reuse',workers=3,batch=True,sourc
         policy={**policy,'consumer_order':order}
         coverage=evidence.plan(api,root,names,selectors,workers=workers,batch=batch,execution_policy=policy,verification_cycle=selected_cycle,
             reuse_evidence_roots=[producer for producer,_ in external])
-    result={'schema':PLAN,'mode':mode,'git':git_state(api,root),'coverage':coverage,'verification_cycle':selected_cycle,
+    final_checkout=git_state(api,root)
+    if candidate_sha is not None and final_checkout!=checkout:
+        api.fail('regression-current-priority-checkout-changed')
+    result={'schema':PLAN,'mode':mode,'git':final_checkout,'coverage':coverage,'verification_cycle':selected_cycle,
         'sources':sources,'actions':actions,'decisions':decisions,'reusable_claims':accepted,
         'stages':[{'consumer':name,'batch_ids':[b['batch_id'] for b in coverage['batches']
             if b['consumer_stage']==name]} for name in order],
@@ -710,6 +828,28 @@ def case_impact(api,root,plan,location):
         'original_run':str(file),'obligations':rows,'test_cases_executed':0,'authorizes':[]}
 
 
+def _verify_supplement_run_result(api, root, file, state):
+    plan = state['plan']
+    result_file = api.path(root, (file.parent.parent/'orchestration-result.json').relative_to(root).as_posix())
+    result = api.read_json(result_file)
+    plan_file = api.path(root, (result_file.parent/'orchestration-plan.json').relative_to(root).as_posix())
+    with api._cleanup_io_path(plan_file, force=True).open('rb') as stream:
+        raw = stream.read(64*1024*1024 + 1)
+    if len(raw) > 64*1024*1024:
+        api.fail('regression-orchestration-plan-oversized')
+    proposed = json.loads(raw)
+    plan_id = api.digest(api.wire({k: v for k, v in proposed.items() if k != 'plan_id'}))
+    if (result.get('schema') != RESULT or result.get('run') != file.relative_to(root).as_posix()
+            or result.get('native_state') != state['state']
+            or result.get('native_terminal_reason') != state['terminal_reason']
+            or result['git'].get('root') != str(root) or result['git'].get('clean') is not True
+            or proposed.get('schema') != PLAN or proposed.get('plan_id') != plan_id
+            or result.get('plan_id') != plan_id or result.get('mode') != proposed.get('mode')
+            or proposed.get('git') != result['git'] or proposed.get('coverage') != plan):
+        api.fail('regression-supplement-result-binding')
+    return result
+
+
 def _supplement_observation(api, root, location, oid, expected):
     """Read one native, owner-indexed observation without closing its lineage."""
     import skill_baseline_evidence as evidence
@@ -793,23 +933,7 @@ def _supplement_observation(api, root, location, oid, expected):
     settled = api.read_json(bank)
     if set(settled) != {'spent', 'failures'}:
         api.fail('regression-supplement-budget-unsettled')
-    result_file = api.path(root, (file.parent.parent/'orchestration-result.json').relative_to(root).as_posix())
-    result = api.read_json(result_file)
-    plan_file = api.path(root, (result_file.parent/'orchestration-plan.json').relative_to(root).as_posix())
-    with api._cleanup_io_path(plan_file, force=True).open('rb') as stream:
-        raw = stream.read(64*1024*1024 + 1)
-    if len(raw) > 64*1024*1024:
-        api.fail('regression-orchestration-plan-oversized')
-    proposed = json.loads(raw)
-    plan_id = api.digest(api.wire({k: v for k, v in proposed.items() if k != 'plan_id'}))
-    if (result.get('schema') != RESULT or result.get('run') != file.relative_to(root).as_posix()
-            or result.get('native_state') != state['state']
-            or result.get('native_terminal_reason') != state['terminal_reason']
-            or result['git'].get('root') != str(root) or result['git'].get('clean') is not True
-            or proposed.get('schema') != PLAN or proposed.get('plan_id') != plan_id
-            or result.get('plan_id') != plan_id or result.get('mode') != proposed.get('mode')
-            or proposed.get('git') != result['git'] or proposed.get('coverage') != plan):
-        api.fail('regression-supplement-result-binding')
+    result = _verify_supplement_run_result(api, root, file, state)
     if expected == 'passed':
         enrolled = evidence.read_candidate(api, root, state['candidate_ref'])
         if enrolled != api.candidate(root, list(enrolled['skills'])):
