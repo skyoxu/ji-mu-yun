@@ -596,7 +596,7 @@
       {
         "target_id": "target-b6a4575572df711a2af2cc1a1e31b5da7921ab03aea6bb0ed90aeb3fd65fd071",
         "selector": ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_candidate_authorization_transition.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "reviewed-private-regression-inputs.v1",
         "actual_owner": "quick-dev",
         "required_by": [
           "quick-dev"
@@ -614,13 +614,18 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_candidate_authorization_transition.py"
           ],
-          "implementation": [],
+          "implementation": [
+            ".agents/skills/quick-dev-tdd-adapter/tools/route_plan_directory.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/worker_orchestrator.py"
+          ],
           "fixtures": [],
-          "configuration": [],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -628,12 +633,99 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: Candidate transition resolves the source-owned router and worker delta reader. Git history and generated authorization state exist only in the private candidate fixture.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": "scripts",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools/tests",
+              "kind": "python",
+              "recursive": false
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "reviewed-private-git-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "reason": "ADR-0041: Bind the controlled startup and interpreter, including Git used by the private worktree.",
+          "executables": [
+            {
+              "name": "git",
+              "probe_args": [
+                "--version"
+              ],
+              "stdout_prefix": "git version "
+            }
+          ],
+          "environment_keys": [
+            "APPDATA",
+            "COMSPEC",
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+            "GIT_ATTR_NOSYSTEM",
+            "GIT_AUTHOR_DATE",
+            "GIT_AUTHOR_EMAIL",
+            "GIT_AUTHOR_NAME",
+            "GIT_COMMITTER_DATE",
+            "GIT_COMMITTER_EMAIL",
+            "GIT_COMMITTER_NAME",
+            "GIT_COMMON_DIR",
+            "GIT_CONFIG",
+            "GIT_CONFIG_COUNT",
+            "GIT_CONFIG_GLOBAL",
+            "GIT_CONFIG_NOSYSTEM",
+            "GIT_CONFIG_PARAMETERS",
+            "GIT_CONFIG_SYSTEM",
+            "GIT_DEFAULT_HASH",
+            "GIT_DEFAULT_REF_FORMAT",
+            "GIT_DIR",
+            "GIT_EXEC_PATH",
+            "GIT_INDEX_FILE",
+            "GIT_NAMESPACE",
+            "GIT_NO_LAZY_FETCH",
+            "GIT_NO_REPLACE_OBJECTS",
+            "GIT_OBJECT_DIRECTORY",
+            "GIT_REPLACE_REF_BASE",
+            "GIT_TEMPLATE_DIR",
+            "GIT_WORK_TREE",
+            "HOME",
+            "HOMEDRIVE",
+            "HOMEPATH",
+            "LANG",
+            "LC_ALL",
+            "LOCALAPPDATA",
+            "SYSTEMROOT",
+            "TEMP",
+            "TMP",
+            "USERPROFILE",
+            "XDG_CONFIG_HOME"
+          ]
         },
         "resource_keys": [],
         "isolation": {
@@ -658,8 +750,8 @@
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
         },
         "reuse_review": {
-          "status": "needs-review",
-          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
+          "status": "needs-current-validation",
+          "reason": "Older original attempts predate this source and runtime declaration."
         }
       },
       {
@@ -2011,7 +2103,7 @@
       {
         "target_id": "target-776a231c947d4cc04d275ada3cce7da882a920677c9043a0745c79cf02fe5753",
         "selector": ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_ch456_red_production_entry_guard.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "reviewed-private-regression-inputs.v1",
         "actual_owner": "quick-dev",
         "required_by": [
           "quick-dev"
@@ -2029,13 +2121,22 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_ch456_red_production_entry_guard.py"
           ],
-          "implementation": [],
+          "implementation": [
+            ".agents/skills/quick-dev-tdd-adapter/tools/case_selection.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/execution_environment.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/process_executor_v2.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/pytest_case_collector.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/red_production_entry_guard.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_pipeline.py"
+          ],
           "fixtures": [],
-          "configuration": [],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -2043,12 +2144,48 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: The guard statically checks owned launcher/test/config contracts and the cases exercise Python children only with generated source and private target files.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": "scripts",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools/tests",
+              "kind": "python",
+              "recursive": false
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "reviewed-private-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "reason": "ADR-0041: Bind the controlled startup and interpreter."
         },
         "resource_keys": [],
         "isolation": {
@@ -2073,8 +2210,8 @@
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
         },
         "reuse_review": {
-          "status": "needs-review",
-          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
+          "status": "needs-current-validation",
+          "reason": "Older original attempts predate this source and runtime declaration."
         }
       },
       {
@@ -3174,7 +3311,7 @@
       {
         "target_id": "target-e0437bbfb69ba95958da6a7e4c464326e930a9f01e85df2c9010fa2a7d6a8525",
         "selector": ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_first_use_entry.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "reviewed-private-regression-inputs.v1",
         "actual_owner": "quick-dev",
         "required_by": [
           "quick-dev"
@@ -3192,13 +3329,25 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_first_use_entry.py"
           ],
-          "implementation": [],
-          "fixtures": [],
-          "configuration": [],
+          "implementation": [
+            ".agents/skills/quick-dev-tdd-adapter/tools/current_router.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/execution_environment.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/first_use_entry.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/process_executor_v2.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/pytest_case_collector.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/runtime_evidence.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_pipeline.py"
+          ],
+          "fixtures": [
+            ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_ch456_full_lifecycle.py"
+          ],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -3206,12 +3355,99 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: The source-bound first-use fixture prepares private files and a private Git base. The real child exercises expected RED and its setup failure without entering downstream shared execution.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": "scripts",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools/tests",
+              "kind": "python",
+              "recursive": false
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "reviewed-private-git-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "reason": "ADR-0041: Bind the controlled startup and interpreter, including Git used by the private worktree.",
+          "executables": [
+            {
+              "name": "git",
+              "probe_args": [
+                "--version"
+              ],
+              "stdout_prefix": "git version "
+            }
+          ],
+          "environment_keys": [
+            "APPDATA",
+            "COMSPEC",
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+            "GIT_ATTR_NOSYSTEM",
+            "GIT_AUTHOR_DATE",
+            "GIT_AUTHOR_EMAIL",
+            "GIT_AUTHOR_NAME",
+            "GIT_COMMITTER_DATE",
+            "GIT_COMMITTER_EMAIL",
+            "GIT_COMMITTER_NAME",
+            "GIT_COMMON_DIR",
+            "GIT_CONFIG",
+            "GIT_CONFIG_COUNT",
+            "GIT_CONFIG_GLOBAL",
+            "GIT_CONFIG_NOSYSTEM",
+            "GIT_CONFIG_PARAMETERS",
+            "GIT_CONFIG_SYSTEM",
+            "GIT_DEFAULT_HASH",
+            "GIT_DEFAULT_REF_FORMAT",
+            "GIT_DIR",
+            "GIT_EXEC_PATH",
+            "GIT_INDEX_FILE",
+            "GIT_NAMESPACE",
+            "GIT_NO_LAZY_FETCH",
+            "GIT_NO_REPLACE_OBJECTS",
+            "GIT_OBJECT_DIRECTORY",
+            "GIT_REPLACE_REF_BASE",
+            "GIT_TEMPLATE_DIR",
+            "GIT_WORK_TREE",
+            "HOME",
+            "HOMEDRIVE",
+            "HOMEPATH",
+            "LANG",
+            "LC_ALL",
+            "LOCALAPPDATA",
+            "SYSTEMROOT",
+            "TEMP",
+            "TMP",
+            "USERPROFILE",
+            "XDG_CONFIG_HOME"
+          ]
         },
         "resource_keys": [],
         "isolation": {
@@ -3236,14 +3472,14 @@
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
         },
         "reuse_review": {
-          "status": "needs-review",
-          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
+          "status": "needs-current-validation",
+          "reason": "Older original attempts predate this source and runtime declaration."
         }
       },
       {
         "target_id": "target-25093358f2ab78833eb370ac2962f74f889875d54e8081edfde43614b13177e2",
         "selector": ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_first_use_toml.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "reviewed-private-regression-inputs.v1",
         "actual_owner": "quick-dev",
         "required_by": [
           "quick-dev"
@@ -3261,13 +3497,22 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_first_use_toml.py"
           ],
-          "implementation": [],
-          "fixtures": [],
-          "configuration": [],
+          "implementation": [
+            ".agents/skills/quick-dev-tdd-adapter/tools/current_router.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/first_use_entry.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/runtime_evidence.py"
+          ],
+          "fixtures": [
+            ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_ch456_full_lifecycle.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_first_use_entry.py"
+          ],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -3275,12 +3520,99 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: The first-use Git fixture supplies the same bounded preparation to generated TOML, drift and refusal cases.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": "scripts",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools/tests",
+              "kind": "python",
+              "recursive": false
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "reviewed-private-git-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "reason": "ADR-0041: Bind the controlled startup and interpreter, including Git used by the private worktree.",
+          "executables": [
+            {
+              "name": "git",
+              "probe_args": [
+                "--version"
+              ],
+              "stdout_prefix": "git version "
+            }
+          ],
+          "environment_keys": [
+            "APPDATA",
+            "COMSPEC",
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+            "GIT_ATTR_NOSYSTEM",
+            "GIT_AUTHOR_DATE",
+            "GIT_AUTHOR_EMAIL",
+            "GIT_AUTHOR_NAME",
+            "GIT_COMMITTER_DATE",
+            "GIT_COMMITTER_EMAIL",
+            "GIT_COMMITTER_NAME",
+            "GIT_COMMON_DIR",
+            "GIT_CONFIG",
+            "GIT_CONFIG_COUNT",
+            "GIT_CONFIG_GLOBAL",
+            "GIT_CONFIG_NOSYSTEM",
+            "GIT_CONFIG_PARAMETERS",
+            "GIT_CONFIG_SYSTEM",
+            "GIT_DEFAULT_HASH",
+            "GIT_DEFAULT_REF_FORMAT",
+            "GIT_DIR",
+            "GIT_EXEC_PATH",
+            "GIT_INDEX_FILE",
+            "GIT_NAMESPACE",
+            "GIT_NO_LAZY_FETCH",
+            "GIT_NO_REPLACE_OBJECTS",
+            "GIT_OBJECT_DIRECTORY",
+            "GIT_REPLACE_REF_BASE",
+            "GIT_TEMPLATE_DIR",
+            "GIT_WORK_TREE",
+            "HOME",
+            "HOMEDRIVE",
+            "HOMEPATH",
+            "LANG",
+            "LC_ALL",
+            "LOCALAPPDATA",
+            "SYSTEMROOT",
+            "TEMP",
+            "TMP",
+            "USERPROFILE",
+            "XDG_CONFIG_HOME"
+          ]
         },
         "resource_keys": [],
         "isolation": {
@@ -3305,8 +3637,8 @@
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
         },
         "reuse_review": {
-          "status": "needs-review",
-          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
+          "status": "needs-current-validation",
+          "reason": "Older original attempts predate this source and runtime declaration."
         }
       },
       {
@@ -3733,7 +4065,7 @@
       {
         "target_id": "target-80ec4e1debeef837488108616eef2a7bf16de11507a56723547dfdb218c8e462",
         "selector": ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_light_consumer_admission.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "reviewed-private-regression-inputs.v1",
         "actual_owner": "quick-dev",
         "required_by": [
           "quick-dev"
@@ -3751,26 +4083,107 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_light_consumer_admission.py"
           ],
-          "implementation": [],
+          "implementation": [
+            ".agents/skills/quick-dev-tdd-adapter/tools/case_selection.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/current_router.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/q1_planned_preflight.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stable_runner.py",
+            ".agents/skills/vdd-execution-plan/scripts/execution_preflight.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_compiler.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_compiler_gate.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_feasibility_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_phase_source_scope.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_v3_contract_repair.py",
+            "scripts/vdd/compile_plan.py"
+          ],
           "fixtures": [],
-          "configuration": [],
-          "data": [],
+          "configuration": [
+            "conftest.py"
+          ],
+          "data": [
+            ".agents/skills/quick-dev-tdd-adapter/tools/case_selection.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/execution_session.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/q1_planned_preflight.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stable_runner.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_light_consumer_admission.py",
+            ".agents/skills/vdd-execution-plan/scripts/execution_contract.py",
+            ".agents/skills/vdd-execution-plan/scripts/execution_preflight.py",
+            ".agents/skills/vdd-execution-plan/scripts/quick_dev_handoff.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_v3_contract_repair.py",
+            ".agents/skills/vdd-execution-plan/scripts/tests/test_light_admission.py",
+            ".agents/skills/vdd-execution-plan/scripts/tests/test_light_delivery_boundaries.py",
+            ".agents/skills/vdd-execution-plan/scripts/tests/test_light_dependency_revision.py",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-ready/agent-context/S4/agent-context.json",
+            "execution-plans/2026-10-26-toolchain-light-optimizations-ready/semantic-plan-bundle.v1.json",
+            "scripts/vdd/compile_plan.py"
+          ],
           "resolution": [],
           "interpreter_plugins": [],
           "collector_rules": [
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: The light shared-reader cases prepare generated plan variants and read the exact published bundle, S4 context and projected file paths. The real environment probe asks only the current Python and pytest versions.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": "scripts",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools/tests",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts/tests",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": "scripts/vdd",
+              "kind": "python",
+              "recursive": false
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "reviewed-private-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "reason": "ADR-0041: Bind the controlled startup and interpreter."
         },
         "resource_keys": [],
         "isolation": {
@@ -3795,8 +4208,8 @@
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
         },
         "reuse_review": {
-          "status": "insufficient-information",
-          "reason": "Reads the real 10-26 ready semantic-plan bundle. Static import of _cleanup_io_path is not a rerun reason; the dynamic plan identity is the unresolved input."
+          "status": "needs-current-validation",
+          "reason": "Older original attempts predate this source and runtime declaration."
         }
       },
       {
@@ -6994,7 +7407,7 @@
       {
         "target_id": "target-c28ecda59d7f1f18269c9690532e8a0b1d581614aa2084243ef1f25e4131b7ac",
         "selector": ".agents/skills/vdd-execution-plan/scripts/tests/test_ch456_repository_path_context.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "reviewed-private-regression-inputs.v1",
         "actual_owner": "vdd",
         "required_by": [
           "vdd"
@@ -7012,13 +7425,18 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/vdd-execution-plan/scripts/tests/test_ch456_repository_path_context.py"
           ],
-          "implementation": [],
+          "implementation": [
+            ".agents/skills/vdd-execution-plan/scripts/semantic_repository_context.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_execution_contract_patch.py"
+          ],
           "fixtures": [],
-          "configuration": [],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -7026,12 +7444,99 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: Native Git discovery enumerates only the initialized private fixture files and tests the unavailable child branch separately.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": "scripts",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts/tests",
+              "kind": "python",
+              "recursive": false
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "reviewed-private-git-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "reason": "ADR-0041: Bind the controlled startup and interpreter, including Git used by the private worktree.",
+          "executables": [
+            {
+              "name": "git",
+              "probe_args": [
+                "--version"
+              ],
+              "stdout_prefix": "git version "
+            }
+          ],
+          "environment_keys": [
+            "APPDATA",
+            "COMSPEC",
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+            "GIT_ATTR_NOSYSTEM",
+            "GIT_AUTHOR_DATE",
+            "GIT_AUTHOR_EMAIL",
+            "GIT_AUTHOR_NAME",
+            "GIT_COMMITTER_DATE",
+            "GIT_COMMITTER_EMAIL",
+            "GIT_COMMITTER_NAME",
+            "GIT_COMMON_DIR",
+            "GIT_CONFIG",
+            "GIT_CONFIG_COUNT",
+            "GIT_CONFIG_GLOBAL",
+            "GIT_CONFIG_NOSYSTEM",
+            "GIT_CONFIG_PARAMETERS",
+            "GIT_CONFIG_SYSTEM",
+            "GIT_DEFAULT_HASH",
+            "GIT_DEFAULT_REF_FORMAT",
+            "GIT_DIR",
+            "GIT_EXEC_PATH",
+            "GIT_INDEX_FILE",
+            "GIT_NAMESPACE",
+            "GIT_NO_LAZY_FETCH",
+            "GIT_NO_REPLACE_OBJECTS",
+            "GIT_OBJECT_DIRECTORY",
+            "GIT_REPLACE_REF_BASE",
+            "GIT_TEMPLATE_DIR",
+            "GIT_WORK_TREE",
+            "HOME",
+            "HOMEDRIVE",
+            "HOMEPATH",
+            "LANG",
+            "LC_ALL",
+            "LOCALAPPDATA",
+            "SYSTEMROOT",
+            "TEMP",
+            "TMP",
+            "USERPROFILE",
+            "XDG_CONFIG_HOME"
+          ]
         },
         "resource_keys": [],
         "isolation": {
@@ -7056,8 +7561,8 @@
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
         },
         "reuse_review": {
-          "status": "needs-review",
-          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
+          "status": "needs-current-validation",
+          "reason": "Older original attempts predate this source and runtime declaration."
         }
       },
       {
@@ -10471,7 +10976,7 @@
       {
         "target_id": "target-be33e46d68f85ca539bd94507ed3728848e41bd93e8f0c4602e04766d508e417",
         "selector": ".agents/skills/vdd-execution-plan/scripts/tests/test_phase_source_scope.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "reviewed-private-regression-inputs.v1",
         "actual_owner": "vdd",
         "required_by": [
           "vdd"
@@ -10489,13 +10994,28 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/vdd-execution-plan/scripts/tests/test_phase_source_scope.py"
           ],
-          "implementation": [],
-          "fixtures": [],
-          "configuration": [],
+          "implementation": [
+            ".agents/skills/quick-dev-tdd-adapter/tools/case_selection.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/current_router.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/q1_planned_preflight.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stable_runner.py",
+            ".agents/skills/vdd-execution-plan/scripts/execution_preflight.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_compiler.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_compiler_gate.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_feasibility_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_phase_source_scope.py",
+            "scripts/vdd/compile_plan.py"
+          ],
+          "fixtures": [
+            ".agents/skills/vdd-execution-plan/scripts/tests/test_ch456_v3_execution_contract.py"
+          ],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -10503,12 +11023,58 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: The source-scope compiler and validators consume generated requirements, ADR, source and metadata. The real CLI entry is called in process with a private root and compiler substitute.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": "scripts",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts/tests",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": "scripts/vdd",
+              "kind": "python",
+              "recursive": false
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "reviewed-private-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "reason": "ADR-0041: Bind the controlled startup and interpreter."
         },
         "resource_keys": [],
         "isolation": {
@@ -10533,8 +11099,8 @@
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
         },
         "reuse_review": {
-          "status": "needs-review",
-          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
+          "status": "needs-current-validation",
+          "reason": "Older original attempts predate this source and runtime declaration."
         }
       },
       {
@@ -10609,7 +11175,7 @@
       {
         "target_id": "target-60ee55a36166f8d868d23246028fc70ea88c72c8c84c05d6381e45c484953736",
         "selector": ".agents/skills/vdd-execution-plan/scripts/tests/test_planned_test_declaration_handoff.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "reviewed-private-regression-inputs.v1",
         "actual_owner": "vdd",
         "required_by": [
           "vdd"
@@ -10627,13 +11193,151 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/vdd-execution-plan/scripts/tests/test_planned_test_declaration_handoff.py"
           ],
-          "implementation": [],
-          "fixtures": [],
-          "configuration": [],
+          "implementation": [
+            "scripts/sc/_llm_backend.py",
+            "scripts/sc/host_session.py",
+            "scripts/sc/model_config.py",
+            "scripts/vdd/compile_plan.py",
+            "scripts/workflow_unit_budget.py"
+          ],
+          "fixtures": [
+            ".agents/skills/quick-dev-tdd-adapter/tools/adapter-lifecycle-probe.txt",
+            ".agents/skills/quick-dev-tdd-adapter/tools/adapter.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/behavior_routing.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/build_repair_review_handoff.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/build_slice_invocation.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/candidate_workspace.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/case_evidence.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/case_selection.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/change-impact-matrix.v1.json",
+            ".agents/skills/quick-dev-tdd-adapter/tools/closure_predicate.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/controlled_red_probe.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/coverage_predicates.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/current_router.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/detached_promotion.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/dotnet_production_entry.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/execution_environment.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/execution_session.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/first_use_entry.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/governance_policy.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/independent_judge_v2.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/knowledge_context.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/legacy_compat.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/loop_plan_directory.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/model_routing.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/owned_tool_fixture_binding.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/persistent_plan_loop.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/process_executor_v2.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/profile-policy.v1.json",
+            ".agents/skills/quick-dev-tdd-adapter/tools/protocol_bundle_builder.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/protocol_fixture_support.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/protocol_guards.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/pytest_case_collector.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/q1_planned_preflight.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/q4_q6_gates.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/recovery_resolver.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/red_production_entry_guard.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/regression_gate.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/repeat_guard.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/route_plan_directory.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/run_slice_lifecycle.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/runtime_evidence.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/shared_execution.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stable_runner.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_artifact_composer.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_lifecycle_runner.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_observation.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_observation_runner.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_pipeline.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_reentry.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/validate_adapter_contract.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/worker_orchestrator.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/worker_snapshot_scope.py",
+            ".agents/skills/vdd-execution-plan/scripts/_temp_never.py",
+            ".agents/skills/vdd-execution-plan/scripts/artifact_proof_compat.py",
+            ".agents/skills/vdd-execution-plan/scripts/clarification_state.py",
+            ".agents/skills/vdd-execution-plan/scripts/execution_contract.py",
+            ".agents/skills/vdd-execution-plan/scripts/execution_preflight.py",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/artifact-proof-root-policy-pass.json",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/ch456-curated-semantic-quality.md",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/ch456-v3-cloned-oracle.json",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/ch456-v3-harness-lane.json",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/clarification-legacy-v1.json",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/implementation-report-index-pass.json",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/profile-cases.json",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/validation-result-pass.json",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/validation-result-stale.json",
+            ".agents/skills/vdd-execution-plan/scripts/model_routing.py",
+            ".agents/skills/vdd-execution-plan/scripts/planning_observation_resume.py",
+            ".agents/skills/vdd-execution-plan/scripts/prepare_knowledge_context.py",
+            ".agents/skills/vdd-execution-plan/scripts/published_runtime_roles.py",
+            ".agents/skills/vdd-execution-plan/scripts/quick_dev_handoff.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_alignment_repair_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_atomic_recall_result_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_behavior_contract.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_chain_audit.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_compiler.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_compiler_authority.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_compiler_gate.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_feasibility_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_obligation_gap_repair_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_phase_source_scope.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_plan_contract.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_progress.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_repository_context.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_resume_cache.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_selector_path_projection.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_slice_cohesion_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_v1_classification_repair.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_v3_checkpoint.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_v3_contract_repair.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_contract_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_errors.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_relational_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_transport_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_domain_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_execution_contract_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_expected_red_eligibility_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_explicit_path_contract_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_group_prompt_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_group_repair_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_group_safety_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_path_grounding_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_source_projection_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_total_coverage_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_write_set_projection_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v4_domain_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/skill-contract.json",
+            ".agents/skills/vdd-execution-plan/scripts/source_freeze.py",
+            ".agents/skills/vdd-execution-plan/scripts/task_bindings.py",
+            ".agents/skills/vdd-execution-plan/scripts/tests/test_ch456_compiler_closure.py",
+            ".agents/skills/vdd-execution-plan/scripts/tests/test_public_source_cache_resume.py",
+            ".agents/skills/vdd-execution-plan/scripts/validate_plan.py",
+            ".agents/skills/vdd-execution-plan/scripts/validate_skill_contract.py",
+            ".agents/skills/vdd-execution-plan/scripts/vdd_knowledge_preflight.py",
+            "scripts/quick_dev/approved_budget_replay.py",
+            "scripts/quick_dev/build_final_evidence_manifest.py",
+            "scripts/quick_dev/evaluate_detached_mutations.py",
+            "scripts/quick_dev/evaluate_final_completion.py",
+            "scripts/quick_dev/evaluate_replay_matrix.py",
+            "scripts/quick_dev/evaluate_stable_facade.py",
+            "scripts/quick_dev/replay_legacy_tdd.py",
+            "scripts/quick_dev/run.py",
+            "scripts/quick_dev/run_candidate_bound_metric.py",
+            "scripts/quick_dev/run_ch456_final_acceptance.py",
+            "scripts/quick_dev/run_live_blind_benchmark.py",
+            "scripts/quick_dev/seal_final_evidence_candidate.py",
+            "scripts/quick_dev/tests/test_approved_budget_replay.py",
+            "scripts/quick_dev/tests/test_ch456_critical_mutation_thresholds.py",
+            "scripts/quick_dev/tests/test_public_budget_transfer.py"
+          ],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -10641,12 +11345,129 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: The same owned compiler fixture exercises the public declarations-only successor and separate private Git index cases.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": "scripts",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts/tests",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": "scripts/sc",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": "scripts/vdd",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools",
+              "kind": "all",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts",
+              "kind": "all",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts/fixtures",
+              "kind": "all",
+              "recursive": false
+            },
+            {
+              "path": "scripts/quick_dev",
+              "kind": "all",
+              "recursive": false
+            },
+            {
+              "path": "scripts/quick_dev/tests",
+              "kind": "all",
+              "recursive": false
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "reviewed-private-git-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "reason": "ADR-0041: Bind the controlled startup and interpreter, including Git used by the private worktree.",
+          "executables": [
+            {
+              "name": "git",
+              "probe_args": [
+                "--version"
+              ],
+              "stdout_prefix": "git version "
+            }
+          ],
+          "environment_keys": [
+            "APPDATA",
+            "COMSPEC",
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+            "GIT_ATTR_NOSYSTEM",
+            "GIT_AUTHOR_DATE",
+            "GIT_AUTHOR_EMAIL",
+            "GIT_AUTHOR_NAME",
+            "GIT_COMMITTER_DATE",
+            "GIT_COMMITTER_EMAIL",
+            "GIT_COMMITTER_NAME",
+            "GIT_COMMON_DIR",
+            "GIT_CONFIG",
+            "GIT_CONFIG_COUNT",
+            "GIT_CONFIG_GLOBAL",
+            "GIT_CONFIG_NOSYSTEM",
+            "GIT_CONFIG_PARAMETERS",
+            "GIT_CONFIG_SYSTEM",
+            "GIT_DEFAULT_HASH",
+            "GIT_DEFAULT_REF_FORMAT",
+            "GIT_DIR",
+            "GIT_EXEC_PATH",
+            "GIT_INDEX_FILE",
+            "GIT_NAMESPACE",
+            "GIT_NO_LAZY_FETCH",
+            "GIT_NO_REPLACE_OBJECTS",
+            "GIT_OBJECT_DIRECTORY",
+            "GIT_REPLACE_REF_BASE",
+            "GIT_TEMPLATE_DIR",
+            "GIT_WORK_TREE",
+            "HOME",
+            "HOMEDRIVE",
+            "HOMEPATH",
+            "LANG",
+            "LC_ALL",
+            "LOCALAPPDATA",
+            "SYSTEMROOT",
+            "TEMP",
+            "TMP",
+            "USERPROFILE",
+            "XDG_CONFIG_HOME"
+          ]
         },
         "resource_keys": [],
         "isolation": {
@@ -10671,8 +11492,8 @@
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
         },
         "reuse_review": {
-          "status": "needs-review",
-          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
+          "status": "needs-current-validation",
+          "reason": "Older original attempts predate this source and runtime declaration."
         }
       },
       {
@@ -10747,7 +11568,7 @@
       {
         "target_id": "target-1338f5b37ce3052f4ae9d89377edd57e7ea1d499801c1473911af19385e954f9",
         "selector": ".agents/skills/vdd-execution-plan/scripts/tests/test_public_source_cache_resume.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "reviewed-private-regression-inputs.v1",
         "actual_owner": "vdd",
         "required_by": [
           "vdd"
@@ -10765,13 +11586,150 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/vdd-execution-plan/scripts/tests/test_public_source_cache_resume.py"
           ],
-          "implementation": [],
-          "fixtures": [],
-          "configuration": [],
+          "implementation": [
+            "scripts/sc/_llm_backend.py",
+            "scripts/sc/host_session.py",
+            "scripts/sc/model_config.py",
+            "scripts/vdd/compile_plan.py",
+            "scripts/workflow_unit_budget.py"
+          ],
+          "fixtures": [
+            ".agents/skills/quick-dev-tdd-adapter/tools/adapter-lifecycle-probe.txt",
+            ".agents/skills/quick-dev-tdd-adapter/tools/adapter.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/behavior_routing.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/build_repair_review_handoff.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/build_slice_invocation.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/candidate_workspace.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/case_evidence.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/case_selection.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/change-impact-matrix.v1.json",
+            ".agents/skills/quick-dev-tdd-adapter/tools/closure_predicate.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/controlled_red_probe.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/coverage_predicates.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/current_router.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/detached_promotion.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/dotnet_production_entry.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/execution_environment.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/execution_session.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/first_use_entry.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/governance_policy.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/independent_judge_v2.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/knowledge_context.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/legacy_compat.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/loop_plan_directory.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/model_routing.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/owned_tool_fixture_binding.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/persistent_plan_loop.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/process_executor_v2.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/profile-policy.v1.json",
+            ".agents/skills/quick-dev-tdd-adapter/tools/protocol_bundle_builder.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/protocol_fixture_support.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/protocol_guards.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/pytest_case_collector.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/q1_planned_preflight.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/q4_q6_gates.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/recovery_resolver.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/red_production_entry_guard.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/regression_gate.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/repeat_guard.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/route_plan_directory.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/run_slice_lifecycle.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/runtime_evidence.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/shared_execution.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stable_runner.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_artifact_composer.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_lifecycle_runner.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_observation.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_observation_runner.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_pipeline.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_reentry.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/validate_adapter_contract.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/worker_orchestrator.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/worker_snapshot_scope.py",
+            ".agents/skills/vdd-execution-plan/scripts/_temp_never.py",
+            ".agents/skills/vdd-execution-plan/scripts/artifact_proof_compat.py",
+            ".agents/skills/vdd-execution-plan/scripts/clarification_state.py",
+            ".agents/skills/vdd-execution-plan/scripts/execution_contract.py",
+            ".agents/skills/vdd-execution-plan/scripts/execution_preflight.py",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/artifact-proof-root-policy-pass.json",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/ch456-curated-semantic-quality.md",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/ch456-v3-cloned-oracle.json",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/ch456-v3-harness-lane.json",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/clarification-legacy-v1.json",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/implementation-report-index-pass.json",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/profile-cases.json",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/validation-result-pass.json",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/validation-result-stale.json",
+            ".agents/skills/vdd-execution-plan/scripts/model_routing.py",
+            ".agents/skills/vdd-execution-plan/scripts/planning_observation_resume.py",
+            ".agents/skills/vdd-execution-plan/scripts/prepare_knowledge_context.py",
+            ".agents/skills/vdd-execution-plan/scripts/published_runtime_roles.py",
+            ".agents/skills/vdd-execution-plan/scripts/quick_dev_handoff.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_alignment_repair_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_atomic_recall_result_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_behavior_contract.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_chain_audit.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_compiler.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_compiler_authority.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_compiler_gate.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_feasibility_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_obligation_gap_repair_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_phase_source_scope.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_plan_contract.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_progress.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_repository_context.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_resume_cache.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_selector_path_projection.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_slice_cohesion_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_v1_classification_repair.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_v3_checkpoint.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_v3_contract_repair.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_contract_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_errors.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_relational_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_transport_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_domain_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_execution_contract_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_expected_red_eligibility_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_explicit_path_contract_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_group_prompt_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_group_repair_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_group_safety_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_path_grounding_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_source_projection_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_total_coverage_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_write_set_projection_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v4_domain_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/skill-contract.json",
+            ".agents/skills/vdd-execution-plan/scripts/source_freeze.py",
+            ".agents/skills/vdd-execution-plan/scripts/task_bindings.py",
+            ".agents/skills/vdd-execution-plan/scripts/tests/test_ch456_compiler_closure.py",
+            ".agents/skills/vdd-execution-plan/scripts/validate_plan.py",
+            ".agents/skills/vdd-execution-plan/scripts/validate_skill_contract.py",
+            ".agents/skills/vdd-execution-plan/scripts/vdd_knowledge_preflight.py",
+            "scripts/quick_dev/approved_budget_replay.py",
+            "scripts/quick_dev/build_final_evidence_manifest.py",
+            "scripts/quick_dev/evaluate_detached_mutations.py",
+            "scripts/quick_dev/evaluate_final_completion.py",
+            "scripts/quick_dev/evaluate_replay_matrix.py",
+            "scripts/quick_dev/evaluate_stable_facade.py",
+            "scripts/quick_dev/replay_legacy_tdd.py",
+            "scripts/quick_dev/run.py",
+            "scripts/quick_dev/run_candidate_bound_metric.py",
+            "scripts/quick_dev/run_ch456_final_acceptance.py",
+            "scripts/quick_dev/run_live_blind_benchmark.py",
+            "scripts/quick_dev/seal_final_evidence_candidate.py",
+            "scripts/quick_dev/tests/test_approved_budget_replay.py",
+            "scripts/quick_dev/tests/test_ch456_critical_mutation_thresholds.py",
+            "scripts/quick_dev/tests/test_public_budget_transfer.py"
+          ],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -10779,12 +11737,129 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: The public compile/resume fixture copies the exact tracked compiler and consumer files. The local host session serves predetermined replies and the query loader is generated.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": "scripts",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts/tests",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": "scripts/sc",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": "scripts/vdd",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools",
+              "kind": "all",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts",
+              "kind": "all",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts/fixtures",
+              "kind": "all",
+              "recursive": false
+            },
+            {
+              "path": "scripts/quick_dev",
+              "kind": "all",
+              "recursive": false
+            },
+            {
+              "path": "scripts/quick_dev/tests",
+              "kind": "all",
+              "recursive": false
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "reviewed-private-git-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "reason": "ADR-0041: Bind the controlled startup and interpreter, including Git used by the private worktree.",
+          "executables": [
+            {
+              "name": "git",
+              "probe_args": [
+                "--version"
+              ],
+              "stdout_prefix": "git version "
+            }
+          ],
+          "environment_keys": [
+            "APPDATA",
+            "COMSPEC",
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+            "GIT_ATTR_NOSYSTEM",
+            "GIT_AUTHOR_DATE",
+            "GIT_AUTHOR_EMAIL",
+            "GIT_AUTHOR_NAME",
+            "GIT_COMMITTER_DATE",
+            "GIT_COMMITTER_EMAIL",
+            "GIT_COMMITTER_NAME",
+            "GIT_COMMON_DIR",
+            "GIT_CONFIG",
+            "GIT_CONFIG_COUNT",
+            "GIT_CONFIG_GLOBAL",
+            "GIT_CONFIG_NOSYSTEM",
+            "GIT_CONFIG_PARAMETERS",
+            "GIT_CONFIG_SYSTEM",
+            "GIT_DEFAULT_HASH",
+            "GIT_DEFAULT_REF_FORMAT",
+            "GIT_DIR",
+            "GIT_EXEC_PATH",
+            "GIT_INDEX_FILE",
+            "GIT_NAMESPACE",
+            "GIT_NO_LAZY_FETCH",
+            "GIT_NO_REPLACE_OBJECTS",
+            "GIT_OBJECT_DIRECTORY",
+            "GIT_REPLACE_REF_BASE",
+            "GIT_TEMPLATE_DIR",
+            "GIT_WORK_TREE",
+            "HOME",
+            "HOMEDRIVE",
+            "HOMEPATH",
+            "LANG",
+            "LC_ALL",
+            "LOCALAPPDATA",
+            "SYSTEMROOT",
+            "TEMP",
+            "TMP",
+            "USERPROFILE",
+            "XDG_CONFIG_HOME"
+          ]
         },
         "resource_keys": [],
         "isolation": {
@@ -10811,14 +11886,14 @@
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
         },
         "reuse_review": {
-          "status": "needs-review",
-          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
+          "status": "needs-current-validation",
+          "reason": "Older original attempts predate this source and runtime declaration."
         }
       },
       {
         "target_id": "target-4befe6dbd88dc034b8bfccacdb477228165640175a73a963d434342875b7ef14",
         "selector": ".agents/skills/vdd-execution-plan/scripts/tests/test_public_v3_pause.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "reviewed-private-regression-inputs.v1",
         "actual_owner": "vdd",
         "required_by": [
           "vdd"
@@ -10836,13 +11911,151 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/vdd-execution-plan/scripts/tests/test_public_v3_pause.py"
           ],
-          "implementation": [],
-          "fixtures": [],
-          "configuration": [],
+          "implementation": [
+            "scripts/sc/_llm_backend.py",
+            "scripts/sc/host_session.py",
+            "scripts/sc/model_config.py",
+            "scripts/vdd/compile_plan.py",
+            "scripts/workflow_unit_budget.py"
+          ],
+          "fixtures": [
+            ".agents/skills/quick-dev-tdd-adapter/tools/adapter-lifecycle-probe.txt",
+            ".agents/skills/quick-dev-tdd-adapter/tools/adapter.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/behavior_routing.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/build_repair_review_handoff.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/build_slice_invocation.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/candidate_workspace.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/case_evidence.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/case_selection.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/change-impact-matrix.v1.json",
+            ".agents/skills/quick-dev-tdd-adapter/tools/closure_predicate.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/controlled_red_probe.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/coverage_predicates.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/current_router.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/detached_promotion.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/dotnet_production_entry.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/execution_environment.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/execution_session.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/first_use_entry.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/governance_policy.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/independent_judge_v2.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/knowledge_context.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/legacy_compat.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/loop_plan_directory.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/model_routing.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/owned_tool_fixture_binding.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/persistent_plan_loop.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/process_executor_v2.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/profile-policy.v1.json",
+            ".agents/skills/quick-dev-tdd-adapter/tools/protocol_bundle_builder.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/protocol_fixture_support.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/protocol_guards.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/pytest_case_collector.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/q1_planned_preflight.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/q4_q6_gates.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/recovery_resolver.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/red_production_entry_guard.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/regression_gate.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/repeat_guard.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/route_plan_directory.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/run_slice_lifecycle.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/runtime_evidence.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/shared_execution.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stable_runner.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_artifact_composer.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_lifecycle_runner.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_observation.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_observation_runner.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_pipeline.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_reentry.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/validate_adapter_contract.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/worker_orchestrator.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/worker_snapshot_scope.py",
+            ".agents/skills/vdd-execution-plan/scripts/_temp_never.py",
+            ".agents/skills/vdd-execution-plan/scripts/artifact_proof_compat.py",
+            ".agents/skills/vdd-execution-plan/scripts/clarification_state.py",
+            ".agents/skills/vdd-execution-plan/scripts/execution_contract.py",
+            ".agents/skills/vdd-execution-plan/scripts/execution_preflight.py",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/artifact-proof-root-policy-pass.json",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/ch456-curated-semantic-quality.md",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/ch456-v3-cloned-oracle.json",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/ch456-v3-harness-lane.json",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/clarification-legacy-v1.json",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/implementation-report-index-pass.json",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/profile-cases.json",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/validation-result-pass.json",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/validation-result-stale.json",
+            ".agents/skills/vdd-execution-plan/scripts/model_routing.py",
+            ".agents/skills/vdd-execution-plan/scripts/planning_observation_resume.py",
+            ".agents/skills/vdd-execution-plan/scripts/prepare_knowledge_context.py",
+            ".agents/skills/vdd-execution-plan/scripts/published_runtime_roles.py",
+            ".agents/skills/vdd-execution-plan/scripts/quick_dev_handoff.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_alignment_repair_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_atomic_recall_result_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_behavior_contract.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_chain_audit.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_compiler.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_compiler_authority.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_compiler_gate.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_feasibility_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_obligation_gap_repair_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_phase_source_scope.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_plan_contract.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_progress.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_repository_context.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_resume_cache.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_selector_path_projection.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_slice_cohesion_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_v1_classification_repair.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_v3_checkpoint.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_v3_contract_repair.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_contract_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_errors.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_relational_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_transport_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_domain_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_execution_contract_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_expected_red_eligibility_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_explicit_path_contract_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_group_prompt_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_group_repair_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_group_safety_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_path_grounding_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_source_projection_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_total_coverage_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_write_set_projection_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v4_domain_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/skill-contract.json",
+            ".agents/skills/vdd-execution-plan/scripts/source_freeze.py",
+            ".agents/skills/vdd-execution-plan/scripts/task_bindings.py",
+            ".agents/skills/vdd-execution-plan/scripts/tests/test_ch456_compiler_closure.py",
+            ".agents/skills/vdd-execution-plan/scripts/tests/test_public_source_cache_resume.py",
+            ".agents/skills/vdd-execution-plan/scripts/validate_plan.py",
+            ".agents/skills/vdd-execution-plan/scripts/validate_skill_contract.py",
+            ".agents/skills/vdd-execution-plan/scripts/vdd_knowledge_preflight.py",
+            "scripts/quick_dev/approved_budget_replay.py",
+            "scripts/quick_dev/build_final_evidence_manifest.py",
+            "scripts/quick_dev/evaluate_detached_mutations.py",
+            "scripts/quick_dev/evaluate_final_completion.py",
+            "scripts/quick_dev/evaluate_replay_matrix.py",
+            "scripts/quick_dev/evaluate_stable_facade.py",
+            "scripts/quick_dev/replay_legacy_tdd.py",
+            "scripts/quick_dev/run.py",
+            "scripts/quick_dev/run_candidate_bound_metric.py",
+            "scripts/quick_dev/run_ch456_final_acceptance.py",
+            "scripts/quick_dev/run_live_blind_benchmark.py",
+            "scripts/quick_dev/seal_final_evidence_candidate.py",
+            "scripts/quick_dev/tests/test_approved_budget_replay.py",
+            "scripts/quick_dev/tests/test_ch456_critical_mutation_thresholds.py",
+            "scripts/quick_dev/tests/test_public_budget_transfer.py"
+          ],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -10850,12 +12063,129 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: The same owned compiler fixture drives public pause/resume, local host replies and cancellation. Every repository and state path is generated.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": "scripts",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts/tests",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": "scripts/sc",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": "scripts/vdd",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools",
+              "kind": "all",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts",
+              "kind": "all",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts/fixtures",
+              "kind": "all",
+              "recursive": false
+            },
+            {
+              "path": "scripts/quick_dev",
+              "kind": "all",
+              "recursive": false
+            },
+            {
+              "path": "scripts/quick_dev/tests",
+              "kind": "all",
+              "recursive": false
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "reviewed-private-git-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "reason": "ADR-0041: Bind the controlled startup and interpreter, including Git used by the private worktree.",
+          "executables": [
+            {
+              "name": "git",
+              "probe_args": [
+                "--version"
+              ],
+              "stdout_prefix": "git version "
+            }
+          ],
+          "environment_keys": [
+            "APPDATA",
+            "COMSPEC",
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+            "GIT_ATTR_NOSYSTEM",
+            "GIT_AUTHOR_DATE",
+            "GIT_AUTHOR_EMAIL",
+            "GIT_AUTHOR_NAME",
+            "GIT_COMMITTER_DATE",
+            "GIT_COMMITTER_EMAIL",
+            "GIT_COMMITTER_NAME",
+            "GIT_COMMON_DIR",
+            "GIT_CONFIG",
+            "GIT_CONFIG_COUNT",
+            "GIT_CONFIG_GLOBAL",
+            "GIT_CONFIG_NOSYSTEM",
+            "GIT_CONFIG_PARAMETERS",
+            "GIT_CONFIG_SYSTEM",
+            "GIT_DEFAULT_HASH",
+            "GIT_DEFAULT_REF_FORMAT",
+            "GIT_DIR",
+            "GIT_EXEC_PATH",
+            "GIT_INDEX_FILE",
+            "GIT_NAMESPACE",
+            "GIT_NO_LAZY_FETCH",
+            "GIT_NO_REPLACE_OBJECTS",
+            "GIT_OBJECT_DIRECTORY",
+            "GIT_REPLACE_REF_BASE",
+            "GIT_TEMPLATE_DIR",
+            "GIT_WORK_TREE",
+            "HOME",
+            "HOMEDRIVE",
+            "HOMEPATH",
+            "LANG",
+            "LC_ALL",
+            "LOCALAPPDATA",
+            "SYSTEMROOT",
+            "TEMP",
+            "TMP",
+            "USERPROFILE",
+            "XDG_CONFIG_HOME"
+          ]
         },
         "resource_keys": [],
         "isolation": {
@@ -10880,8 +12210,8 @@
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
         },
         "reuse_review": {
-          "status": "needs-review",
-          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
+          "status": "needs-current-validation",
+          "reason": "Older original attempts predate this source and runtime declaration."
         }
       },
       {
@@ -11298,7 +12628,7 @@
       {
         "target_id": "target-6343a4624a441c257dfadf524945a7a0493be07236df4e9dd4c1e22073917515",
         "selector": ".agents/skills/vdd-execution-plan/scripts/tests/test_scoped_slice_context.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "reviewed-private-regression-inputs.v1",
         "actual_owner": "vdd",
         "required_by": [
           "vdd"
@@ -11316,13 +12646,29 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/vdd-execution-plan/scripts/tests/test_scoped_slice_context.py"
           ],
-          "implementation": [],
-          "fixtures": [],
-          "configuration": [],
+          "implementation": [
+            ".agents/skills/quick-dev-tdd-adapter/tools/case_selection.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/current_router.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/q1_planned_preflight.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stable_runner.py",
+            ".agents/skills/vdd-execution-plan/scripts/execution_preflight.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_compiler.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_compiler_gate.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_feasibility_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_phase_source_scope.py"
+          ],
+          "fixtures": [
+            ".agents/skills/vdd-execution-plan/scripts/tests/test_ch456_v3_execution_contract.py",
+            ".agents/skills/vdd-execution-plan/scripts/tests/test_ch456_v3_total_coverage_and_slice_cohesion.py",
+            ".agents/skills/vdd-execution-plan/scripts/tests/test_phase_source_scope.py"
+          ],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -11330,12 +12676,53 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: The source-scope fixture and slice builders generate all requirements, declared paths and contexts in the same private workspace.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": "scripts",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts/tests",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools",
+              "kind": "python",
+              "recursive": false
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "reviewed-private-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "reason": "ADR-0041: Bind the controlled startup and interpreter."
         },
         "resource_keys": [],
         "isolation": {
@@ -11360,8 +12747,8 @@
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
         },
         "reuse_review": {
-          "status": "needs-review",
-          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
+          "status": "needs-current-validation",
+          "reason": "Older original attempts predate this source and runtime declaration."
         }
       },
       {
@@ -11932,7 +13319,7 @@
       {
         "target_id": "target-775a0f20a9a5780143f4372f8f87c2c0e01d3d23d77a9fb6688f11ef302eca89",
         "selector": ".agents/skills/vdd-execution-plan/scripts/tests/test_static_primary_handoff.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "reviewed-private-regression-inputs.v1",
         "actual_owner": "vdd",
         "required_by": [
           "vdd"
@@ -11950,13 +13337,151 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/vdd-execution-plan/scripts/tests/test_static_primary_handoff.py"
           ],
-          "implementation": [],
-          "fixtures": [],
-          "configuration": [],
+          "implementation": [
+            "scripts/sc/_llm_backend.py",
+            "scripts/sc/host_session.py",
+            "scripts/sc/model_config.py",
+            "scripts/vdd/compile_plan.py",
+            "scripts/workflow_unit_budget.py"
+          ],
+          "fixtures": [
+            ".agents/skills/quick-dev-tdd-adapter/tools/adapter-lifecycle-probe.txt",
+            ".agents/skills/quick-dev-tdd-adapter/tools/adapter.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/behavior_routing.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/build_repair_review_handoff.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/build_slice_invocation.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/candidate_workspace.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/case_evidence.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/case_selection.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/change-impact-matrix.v1.json",
+            ".agents/skills/quick-dev-tdd-adapter/tools/closure_predicate.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/controlled_red_probe.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/coverage_predicates.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/current_router.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/detached_promotion.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/dotnet_production_entry.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/execution_environment.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/execution_session.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/first_use_entry.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/governance_policy.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/independent_judge_v2.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/knowledge_context.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/legacy_compat.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/loop_plan_directory.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/model_routing.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/owned_tool_fixture_binding.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/persistent_plan_loop.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/process_executor_v2.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/profile-policy.v1.json",
+            ".agents/skills/quick-dev-tdd-adapter/tools/protocol_bundle_builder.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/protocol_fixture_support.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/protocol_guards.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/pytest_case_collector.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/q1_planned_preflight.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/q4_q6_gates.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/recovery_resolver.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/red_production_entry_guard.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/regression_gate.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/repeat_guard.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/route_plan_directory.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/run_slice_lifecycle.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/runtime_evidence.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/shared_execution.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stable_runner.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_artifact_composer.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_lifecycle_runner.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_observation.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_observation_runner.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_pipeline.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_reentry.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/validate_adapter_contract.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/worker_orchestrator.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/worker_snapshot_scope.py",
+            ".agents/skills/vdd-execution-plan/scripts/_temp_never.py",
+            ".agents/skills/vdd-execution-plan/scripts/artifact_proof_compat.py",
+            ".agents/skills/vdd-execution-plan/scripts/clarification_state.py",
+            ".agents/skills/vdd-execution-plan/scripts/execution_contract.py",
+            ".agents/skills/vdd-execution-plan/scripts/execution_preflight.py",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/artifact-proof-root-policy-pass.json",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/ch456-curated-semantic-quality.md",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/ch456-v3-cloned-oracle.json",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/ch456-v3-harness-lane.json",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/clarification-legacy-v1.json",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/implementation-report-index-pass.json",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/profile-cases.json",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/validation-result-pass.json",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/validation-result-stale.json",
+            ".agents/skills/vdd-execution-plan/scripts/model_routing.py",
+            ".agents/skills/vdd-execution-plan/scripts/planning_observation_resume.py",
+            ".agents/skills/vdd-execution-plan/scripts/prepare_knowledge_context.py",
+            ".agents/skills/vdd-execution-plan/scripts/published_runtime_roles.py",
+            ".agents/skills/vdd-execution-plan/scripts/quick_dev_handoff.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_alignment_repair_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_atomic_recall_result_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_behavior_contract.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_chain_audit.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_compiler.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_compiler_authority.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_compiler_gate.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_feasibility_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_obligation_gap_repair_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_phase_source_scope.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_plan_contract.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_progress.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_repository_context.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_resume_cache.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_selector_path_projection.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_slice_cohesion_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_v1_classification_repair.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_v3_checkpoint.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_v3_contract_repair.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_contract_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_errors.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_relational_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_transport_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_domain_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_execution_contract_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_expected_red_eligibility_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_explicit_path_contract_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_group_prompt_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_group_repair_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_group_safety_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_path_grounding_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_source_projection_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_total_coverage_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_write_set_projection_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v4_domain_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/skill-contract.json",
+            ".agents/skills/vdd-execution-plan/scripts/source_freeze.py",
+            ".agents/skills/vdd-execution-plan/scripts/task_bindings.py",
+            ".agents/skills/vdd-execution-plan/scripts/tests/test_ch456_compiler_closure.py",
+            ".agents/skills/vdd-execution-plan/scripts/tests/test_public_source_cache_resume.py",
+            ".agents/skills/vdd-execution-plan/scripts/validate_plan.py",
+            ".agents/skills/vdd-execution-plan/scripts/validate_skill_contract.py",
+            ".agents/skills/vdd-execution-plan/scripts/vdd_knowledge_preflight.py",
+            "scripts/quick_dev/approved_budget_replay.py",
+            "scripts/quick_dev/build_final_evidence_manifest.py",
+            "scripts/quick_dev/evaluate_detached_mutations.py",
+            "scripts/quick_dev/evaluate_final_completion.py",
+            "scripts/quick_dev/evaluate_replay_matrix.py",
+            "scripts/quick_dev/evaluate_stable_facade.py",
+            "scripts/quick_dev/replay_legacy_tdd.py",
+            "scripts/quick_dev/run.py",
+            "scripts/quick_dev/run_candidate_bound_metric.py",
+            "scripts/quick_dev/run_ch456_final_acceptance.py",
+            "scripts/quick_dev/run_live_blind_benchmark.py",
+            "scripts/quick_dev/seal_final_evidence_candidate.py",
+            "scripts/quick_dev/tests/test_approved_budget_replay.py",
+            "scripts/quick_dev/tests/test_ch456_critical_mutation_thresholds.py",
+            "scripts/quick_dev/tests/test_public_budget_transfer.py"
+          ],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -11964,12 +13489,129 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: The same owned compiler fixture plus the exact embedded case-selection readers exercise the public static-primary successor and command guards.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": "scripts",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts/tests",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": "scripts/sc",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": "scripts/vdd",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools",
+              "kind": "all",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts",
+              "kind": "all",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts/fixtures",
+              "kind": "all",
+              "recursive": false
+            },
+            {
+              "path": "scripts/quick_dev",
+              "kind": "all",
+              "recursive": false
+            },
+            {
+              "path": "scripts/quick_dev/tests",
+              "kind": "all",
+              "recursive": false
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "reviewed-private-git-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "reason": "ADR-0041: Bind the controlled startup and interpreter, including Git used by the private worktree.",
+          "executables": [
+            {
+              "name": "git",
+              "probe_args": [
+                "--version"
+              ],
+              "stdout_prefix": "git version "
+            }
+          ],
+          "environment_keys": [
+            "APPDATA",
+            "COMSPEC",
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+            "GIT_ATTR_NOSYSTEM",
+            "GIT_AUTHOR_DATE",
+            "GIT_AUTHOR_EMAIL",
+            "GIT_AUTHOR_NAME",
+            "GIT_COMMITTER_DATE",
+            "GIT_COMMITTER_EMAIL",
+            "GIT_COMMITTER_NAME",
+            "GIT_COMMON_DIR",
+            "GIT_CONFIG",
+            "GIT_CONFIG_COUNT",
+            "GIT_CONFIG_GLOBAL",
+            "GIT_CONFIG_NOSYSTEM",
+            "GIT_CONFIG_PARAMETERS",
+            "GIT_CONFIG_SYSTEM",
+            "GIT_DEFAULT_HASH",
+            "GIT_DEFAULT_REF_FORMAT",
+            "GIT_DIR",
+            "GIT_EXEC_PATH",
+            "GIT_INDEX_FILE",
+            "GIT_NAMESPACE",
+            "GIT_NO_LAZY_FETCH",
+            "GIT_NO_REPLACE_OBJECTS",
+            "GIT_OBJECT_DIRECTORY",
+            "GIT_REPLACE_REF_BASE",
+            "GIT_TEMPLATE_DIR",
+            "GIT_WORK_TREE",
+            "HOME",
+            "HOMEDRIVE",
+            "HOMEPATH",
+            "LANG",
+            "LC_ALL",
+            "LOCALAPPDATA",
+            "SYSTEMROOT",
+            "TEMP",
+            "TMP",
+            "USERPROFILE",
+            "XDG_CONFIG_HOME"
+          ]
         },
         "resource_keys": [],
         "isolation": {
@@ -11994,8 +13636,8 @@
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
         },
         "reuse_review": {
-          "status": "needs-review",
-          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
+          "status": "needs-current-validation",
+          "reason": "Older original attempts predate this source and runtime declaration."
         }
       },
       {
@@ -12187,7 +13829,7 @@
       {
         "target_id": "target-36f952d3a7465681fffcf3cef99bbb4cec63f6fc6a4a414e1d7eb82c7de7d515",
         "selector": ".agents/skills/vdd-execution-plan/scripts/tests/test_v3_candidate_contract_repair.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "reviewed-private-regression-inputs.v1",
         "actual_owner": "vdd",
         "required_by": [
           "vdd"
@@ -12205,13 +13847,148 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/vdd-execution-plan/scripts/tests/test_v3_candidate_contract_repair.py"
           ],
-          "implementation": [],
-          "fixtures": [],
-          "configuration": [],
+          "implementation": [
+            ".agents/skills/vdd-execution-plan/scripts/semantic_v3_contract_repair.py",
+            "scripts/sc/_llm_backend.py",
+            "scripts/sc/host_session.py",
+            "scripts/sc/model_config.py",
+            "scripts/vdd/compile_plan.py",
+            "scripts/workflow_unit_budget.py"
+          ],
+          "fixtures": [
+            ".agents/skills/quick-dev-tdd-adapter/tools/adapter-lifecycle-probe.txt",
+            ".agents/skills/quick-dev-tdd-adapter/tools/adapter.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/behavior_routing.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/build_repair_review_handoff.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/build_slice_invocation.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/candidate_workspace.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/case_evidence.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/case_selection.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/change-impact-matrix.v1.json",
+            ".agents/skills/quick-dev-tdd-adapter/tools/closure_predicate.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/controlled_red_probe.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/coverage_predicates.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/current_router.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/detached_promotion.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/dotnet_production_entry.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/execution_environment.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/execution_session.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/first_use_entry.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/governance_policy.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/independent_judge_v2.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/knowledge_context.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/legacy_compat.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/loop_plan_directory.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/model_routing.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/owned_tool_fixture_binding.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/persistent_plan_loop.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/process_executor_v2.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/profile-policy.v1.json",
+            ".agents/skills/quick-dev-tdd-adapter/tools/protocol_bundle_builder.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/protocol_fixture_support.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/protocol_guards.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/pytest_case_collector.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/q1_planned_preflight.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/q4_q6_gates.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/recovery_resolver.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/red_production_entry_guard.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/regression_gate.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/repeat_guard.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/route_plan_directory.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/run_slice_lifecycle.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/runtime_evidence.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/shared_execution.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stable_runner.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_artifact_composer.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_lifecycle_runner.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_observation.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_observation_runner.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_pipeline.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_reentry.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/validate_adapter_contract.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/worker_orchestrator.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/worker_snapshot_scope.py",
+            ".agents/skills/vdd-execution-plan/scripts/_temp_never.py",
+            ".agents/skills/vdd-execution-plan/scripts/artifact_proof_compat.py",
+            ".agents/skills/vdd-execution-plan/scripts/clarification_state.py",
+            ".agents/skills/vdd-execution-plan/scripts/execution_contract.py",
+            ".agents/skills/vdd-execution-plan/scripts/execution_preflight.py",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/artifact-proof-root-policy-pass.json",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/ch456-curated-semantic-quality.md",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/ch456-v3-cloned-oracle.json",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/ch456-v3-harness-lane.json",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/clarification-legacy-v1.json",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/implementation-report-index-pass.json",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/profile-cases.json",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/validation-result-pass.json",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/validation-result-stale.json",
+            ".agents/skills/vdd-execution-plan/scripts/model_routing.py",
+            ".agents/skills/vdd-execution-plan/scripts/planning_observation_resume.py",
+            ".agents/skills/vdd-execution-plan/scripts/prepare_knowledge_context.py",
+            ".agents/skills/vdd-execution-plan/scripts/published_runtime_roles.py",
+            ".agents/skills/vdd-execution-plan/scripts/quick_dev_handoff.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_alignment_repair_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_atomic_recall_result_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_behavior_contract.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_chain_audit.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_compiler.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_compiler_authority.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_compiler_gate.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_feasibility_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_obligation_gap_repair_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_phase_source_scope.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_plan_contract.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_progress.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_repository_context.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_resume_cache.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_selector_path_projection.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_slice_cohesion_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_v1_classification_repair.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_v3_checkpoint.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_v3_contract_repair.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_contract_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_errors.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_relational_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_transport_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_domain_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_execution_contract_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_expected_red_eligibility_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_explicit_path_contract_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_group_prompt_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_group_repair_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_group_safety_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_path_grounding_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_source_projection_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_total_coverage_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_write_set_projection_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v4_domain_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/skill-contract.json",
+            ".agents/skills/vdd-execution-plan/scripts/source_freeze.py",
+            ".agents/skills/vdd-execution-plan/scripts/task_bindings.py",
+            ".agents/skills/vdd-execution-plan/scripts/tests/test_v3_selective_cache_repair.py",
+            ".agents/skills/vdd-execution-plan/scripts/validate_plan.py",
+            ".agents/skills/vdd-execution-plan/scripts/validate_skill_contract.py",
+            ".agents/skills/vdd-execution-plan/scripts/vdd_knowledge_preflight.py",
+            "scripts/quick_dev/approved_budget_replay.py",
+            "scripts/quick_dev/build_final_evidence_manifest.py",
+            "scripts/quick_dev/evaluate_detached_mutations.py",
+            "scripts/quick_dev/evaluate_final_completion.py",
+            "scripts/quick_dev/evaluate_replay_matrix.py",
+            "scripts/quick_dev/evaluate_stable_facade.py",
+            "scripts/quick_dev/replay_legacy_tdd.py",
+            "scripts/quick_dev/run.py",
+            "scripts/quick_dev/run_candidate_bound_metric.py",
+            "scripts/quick_dev/run_ch456_final_acceptance.py",
+            "scripts/quick_dev/run_live_blind_benchmark.py",
+            "scripts/quick_dev/seal_final_evidence_candidate.py"
+          ],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -12219,12 +13996,73 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: The real public command is exercised against a bounded private compiler copy. Generated source, prerequisites and worker cache drive candidate and early path-contract validation.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": "scripts",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts/tests",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": "scripts/sc",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": "scripts/vdd",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools",
+              "kind": "all",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts",
+              "kind": "all",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts/fixtures",
+              "kind": "all",
+              "recursive": false
+            },
+            {
+              "path": "scripts/quick_dev",
+              "kind": "all",
+              "recursive": false
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "reviewed-private-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "reason": "ADR-0041: Bind the controlled startup and interpreter."
         },
         "resource_keys": [],
         "isolation": {
@@ -12249,8 +14087,8 @@
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
         },
         "reuse_review": {
-          "status": "needs-review",
-          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
+          "status": "needs-current-validation",
+          "reason": "Older original attempts predate this source and runtime declaration."
         }
       },
       {
@@ -12367,7 +14205,7 @@
       {
         "target_id": "target-ee0adc71d7e9a5997576e9746a22820654f42b02e5f2954a6f3bc78468dc7359",
         "selector": ".agents/skills/vdd-execution-plan/scripts/tests/test_v3_test_path_input_repair.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "reviewed-private-regression-inputs.v1",
         "actual_owner": "vdd",
         "required_by": [
           "vdd"
@@ -12385,13 +14223,149 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/vdd-execution-plan/scripts/tests/test_v3_test_path_input_repair.py"
           ],
-          "implementation": [],
-          "fixtures": [],
-          "configuration": [],
+          "implementation": [
+            ".agents/skills/vdd-execution-plan/scripts/semantic_v3_contract_repair.py",
+            "scripts/sc/_llm_backend.py",
+            "scripts/sc/host_session.py",
+            "scripts/sc/model_config.py",
+            "scripts/vdd/compile_plan.py",
+            "scripts/workflow_unit_budget.py"
+          ],
+          "fixtures": [
+            ".agents/skills/quick-dev-tdd-adapter/tools/adapter-lifecycle-probe.txt",
+            ".agents/skills/quick-dev-tdd-adapter/tools/adapter.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/behavior_routing.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/build_repair_review_handoff.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/build_slice_invocation.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/candidate_workspace.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/case_evidence.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/case_selection.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/change-impact-matrix.v1.json",
+            ".agents/skills/quick-dev-tdd-adapter/tools/closure_predicate.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/controlled_red_probe.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/coverage_predicates.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/current_router.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/detached_promotion.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/dotnet_production_entry.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/execution_environment.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/execution_session.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/first_use_entry.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/governance_policy.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/independent_judge_v2.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/knowledge_context.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/legacy_compat.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/loop_plan_directory.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/model_routing.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/owned_tool_fixture_binding.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/persistent_plan_loop.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/process_executor_v2.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/profile-policy.v1.json",
+            ".agents/skills/quick-dev-tdd-adapter/tools/protocol_bundle_builder.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/protocol_fixture_support.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/protocol_guards.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/pytest_case_collector.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/q1_planned_preflight.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/q4_q6_gates.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/recovery_resolver.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/red_production_entry_guard.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/regression_gate.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/repeat_guard.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/route_plan_directory.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/run_slice_lifecycle.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/runtime_evidence.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/shared_execution.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stable_runner.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_artifact_composer.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_lifecycle_runner.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_observation.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_observation_runner.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_pipeline.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_reentry.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/validate_adapter_contract.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/worker_orchestrator.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/worker_snapshot_scope.py",
+            ".agents/skills/vdd-execution-plan/scripts/_temp_never.py",
+            ".agents/skills/vdd-execution-plan/scripts/artifact_proof_compat.py",
+            ".agents/skills/vdd-execution-plan/scripts/clarification_state.py",
+            ".agents/skills/vdd-execution-plan/scripts/execution_contract.py",
+            ".agents/skills/vdd-execution-plan/scripts/execution_preflight.py",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/artifact-proof-root-policy-pass.json",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/ch456-curated-semantic-quality.md",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/ch456-v3-cloned-oracle.json",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/ch456-v3-harness-lane.json",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/clarification-legacy-v1.json",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/implementation-report-index-pass.json",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/profile-cases.json",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/validation-result-pass.json",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/validation-result-stale.json",
+            ".agents/skills/vdd-execution-plan/scripts/model_routing.py",
+            ".agents/skills/vdd-execution-plan/scripts/planning_observation_resume.py",
+            ".agents/skills/vdd-execution-plan/scripts/prepare_knowledge_context.py",
+            ".agents/skills/vdd-execution-plan/scripts/published_runtime_roles.py",
+            ".agents/skills/vdd-execution-plan/scripts/quick_dev_handoff.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_alignment_repair_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_atomic_recall_result_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_behavior_contract.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_chain_audit.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_compiler.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_compiler_authority.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_compiler_gate.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_feasibility_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_obligation_gap_repair_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_phase_source_scope.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_plan_contract.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_progress.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_repository_context.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_resume_cache.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_selector_path_projection.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_slice_cohesion_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_v1_classification_repair.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_v3_checkpoint.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_v3_contract_repair.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_contract_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_errors.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_relational_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_transport_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_domain_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_execution_contract_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_expected_red_eligibility_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_explicit_path_contract_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_group_prompt_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_group_repair_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_group_safety_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_path_grounding_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_source_projection_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_total_coverage_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_write_set_projection_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v4_domain_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/skill-contract.json",
+            ".agents/skills/vdd-execution-plan/scripts/source_freeze.py",
+            ".agents/skills/vdd-execution-plan/scripts/task_bindings.py",
+            ".agents/skills/vdd-execution-plan/scripts/tests/test_v3_candidate_contract_repair.py",
+            ".agents/skills/vdd-execution-plan/scripts/tests/test_v3_selective_cache_repair.py",
+            ".agents/skills/vdd-execution-plan/scripts/validate_plan.py",
+            ".agents/skills/vdd-execution-plan/scripts/validate_skill_contract.py",
+            ".agents/skills/vdd-execution-plan/scripts/vdd_knowledge_preflight.py",
+            "scripts/quick_dev/approved_budget_replay.py",
+            "scripts/quick_dev/build_final_evidence_manifest.py",
+            "scripts/quick_dev/evaluate_detached_mutations.py",
+            "scripts/quick_dev/evaluate_final_completion.py",
+            "scripts/quick_dev/evaluate_replay_matrix.py",
+            "scripts/quick_dev/evaluate_stable_facade.py",
+            "scripts/quick_dev/replay_legacy_tdd.py",
+            "scripts/quick_dev/run.py",
+            "scripts/quick_dev/run_candidate_bound_metric.py",
+            "scripts/quick_dev/run_ch456_final_acceptance.py",
+            "scripts/quick_dev/run_live_blind_benchmark.py",
+            "scripts/quick_dev/seal_final_evidence_candidate.py"
+          ],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -12399,12 +14373,73 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: The real public command is exercised against a bounded private compiler copy. Generated source, prerequisites and worker cache drive candidate and early path-contract validation.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": "scripts",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts/tests",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": "scripts/sc",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": "scripts/vdd",
+              "kind": "python",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools",
+              "kind": "all",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts",
+              "kind": "all",
+              "recursive": false
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts/fixtures",
+              "kind": "all",
+              "recursive": false
+            },
+            {
+              "path": "scripts/quick_dev",
+              "kind": "all",
+              "recursive": false
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "reviewed-private-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "reason": "ADR-0041: Bind the controlled startup and interpreter."
         },
         "resource_keys": [],
         "isolation": {
@@ -12429,8 +14464,8 @@
           "component_policy": ".agents/skill-baselines/component-checks.v1.json"
         },
         "reuse_review": {
-          "status": "needs-review",
-          "reason": "Selected native pass and unchanged case/test/static helper bytes exist. The actual source/fixture inventory supports a bounded review, but the old declaration is incomplete; this is a candidate, not a promised recovered pass."
+          "status": "needs-current-validation",
+          "reason": "Older original attempts predate this source and runtime declaration."
         }
       },
       {
