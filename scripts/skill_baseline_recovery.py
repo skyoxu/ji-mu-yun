@@ -105,6 +105,10 @@ def _context(api, location):
         api.fail('regression-recovery-fresh-execution-only')
     if not state.get('verification_cycle'):api.fail('regression-recovery-cycle-required')
     candidate = evidence.read_candidate(api, root, state['candidate_ref'])
+    return root, file, state, candidate, _bound_controls(api, root, candidate)
+
+
+def _bound_controls(api, root, candidate):
     # Reuse the native frozen runtime bindings, with no extra hash allowlist.
     # Comparing the actual owner implementation establishes the known Job
     # semantics; a caller's declaration of containment grants no authority.
@@ -117,7 +121,7 @@ def _context(api, location):
         if expected != {api.digest(original)} or original != current.read_bytes():
             api.fail('regression-recovery-containment-binding-unknown')
         controls[name] = api.digest(original)
-    return root, file, state, candidate, controls
+    return controls
 
 
 def settled_discovery_lineage(api, root, selector, cycle, row, lease_path):
@@ -304,7 +308,116 @@ def _inspect(api, root, file, state, candidate, controls, stack):
         'original_reservations_cleared':False, 'tests_reusable':False, 'authorizes':[]}
 
 
+def _recover_unstarted_supplement(api, root, file, state):
+    """Archive coordinator-only leases after proving dispatch never began."""
+    import re
+    from skill_baseline_continuation import _exclusive, _owned_terminal_facts, _scope_lease_key, regression_status
+    from skill_baseline_scheduler import LEASE, budget_lease
+
+    import skill_baseline_evidence as evidence
+
+    plan=state['plan']
+    owner=state['process_owner']
+    run_id=state['run_id']
+    if (state['state']!='planned' or state['terminal_reason'] is not None or state['attempts']
+            or owner['state']!='not-started' or owner['processes_started']!=0
+            or not re.fullmatch(r'[0-9a-f]{48}',run_id)):
+        api.fail('regression-recovery-supplement-dispatch-not-excluded')
+    directory=file.parent
+    expected={'run.json','run-origin.json','plan.json','launch-preflight.json'}
+    if ({p.name for p in directory.iterdir()} != expected
+            or _owned_terminal_facts(api,root,directory)['raw_requests']!=0):
+        api.fail('regression-recovery-supplement-native-artifacts-present')
+    origin=api.read_json(directory/'run-origin.json')
+    cycle=state['verification_cycle']
+    encoded_plan=api.wire(plan)+b'\n'
+    with api._cleanup_io_path(directory/'plan.json',force=True).open('rb') as stream:
+        published_plan=stream.read(len(encoded_plan)+1)
+    if (origin['run_id']!=run_id or origin['verification_cycle']!=cycle
+            or origin['candidate_sha256']!=state['candidate_ref']['candidate_sha256']
+            or origin['coverage_request_id']!=plan['coverage_request_id']
+            or api.digest(api.wire({k:v for k,v in plan.items() if k!='coverage_request_id'}))!=plan['coverage_request_id']
+            or plan['execution_policy']['mode']!='reuse' or plan['consumers']!=['quick-dev','vdd']
+            or published_plan!=encoded_plan):
+        api.fail('regression-recovery-run-origin-binding')
+    from skill_regression_orchestrator import _VDD_SUPPLEMENT_APPROVAL, _supplement_allowance
+    supplement=plan['admission_supplement']
+    parent=supplement['parent']
+    producer=Path(parent['root']).resolve()
+    if (supplement.get('budget_approval')!=_VDD_SUPPLEMENT_APPROVAL
+            or producer==root or _supplement_allowance(api,producer,supplement)!=1200):
+        api.fail('regression-recovery-supplement-approval-binding')
+    parent_scope=producer/'logs/skill-regression-cycles'/parent['cycle']['id']/'admission-supplements'
+    if (parent_scope/(parent['budget']['key']+'.json')).exists():
+        api.fail('regression-recovery-supplement-already-dispatched')
+
+    candidate=evidence.read_candidate(api,root,state['candidate_ref'])
+    controls=_bound_controls(api,root,candidate)
+    output=root/'logs/skill-regression-recoveries'/run_id
+    archive=output/'unstarted-leases'
+    receipt=output/'unstarted-recovery.json'
+    leases=root/'logs/workflow-unit-budgets/skill-baseline/.leases'
+    relative=directory.relative_to(root).as_posix()
+    permitted={'run-'+run_id}
+    permitted.update(_scope_lease_key(api,g['selector']) for g in plan['physical_groups'].values())
+    permitted.update('lineage-'+cycle['id']+'-'+g['row']['target_id'] for g in plan['physical_groups'].values())
+    with _stopped(api,owner['pid']) as stopped, budget_lease(api,root,'recover-'+run_id,relative):
+        if (regression_status(api,root,file.relative_to(root).as_posix())!=state
+                or {p.name for p in directory.iterdir()}!=expected
+                or (parent_scope/(parent['budget']['key']+'.json')).exists()):
+            api.fail('regression-recovery-supplement-dispatch-not-excluded')
+        api.path(root,archive.relative_to(root).as_posix(),exists=False)
+        for bank in leases.parent.glob('*.json'):
+            active=api.read_json(bank).get('active_attempt')
+            if active:
+                active_out=api.path(root,active['out'],exists=False)
+                if active_out.is_relative_to(directory) or directory.is_relative_to(active_out):
+                    api.fail('regression-recovery-supplement-active-budget')
+        rows={}
+        for lease in (*sorted(leases.glob('*.json')),*sorted(archive.glob('*.json'))):
+            acquisition=api.read_json(lease)
+            if acquisition.get('pid')!=owner['pid']:
+                continue
+            key=acquisition['budget_key']
+            if (acquisition['schema']!=LEASE or acquisition['owner_root']!=str(root)
+                    or acquisition['output']!=relative or key not in permitted
+                    or lease.name!=key+'.json' or key in rows
+                    or not re.fullmatch(r'[0-9a-f]{48}',acquisition['acquisition_id'])):
+                api.fail('regression-recovery-supplement-lease-binding')
+            rows[key]=(lease,api.digest(lease.read_bytes()),acquisition)
+        if 'run-'+run_id not in rows:
+            api.fail('regression-recovery-owner-acquisitions-missing')
+        archive.mkdir(parents=True,exist_ok=True)
+        binding={'schema':'toolchain.regression-unstarted-supplement-recovery.v1',
+            'status':'archived-unstarted-coordinator-leases','run_id':run_id,
+            'original_run':_ref(api,root,file),'run_origin':_ref(api,root,directory/'run-origin.json'),
+            'process':stopped,'native_dispatches':0,'budget_charged':False,
+            'control_bindings':controls,
+            'leases':{key:{'sha256':row[1],'original':row[2]} for key,row in sorted(rows.items())},
+            'original_run_updated':False,'tests_reusable':False,'authorizes':[]}
+        if receipt.exists():
+            previous=api.read_json(receipt)
+            if {**binding,'process':previous.get('process')}!=previous:
+                api.fail('regression-recovery-receipt-changed')
+        else:
+            _exclusive(api,receipt,binding)
+        for key,(lease,digest,_) in sorted(rows.items()):
+            if lease.parent==leases:
+                if api.digest(lease.read_bytes())!=digest:
+                    api.fail('regression-recovery-original-changed')
+                lease.rename(archive/(key+'.json'))
+        if len(list(archive.glob('*.json')))!=len(rows):
+            api.fail('regression-recovery-supplement-archive-incomplete')
+    return {'status':binding['status'],'recovery':str(receipt),'archived_leases':len(rows),
+        'native_dispatches':0,'originals_retained':True,'authorizes':[]}
+
+
 def recover(api, location):
+    from skill_baseline_continuation import regression_status
+    root,file=_root(api,location)
+    state=regression_status(api,root,file.relative_to(root).as_posix())
+    if state['plan'].get('admission_supplement',{}).get('budget_approval'):
+        return _recover_unstarted_supplement(api,root,file,state)
     root, file, state, candidate, controls = _context(api, location)
     output = root/'logs/skill-regression-recoveries'/state['run_id']/'recovery.json'
     with ExitStack() as stack:
