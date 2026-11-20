@@ -9423,13 +9423,17 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/vdd-execution-plan/scripts/tests/test_ch456_v3_frozen_source_projection.py"
           ],
-          "implementation": [],
+          "implementation": [
+            ".agents/skills/vdd-execution-plan/scripts/semantic_feasibility_patch.py"
+          ],
           "fixtures": [],
-          "configuration": [],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -9437,12 +9441,63 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041: use existing controlled pytest for caller-owned compiler objects and generated temporary fixture state. Worker transport exercised by the fixture is explicitly replaced by local test callbacks.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/python",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts/tests",
+              "recursive": false,
+              "kind": "python"
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "examples-controlled-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "environment_keys": [
+            "JIMUYUN_RUN_LEGACY_WORKFLOW_TESTS",
+            "PYTHONDONTWRITEBYTECODE",
+            "PYTHONIOENCODING",
+            "PYTHONNOUSERSITE",
+            "PYTHONUTF8"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts",
+            "scripts/python",
+            ".agents/skills/vdd-execution-plan/scripts",
+            ".agents/skills/vdd-execution-plan/scripts/tests"
+          ],
+          "reason": "Controlled pytest, the actual Python interpreter and the reviewed local import and fixture scope."
         },
         "resource_keys": [],
         "isolation": {
@@ -24915,13 +24970,33 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             "scripts/tests/test_skill_baseline_continuation.py"
           ],
-          "implementation": [],
-          "fixtures": [],
-          "configuration": [],
+          "implementation": [
+            ".agents/skills/quick-dev-tdd-adapter/tools/pytest_case_collector.py",
+            "scripts/knowledge_binding.py",
+            "scripts/sc/skill_replay_runtime.py",
+            "scripts/sc/skill_replay_windows_job.py",
+            "scripts/skill_baseline.py",
+            "scripts/skill_baseline_catalog.py",
+            "scripts/skill_baseline_continuation.py",
+            "scripts/skill_baseline_evidence.py",
+            "scripts/skill_baseline_native_bridge.py",
+            "scripts/skill_baseline_recovery.py",
+            "scripts/skill_baseline_scheduler.py",
+            "scripts/skill_case_collector.py",
+            "scripts/skill_regression_modes.py",
+            "scripts/test_contract_migrations.py",
+            "scripts/workflow_unit_budget.py"
+          ],
+          "fixtures": [
+            "scripts/tests/test_skill_baseline.py"
+          ],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -24929,12 +25004,143 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041/0062: the tests invoke small_root and copy the three explicit native-continuation sources into private fixtures before any subprocess; no checked-in run receipts are consumed.",
+          "dynamic_inputs": [
+            ".agents/skills/quick-dev-tdd-adapter/tools/pytest_case_collector.py",
+            "scripts/knowledge_binding.py",
+            "scripts/sc/skill_replay_runtime.py",
+            "scripts/sc/skill_replay_windows_job.py",
+            "scripts/skill_baseline.py",
+            "scripts/skill_baseline_catalog.py",
+            "scripts/skill_baseline_continuation.py",
+            "scripts/skill_baseline_evidence.py",
+            "scripts/skill_baseline_native_bridge.py",
+            "scripts/skill_baseline_recovery.py",
+            "scripts/skill_baseline_scheduler.py",
+            "scripts/skill_case_collector.py",
+            "scripts/skill_regression_modes.py",
+            "scripts/test_contract_migrations.py",
+            "scripts/workflow_unit_budget.py"
+          ],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/tests",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/sc",
+              "recursive": false,
+              "kind": "python"
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "native-private-regression-fixture-windows.v1",
+          "status": "complete",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "environment_keys": [
+            "APPDATA",
+            "COMSPEC",
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+            "GIT_ATTR_NOSYSTEM",
+            "GIT_AUTHOR_DATE",
+            "GIT_AUTHOR_EMAIL",
+            "GIT_AUTHOR_NAME",
+            "GIT_COMMITTER_DATE",
+            "GIT_COMMITTER_EMAIL",
+            "GIT_COMMITTER_NAME",
+            "GIT_COMMON_DIR",
+            "GIT_CONFIG",
+            "GIT_CONFIG_COUNT",
+            "GIT_CONFIG_GLOBAL",
+            "GIT_CONFIG_NOSYSTEM",
+            "GIT_CONFIG_PARAMETERS",
+            "GIT_CONFIG_SYSTEM",
+            "GIT_DEFAULT_HASH",
+            "GIT_DEFAULT_REF_FORMAT",
+            "GIT_DIR",
+            "GIT_EXEC_PATH",
+            "GIT_INDEX_FILE",
+            "GIT_NAMESPACE",
+            "GIT_NO_LAZY_FETCH",
+            "GIT_NO_REPLACE_OBJECTS",
+            "GIT_OBJECT_DIRECTORY",
+            "GIT_OPTIONAL_LOCKS",
+            "GIT_TEMPLATE_DIR",
+            "GIT_WORK_TREE",
+            "HOME",
+            "HOMEDRIVE",
+            "HOMEPATH",
+            "JIMUYUN_REGRESSION_CHANNEL",
+            "JIMUYUN_RUN_LEGACY_WORKFLOW_TESTS",
+            "JIMUYUN_SKIP_SKILL_HASH",
+            "JIMUYUN_WORKFLOW_IDLE_SECONDS",
+            "JIMUYUN_WORKFLOW_UNIT_EVENTS",
+            "JIMUYUN_WORKFLOW_UNIT_SECONDS",
+            "LANG",
+            "LANGUAGE",
+            "LC_ALL",
+            "LC_CTYPE",
+            "LC_MESSAGES",
+            "LOCALAPPDATA",
+            "PATHEXT",
+            "PYTHONDONTWRITEBYTECODE",
+            "PYTHONIOENCODING",
+            "PYTHONNOUSERSITE",
+            "PYTHONUTF8",
+            "SYSTEMROOT",
+            "TC_D1_NATIVE_TRACE_DIR",
+            "TC_D1_TRUST_COMMIT",
+            "TEMP",
+            "TMP",
+            "TMPDIR",
+            "TZ",
+            "USERPROFILE",
+            "WINDIR",
+            "XDG_CONFIG_HOME"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "reason": "ADR-0041/0062: bind actual nested pytest, Python, Win32 process ownership and the environment inherited by private child fixtures.",
+          "executables": [
+            {
+              "name": "powershell",
+              "probe_args": [
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                "[Console]::Write('PowerShell '+$PSVersionTable.PSVersion.ToString())"
+              ],
+              "stdout_prefix": "PowerShell "
+            },
+            {
+              "name": "git",
+              "probe_args": [
+                "--version"
+              ],
+              "stdout_prefix": "git version "
+            }
+          ]
         },
         "resource_keys": [],
         "isolation": {
@@ -25157,13 +25363,33 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             "scripts/tests/test_skill_baseline_scheduler.py"
           ],
-          "implementation": [],
-          "fixtures": [],
-          "configuration": [],
+          "implementation": [
+            ".agents/skills/quick-dev-tdd-adapter/tools/pytest_case_collector.py",
+            "scripts/knowledge_binding.py",
+            "scripts/sc/skill_replay_runtime.py",
+            "scripts/sc/skill_replay_windows_job.py",
+            "scripts/skill_baseline.py",
+            "scripts/skill_baseline_catalog.py",
+            "scripts/skill_baseline_continuation.py",
+            "scripts/skill_baseline_evidence.py",
+            "scripts/skill_baseline_native_bridge.py",
+            "scripts/skill_baseline_recovery.py",
+            "scripts/skill_baseline_scheduler.py",
+            "scripts/skill_case_collector.py",
+            "scripts/skill_regression_modes.py",
+            "scripts/test_contract_migrations.py",
+            "scripts/workflow_unit_budget.py"
+          ],
+          "fixtures": [
+            "scripts/tests/test_skill_baseline.py"
+          ],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -25171,12 +25397,136 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041/0062: the tests invoke small_root and copy the three explicit native-continuation sources into private fixtures before any subprocess; no checked-in run receipts are consumed.",
+          "dynamic_inputs": [
+            ".agents/skills/quick-dev-tdd-adapter/tools/pytest_case_collector.py",
+            "scripts/knowledge_binding.py",
+            "scripts/sc/skill_replay_runtime.py",
+            "scripts/sc/skill_replay_windows_job.py",
+            "scripts/skill_baseline.py",
+            "scripts/skill_baseline_catalog.py",
+            "scripts/skill_baseline_continuation.py",
+            "scripts/skill_baseline_evidence.py",
+            "scripts/skill_baseline_native_bridge.py",
+            "scripts/skill_baseline_recovery.py",
+            "scripts/skill_baseline_scheduler.py",
+            "scripts/skill_case_collector.py",
+            "scripts/skill_regression_modes.py",
+            "scripts/test_contract_migrations.py",
+            "scripts/workflow_unit_budget.py"
+          ],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/tests",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/sc",
+              "recursive": false,
+              "kind": "python"
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "native-private-regression-fixture-windows.v1",
+          "status": "complete",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "environment_keys": [
+            "APPDATA",
+            "COMSPEC",
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+            "GIT_ATTR_NOSYSTEM",
+            "GIT_AUTHOR_DATE",
+            "GIT_AUTHOR_EMAIL",
+            "GIT_AUTHOR_NAME",
+            "GIT_COMMITTER_DATE",
+            "GIT_COMMITTER_EMAIL",
+            "GIT_COMMITTER_NAME",
+            "GIT_COMMON_DIR",
+            "GIT_CONFIG",
+            "GIT_CONFIG_COUNT",
+            "GIT_CONFIG_GLOBAL",
+            "GIT_CONFIG_NOSYSTEM",
+            "GIT_CONFIG_PARAMETERS",
+            "GIT_CONFIG_SYSTEM",
+            "GIT_DEFAULT_HASH",
+            "GIT_DEFAULT_REF_FORMAT",
+            "GIT_DIR",
+            "GIT_EXEC_PATH",
+            "GIT_INDEX_FILE",
+            "GIT_NAMESPACE",
+            "GIT_NO_LAZY_FETCH",
+            "GIT_NO_REPLACE_OBJECTS",
+            "GIT_OBJECT_DIRECTORY",
+            "GIT_OPTIONAL_LOCKS",
+            "GIT_TEMPLATE_DIR",
+            "GIT_WORK_TREE",
+            "HOME",
+            "HOMEDRIVE",
+            "HOMEPATH",
+            "JIMUYUN_REGRESSION_CHANNEL",
+            "JIMUYUN_RUN_LEGACY_WORKFLOW_TESTS",
+            "JIMUYUN_SKIP_SKILL_HASH",
+            "JIMUYUN_WORKFLOW_IDLE_SECONDS",
+            "JIMUYUN_WORKFLOW_UNIT_EVENTS",
+            "JIMUYUN_WORKFLOW_UNIT_SECONDS",
+            "LANG",
+            "LANGUAGE",
+            "LC_ALL",
+            "LC_CTYPE",
+            "LC_MESSAGES",
+            "LOCALAPPDATA",
+            "PATHEXT",
+            "PYTHONDONTWRITEBYTECODE",
+            "PYTHONIOENCODING",
+            "PYTHONNOUSERSITE",
+            "PYTHONUTF8",
+            "SYSTEMROOT",
+            "TC_D1_NATIVE_TRACE_DIR",
+            "TC_D1_TRUST_COMMIT",
+            "TEMP",
+            "TMP",
+            "TMPDIR",
+            "TZ",
+            "USERPROFILE",
+            "WINDIR",
+            "XDG_CONFIG_HOME"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "reason": "ADR-0041/0062: bind actual nested pytest, Python, Win32 process ownership and the environment inherited by private child fixtures.",
+          "executables": [
+            {
+              "name": "powershell",
+              "probe_args": [
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                "[Console]::Write('PowerShell '+$PSVersionTable.PSVersion.ToString())"
+              ],
+              "stdout_prefix": "PowerShell "
+            }
+          ]
         },
         "resource_keys": [],
         "isolation": {
