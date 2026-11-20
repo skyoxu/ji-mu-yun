@@ -731,18 +731,37 @@ def verify_composition_generation(api,root,location,state):
         location,state=parent_location,prior
 
 
-def _composition_selection(api,plan_,wanted,retained):
-    from skill_baseline_continuation import _scope_overlaps
+def _composition_selection(api,plan_,wanted,retained,*,fresh_retained=(),cycle=None):
+    from skill_baseline_continuation import _cycle_bank_key,_scope_overlaps
     selected=set(wanted)
     obligations=plan_['obligations']
-    groups={gid:g for gid,g in plan_['physical_groups'].items() if selected.intersection(g['members'])}
+    physical_groups=plan_['physical_groups']
+    groups={gid:g for gid,g in physical_groups.items() if selected.intersection(g['members'])}
     targets=[g['selector'] for g in groups.values()]
     def overlaps(a,b):
         return _scope_overlaps(a,b) or a.startswith(b+'[') or b.startswith(a+'[')
+    def conflicts_with_retained(group,oid):
+        target=group['selector']
+        other=obligations[oid]
+        if not overlaps(target,other['selector']):
+            return False
+        # Only one exact pending group may follow a verified pass in this run.
+        # Proper module/node or parameter overlaps retain the original barrier.
+        if (target!=other['selector'] or len(groups)!=1 or len(group['members'])!=1
+                or oid not in fresh_retained or not other['required'] or other['execution_context']
+                or plan_['consumers']!=['quick-dev','vdd']
+                or not cycle or cycle.get('budget_unit')!='obligation-group.v1'):
+            return True
+        current=obligations[group['members'][0]]
+        sibling=next((g for g in physical_groups.values() if oid in g['members']),None)
+        return (sibling is None or sibling['members']!=[oid] or sibling['group_id']==group['group_id']
+                or sibling['selector']!=target or current['target_id']!=other['target_id']
+                or {current['consumer'],other['consumer']}!={'quick-dev','vdd'}
+                or _cycle_bank_key(api,cycle,target,sibling)==_cycle_bank_key(api,cycle,target,group))
     if (not selected or len(selected)!=len(wanted) or selected!={oid for g in groups.values() for oid in g['members']}
             or selected&retained or any(not obligations[k]['required'] or obligations[k]['execution_context'] for k in selected)
             or any(overlaps(a,b) for i,a in enumerate(targets) for b in targets[i+1:])
-            or any(overlaps(target,obligations[k]['selector']) for target in targets for k in retained)):
+            or any(conflicts_with_retained(group,k) for group in groups.values() for k in retained)):
         api.fail('regression-composition-continuation-scope')
     return sorted(groups)
 
@@ -818,7 +837,10 @@ def _composition_parent(api,root,checkout,names,location,wanted):
     if evidence.read_candidate(api,root,run['candidate_ref'])!=api.candidate(root,names):
         api.fail('regression-composition-candidate-drift')
     retained={oid:c for oid,c in run['claims'].items() if c['evidence_state']=='passed'}
-    groups=_composition_selection(api,plan_,wanted,retained.keys())
+    fresh_retained={oid for oid,c in retained.items() if c['origin']=='fresh'
+        and c['coverage_request_id']==origin['coverage_request_id']}
+    groups=_composition_selection(api,plan_,wanted,retained.keys(),fresh_retained=fresh_retained,
+        cycle=run['verification_cycle'])
     validate_composition_retained(api,root,plan_,retained,origin)
     marker={'schema':'toolchain.regression-composition-continuation.v1','generation':number,
         'parent':_reference(api,root,file),'parent_result':_reference(api,root,result_path),
