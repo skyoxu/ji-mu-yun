@@ -15528,26 +15528,185 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             "scripts/python/tests/test_skill_input_consumer_migration.py"
           ],
-          "implementation": [],
-          "fixtures": [],
-          "configuration": [],
-          "data": [],
+          "implementation": [
+            "scripts/python/_knowledge_locator_core.py",
+            "scripts/python/knowledge_context_validation.py",
+            "scripts/python/knowledge_gate_projection.py",
+            "scripts/python/skill_input_candidate.py",
+            "scripts/python/skill_input_consumption.py",
+            "scripts/python/skill_input_coverage.py",
+            "scripts/python/skill_input_current.py",
+            "scripts/python/skill_input_gate.py",
+            "scripts/python/skill_input_generation.py",
+            "scripts/python/skill_input_protocol.py",
+            "scripts/python/skill_input_requirements.py",
+            "scripts/python/skill_input_retention.py",
+            "scripts/python/skill_input_selection.py",
+            "scripts/python/skill_input_transport.py",
+            "scripts/python/skill_input_v2.py"
+          ],
+          "fixtures": [
+            "scripts/python/tests/test_toolchain_workflow_repair_e2e.py"
+          ],
+          "configuration": [
+            "conftest.py"
+          ],
+          "data": [
+            ".agents/skills/quick-dev-tdd-adapter/references/skill-input-contract.v1.json",
+            ".agents/skills/run-phase-bootstrap-review/policies/bootstrap-runtime/runtime-policy.v1.json",
+            ".agents/skills/run-phase-bootstrap-review/references/skill-input-contract.v1.json",
+            ".agents/skills/run-refactor-implementation-acceptance/references/skill-input-contract.v1.json",
+            ".agents/skills/vdd-execution-plan/references/skill-input-contract.v1.json"
+          ],
           "resolution": [],
           "interpreter_plugins": [],
           "collector_rules": [
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041/0060: bind the source-level validator identity, the four Skill contracts, the eagerly read Bootstrap runtime policy, the four import-selected entry modules and both v2 producer subprocesses. Repository inputs are read-only. Git state, authority, input trees, generations and CODEX_HOME configuration are created by the tests in private temporary roots. The entry probes stop after the local Skill-input boundary. This declaration applies to future executions.",
+          "dynamic_inputs": [
+            ".agents/skills/quick-dev-tdd-adapter/tools/adapter.py",
+            ".agents/skills/run-phase-bootstrap-review/scripts/bootstrap_review.py",
+            ".agents/skills/run-refactor-implementation-acceptance/scripts/acceptance_cli.py",
+            ".agents/skills/vdd-execution-plan/scripts/vdd_knowledge_preflight.py",
+            "scripts/python/launch_skill_input_consumer.py",
+            "scripts/python/prepare_skill_input_consumption.py"
+          ],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/run-phase-bootstrap-review/scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/run-refactor-implementation-acceptance/scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/python",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/python/tests",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/sc",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/toolchain",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/toolchain/canonical_evidence",
+              "recursive": false,
+              "kind": "python"
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "skill-input-migration-native-pytest.v1",
+          "status": "complete",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "environment_keys": [
+            "APPDATA",
+            "COMSPEC",
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+            "GIT_ATTR_NOSYSTEM",
+            "GIT_COMMON_DIR",
+            "GIT_CONFIG",
+            "GIT_CONFIG_COUNT",
+            "GIT_CONFIG_GLOBAL",
+            "GIT_CONFIG_NOSYSTEM",
+            "GIT_CONFIG_PARAMETERS",
+            "GIT_CONFIG_SYSTEM",
+            "GIT_DEFAULT_HASH",
+            "GIT_DEFAULT_REF_FORMAT",
+            "GIT_DIR",
+            "GIT_EXEC_PATH",
+            "GIT_INDEX_FILE",
+            "GIT_NAMESPACE",
+            "GIT_NO_LAZY_FETCH",
+            "GIT_NO_REPLACE_OBJECTS",
+            "GIT_OBJECT_DIRECTORY",
+            "GIT_OPTIONAL_LOCKS",
+            "GIT_TEMPLATE_DIR",
+            "GIT_WORK_TREE",
+            "HOME",
+            "HOMEDRIVE",
+            "HOMEPATH",
+            "JIMUYUN_RUN_LEGACY_WORKFLOW_TESTS",
+            "LANG",
+            "LANGUAGE",
+            "LC_ALL",
+            "LC_CTYPE",
+            "LC_MESSAGES",
+            "LOCALAPPDATA",
+            "PATHEXT",
+            "PYTHONDONTWRITEBYTECODE",
+            "PYTHONIOENCODING",
+            "PYTHONNOUSERSITE",
+            "PYTHONUTF8",
+            "SYSTEMROOT",
+            "TEMP",
+            "TMP",
+            "TZ",
+            "USERPROFILE",
+            "WINDIR",
+            "XDG_CONFIG_HOME"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "executables": [
+            {
+              "name": "git",
+              "probe_args": [
+                "--version"
+              ],
+              "stdout_prefix": "git version "
+            }
+          ],
+          "reason": "ADR-0041/0060: preserve the native pytest launch recipe and bind its installed distributions and startup settings. Bind the real Git executable and inherited Git routing, configuration and locale for the private Git fixture repositories. The test supplies a private Codex configuration to entry probes. No service is used."
         },
         "resource_keys": [],
         "isolation": {
