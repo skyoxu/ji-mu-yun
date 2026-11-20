@@ -21987,13 +21987,22 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             "scripts/sc/tests/test_skill_replay_budget_regressions.py"
           ],
-          "implementation": [],
-          "fixtures": [],
-          "configuration": [],
+          "implementation": [
+            "scripts/sc/skill_package_replay.py",
+            "scripts/sc/skill_replay_observer.py",
+            "scripts/sc/skill_replay_runtime.py",
+            "scripts/sc/skill_replay_windows_job.py"
+          ],
+          "fixtures": [
+            "scripts/sc/tests/test_skill_replay_review_regressions.py"
+          ],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -22001,12 +22010,109 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041/0058: the selected tests use NativeRuntimeTests.setUp only. The four replay sources are copied into a test-owned Git repository. Validator, authority, capability, targets, replay inputs and output are generated there. Bind the actual replay and Windows Job implementation, fixture and both runtime entrypoints. Start with no inherited TC_D1_NATIVE_TRACE_DIR and the same direct Windows Python image for the isolated observer. These records describe future executions.",
+          "dynamic_inputs": [
+            "scripts/sc/skill_package_replay.py",
+            "scripts/sc/skill_replay_observer.py",
+            "scripts/sc/skill_replay_runtime.py",
+            "scripts/sc/skill_replay_windows_job.py"
+          ],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/sc",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/sc/tests",
+              "recursive": false,
+              "kind": "python"
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "skill-replay-budget-regressions-native-pytest.v1",
+          "status": "complete",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "environment_keys": [
+            "APPDATA",
+            "COMSPEC",
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+            "GIT_ATTR_NOSYSTEM",
+            "GIT_COMMON_DIR",
+            "GIT_CONFIG",
+            "GIT_CONFIG_COUNT",
+            "GIT_CONFIG_GLOBAL",
+            "GIT_CONFIG_NOSYSTEM",
+            "GIT_CONFIG_PARAMETERS",
+            "GIT_CONFIG_SYSTEM",
+            "GIT_DEFAULT_HASH",
+            "GIT_DEFAULT_REF_FORMAT",
+            "GIT_DIR",
+            "GIT_EXEC_PATH",
+            "GIT_INDEX_FILE",
+            "GIT_NAMESPACE",
+            "GIT_NO_LAZY_FETCH",
+            "GIT_NO_REPLACE_OBJECTS",
+            "GIT_OBJECT_DIRECTORY",
+            "GIT_OPTIONAL_LOCKS",
+            "GIT_TEMPLATE_DIR",
+            "GIT_WORK_TREE",
+            "HOME",
+            "HOMEDRIVE",
+            "HOMEPATH",
+            "LANG",
+            "LANGUAGE",
+            "LC_ALL",
+            "LC_CTYPE",
+            "LC_MESSAGES",
+            "LOCALAPPDATA",
+            "PATHEXT",
+            "PYTHONDONTWRITEBYTECODE",
+            "PYTHONIOENCODING",
+            "PYTHONNOUSERSITE",
+            "PYTHONUTF8",
+            "SYSTEMROOT",
+            "TC_D1_NATIVE_TRACE_DIR",
+            "TC_D1_TRUST_COMMIT",
+            "TEMP",
+            "TMP",
+            "TZ",
+            "USERPROFILE",
+            "WINDIR",
+            "XDG_CONFIG_HOME"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "executables": [
+            {
+              "name": "git",
+              "probe_args": [
+                "--version"
+              ],
+              "stdout_prefix": "git version "
+            }
+          ],
+          "reason": "ADR-0041/0058: bind the native Python and pytest launch and the actual child environment. Bind local Git with isolated configuration and the observer and trace routing for the temporary fixture."
         },
         "resource_keys": [],
         "isolation": {
@@ -22067,13 +22173,22 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             "scripts/sc/tests/test_skill_replay_historical_validator.py"
           ],
-          "implementation": [],
-          "fixtures": [],
-          "configuration": [],
+          "implementation": [
+            "scripts/sc/skill_package_replay.py",
+            "scripts/sc/skill_replay_observer.py",
+            "scripts/sc/skill_replay_runtime.py",
+            "scripts/sc/skill_replay_windows_job.py"
+          ],
+          "fixtures": [
+            "scripts/sc/tests/test_skill_replay_review_regressions.py"
+          ],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -22081,12 +22196,109 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041/0058: the selected tests use NativeRuntimeTests.setUp only. The four replay sources are copied into a test-owned Git repository. Validator, authority, capability, targets, replay inputs and output are generated there. Bind the actual replay and Windows Job implementation, fixture and both runtime entrypoints. Start with no inherited TC_D1_NATIVE_TRACE_DIR and the same direct Windows Python image for the isolated observer. These records describe future executions.",
+          "dynamic_inputs": [
+            "scripts/sc/skill_package_replay.py",
+            "scripts/sc/skill_replay_observer.py",
+            "scripts/sc/skill_replay_runtime.py",
+            "scripts/sc/skill_replay_windows_job.py"
+          ],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/sc",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/sc/tests",
+              "recursive": false,
+              "kind": "python"
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "skill-replay-historical-validator-native-pytest.v1",
+          "status": "complete",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "environment_keys": [
+            "APPDATA",
+            "COMSPEC",
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+            "GIT_ATTR_NOSYSTEM",
+            "GIT_COMMON_DIR",
+            "GIT_CONFIG",
+            "GIT_CONFIG_COUNT",
+            "GIT_CONFIG_GLOBAL",
+            "GIT_CONFIG_NOSYSTEM",
+            "GIT_CONFIG_PARAMETERS",
+            "GIT_CONFIG_SYSTEM",
+            "GIT_DEFAULT_HASH",
+            "GIT_DEFAULT_REF_FORMAT",
+            "GIT_DIR",
+            "GIT_EXEC_PATH",
+            "GIT_INDEX_FILE",
+            "GIT_NAMESPACE",
+            "GIT_NO_LAZY_FETCH",
+            "GIT_NO_REPLACE_OBJECTS",
+            "GIT_OBJECT_DIRECTORY",
+            "GIT_OPTIONAL_LOCKS",
+            "GIT_TEMPLATE_DIR",
+            "GIT_WORK_TREE",
+            "HOME",
+            "HOMEDRIVE",
+            "HOMEPATH",
+            "LANG",
+            "LANGUAGE",
+            "LC_ALL",
+            "LC_CTYPE",
+            "LC_MESSAGES",
+            "LOCALAPPDATA",
+            "PATHEXT",
+            "PYTHONDONTWRITEBYTECODE",
+            "PYTHONIOENCODING",
+            "PYTHONNOUSERSITE",
+            "PYTHONUTF8",
+            "SYSTEMROOT",
+            "TC_D1_NATIVE_TRACE_DIR",
+            "TC_D1_TRUST_COMMIT",
+            "TEMP",
+            "TMP",
+            "TZ",
+            "USERPROFILE",
+            "WINDIR",
+            "XDG_CONFIG_HOME"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "executables": [
+            {
+              "name": "git",
+              "probe_args": [
+                "--version"
+              ],
+              "stdout_prefix": "git version "
+            }
+          ],
+          "reason": "ADR-0041/0058: bind the native Python and pytest launch and the actual child environment. Bind local Git with isolated configuration and the observer and trace routing for the temporary fixture."
         },
         "resource_keys": [],
         "isolation": {
@@ -22147,13 +22359,22 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             "scripts/sc/tests/test_skill_replay_integration_regressions.py"
           ],
-          "implementation": [],
-          "fixtures": [],
-          "configuration": [],
+          "implementation": [
+            "scripts/sc/skill_package_replay.py",
+            "scripts/sc/skill_replay_observer.py",
+            "scripts/sc/skill_replay_runtime.py",
+            "scripts/sc/skill_replay_windows_job.py"
+          ],
+          "fixtures": [
+            "scripts/sc/tests/test_skill_replay_review_regressions.py"
+          ],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -22161,12 +22382,109 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041/0058: the selected tests use NativeRuntimeTests.setUp only. The four replay sources are copied into a test-owned Git repository. Validator, authority, capability, targets, replay inputs and output are generated there. Bind the actual replay and Windows Job implementation, fixture and both runtime entrypoints. Start with no inherited TC_D1_NATIVE_TRACE_DIR and the same direct Windows Python image for the isolated observer. These records describe future executions.",
+          "dynamic_inputs": [
+            "scripts/sc/skill_package_replay.py",
+            "scripts/sc/skill_replay_observer.py",
+            "scripts/sc/skill_replay_runtime.py",
+            "scripts/sc/skill_replay_windows_job.py"
+          ],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/sc",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/sc/tests",
+              "recursive": false,
+              "kind": "python"
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "skill-replay-integration-regressions-native-pytest.v1",
+          "status": "complete",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "environment_keys": [
+            "APPDATA",
+            "COMSPEC",
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+            "GIT_ATTR_NOSYSTEM",
+            "GIT_COMMON_DIR",
+            "GIT_CONFIG",
+            "GIT_CONFIG_COUNT",
+            "GIT_CONFIG_GLOBAL",
+            "GIT_CONFIG_NOSYSTEM",
+            "GIT_CONFIG_PARAMETERS",
+            "GIT_CONFIG_SYSTEM",
+            "GIT_DEFAULT_HASH",
+            "GIT_DEFAULT_REF_FORMAT",
+            "GIT_DIR",
+            "GIT_EXEC_PATH",
+            "GIT_INDEX_FILE",
+            "GIT_NAMESPACE",
+            "GIT_NO_LAZY_FETCH",
+            "GIT_NO_REPLACE_OBJECTS",
+            "GIT_OBJECT_DIRECTORY",
+            "GIT_OPTIONAL_LOCKS",
+            "GIT_TEMPLATE_DIR",
+            "GIT_WORK_TREE",
+            "HOME",
+            "HOMEDRIVE",
+            "HOMEPATH",
+            "LANG",
+            "LANGUAGE",
+            "LC_ALL",
+            "LC_CTYPE",
+            "LC_MESSAGES",
+            "LOCALAPPDATA",
+            "PATHEXT",
+            "PYTHONDONTWRITEBYTECODE",
+            "PYTHONIOENCODING",
+            "PYTHONNOUSERSITE",
+            "PYTHONUTF8",
+            "SYSTEMROOT",
+            "TC_D1_NATIVE_TRACE_DIR",
+            "TC_D1_TRUST_COMMIT",
+            "TEMP",
+            "TMP",
+            "TZ",
+            "USERPROFILE",
+            "WINDIR",
+            "XDG_CONFIG_HOME"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "executables": [
+            {
+              "name": "git",
+              "probe_args": [
+                "--version"
+              ],
+              "stdout_prefix": "git version "
+            }
+          ],
+          "reason": "ADR-0041/0058: bind the native Python and pytest launch and the actual child environment. Bind local Git with isolated configuration and the observer and trace routing for the temporary fixture."
         },
         "resource_keys": [],
         "isolation": {
@@ -22543,26 +22861,95 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             "scripts/sc/tests/test_skill_replay_verification.py"
           ],
-          "implementation": [],
+          "implementation": [
+            "scripts/sc/skill_replay_runtime.py",
+            "scripts/sc/skill_replay_windows_job.py",
+            "scripts/sc/verify_skill_replay.py"
+          ],
           "fixtures": [],
-          "configuration": [],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
-          "interpreter_plugins": [],
+          "interpreter_plugins": [
+            "scripts/sc/verify_skill_replay.py"
+          ],
           "collector_rules": [
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041/0058: bind the explicitly loaded pytest progress plugin and its Windows Job runtime. The nested pytest source, event files, native trace output and JUnit report are created in the test-owned directory. The supervisor disables child plugin autoload and supplies its own native trace location. These records describe future executions.",
+          "dynamic_inputs": [
+            "scripts/sc/verify_skill_replay.py",
+            "scripts/sc/skill_replay_windows_job.py"
+          ],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/sc",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/sc/tests",
+              "recursive": false,
+              "kind": "python"
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "skill-replay-verification-native-pytest.v1",
+          "status": "complete",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "environment_keys": [
+            "APPDATA",
+            "COMSPEC",
+            "HOME",
+            "LANG",
+            "LANGUAGE",
+            "LC_ALL",
+            "LC_CTYPE",
+            "LC_MESSAGES",
+            "LOCALAPPDATA",
+            "PATHEXT",
+            "PYTHONDONTWRITEBYTECODE",
+            "PYTHONIOENCODING",
+            "PYTHONNOUSERSITE",
+            "PYTHONUTF8",
+            "SYSTEMROOT",
+            "TEMP",
+            "TMP",
+            "TZ",
+            "USERPROFILE",
+            "WINDIR"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "executables": [],
+          "reason": "ADR-0041/0058: bind the native Python and pytest launch and the actual child environment. This selector starts only Python and binds the explicit progress plugin via the source contract."
         },
         "resource_keys": [],
         "isolation": {
