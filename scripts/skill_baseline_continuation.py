@@ -983,7 +983,7 @@ def _logical_scope(api,root,history,candidate_sha256,*,members=None):
     """
     rows=history['attempts']
     for row in rows:_require_authenticated_attempt(api,row)
-    originals=[evidence.verify_attempt(api,root,r['reference']) for r in rows]
+    originals=[evidence.read_lineage_attempt(api,root,r['reference']) for r in rows]
     for row,original in zip(rows,originals):
         group=next((g for g in original['groups'].values() if g['row']['target_id']==history['target_id']),None)
         if (group is None or row['attempt_id']!=original['binding']['attempt_id']
@@ -1040,13 +1040,14 @@ def _legacy_success_owner_guard(api,root,obligation,item):
         if 'active_attempt' in bank or (bank.get('failures') and not link.get('resolved_by_original_owner')):
             api.fail('legacy-success-related-failure-or-reservation')
 
-def _verify_lineage_budgets(api,root,history,target_id,*,live=True,required_cycle=None):
+def _verify_lineage_budgets(api,root,history,target_id,*,live=True,required_cycle=None,verified_attempt=None):
     """Verify original chains without granting reuse or closing a failure."""
     rows=history['attempts'];legacy=history.get('legacy_origin');original=None
     folded={legacy['bank_key']:legacy['base_banks'][legacy['bank_key']]} if legacy else {}
     for row in rows:
         _require_authenticated_attempt(api,row)
-        original=evidence.verify_attempt(api,root,row['reference'])
+        original=(verified_attempt[1] if verified_attempt and row['reference']==verified_attempt[0]
+                  else evidence.read_lineage_attempt(api,root,row['reference']))
         if required_cycle is not None and (original['binding'].get('verification_cycle')!=required_cycle
                 or original['binding'].get('producer_root')!=str(root)):
             api.fail('regression-adopted-lineage-cycle')
@@ -1074,14 +1075,15 @@ def _verify_lineage_budgets(api,root,history,target_id,*,live=True,required_cycl
     return original
 
 
-def verify_lineage_claim(api, root, obligation, item, *, live=True, sealed=None,sealed_origin=None,separate_members=False):
+def verify_lineage_claim(api, root, obligation, item, *, live=True, sealed=None,sealed_origin=None,separate_members=False,verified_attempt=None):
     """A later failure/unknown beats an earlier green; no candidate reset."""
     if item['attempt'].get('schema')=='toolchain.regression-external-attempt-reference.v1':
         from skill_regression_orchestrator import original_reference,guard_reuse_history
         producer,original=original_reference(api,root,item['attempt'])
         guard_reuse_history(api,producer,obligation)
         return verify_lineage_claim(api,producer,obligation,{**item,'attempt':original},live=live)
-    native=evidence.verify_attempt(api,root,item['attempt'])
+    native=(verified_attempt[1] if verified_attempt and item['attempt']==verified_attempt[0]
+            else evidence.read_lineage_attempt(api,root,item['attempt']))
     cycle=native.get('binding',{}).get('verification_cycle')
     if live and cycle:_cycle_resource_guard(api,root,cycle,obligation['selector'])
     if live and not cycle:
@@ -1113,12 +1115,12 @@ def verify_lineage_claim(api, root, obligation, item, *, live=True, sealed=None,
         verify(api,root,legacy)
         if live:idle(api,root,legacy)
     original=_verify_lineage_budgets(api,root,history,obligation['target_id'],live=live,
-        required_cycle=cycle if sealed_origin is not None else None)
+        required_cycle=cycle if sealed_origin is not None else None,verified_attempt=verified_attempt)
     if separate_members and cycle and cycle.get('budget_unit')=='obligation-group.v1' and any(
             row['state']!='passed' for row in rows):
         member=item.get('equivalent_source_obligation',obligation['obligation_id'])
         rows=[row for row in rows if any(member in group['members'] for group in
-            evidence.verify_attempt(api,root,row['reference'])['groups'].values())]
+            evidence.read_lineage_attempt(api,root,row['reference'])['groups'].values())]
     matching=[i for i,row in enumerate(rows) if row['attempt_id']==item['attempt_id']]
     if not matching and not legacy_success:api.fail('regression-claim-lineage-missing')
     position=matching[-1] if matching else -1
@@ -1137,6 +1139,7 @@ def verify_lineage_claim(api, root, obligation, item, *, live=True, sealed=None,
             if not file.exists():continue
             bank=api.read_json(file)
             if 'active_attempt' in bank:api.fail('regression-unsettled-lineage')
+    return native
 
 
 def _run_read(api,root,location=None,*,reference=None):
@@ -1964,7 +1967,7 @@ def _related_v3_banks(api,root,selector,target_id,*,cycle=None,include_target=Fa
         overlaps=any(_scope_overlaps(scope,selector) for scope in scopes if scope)
         for row in history['attempts']:
             _require_authenticated_attempt(api,row)
-            original=evidence.verify_attempt(api,root,row['reference'])
+            original=evidence.read_lineage_attempt(api,root,row['reference'])
             group=next((g for g in original['groups'].values() if g['row']['target_id']==tid),None)
             if group is None:api.fail('regression-related-scope-binding')
             if not _scope_overlaps(group['selector'],selector):continue

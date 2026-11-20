@@ -273,7 +273,7 @@ def clean_plan(api,root,names,selectors=None,*,workers=3,batch=True,source_runs=
     result['plan_id']=api.digest(api.wire(result));return result
 
 
-def finish_run(api,root,out,proposed,checkout):
+def finish_run(api,root,out,proposed,checkout,*,retained_preflight=None):
     from skill_baseline_continuation import regression_status
     state=regression_status(api,root,(out/'native/run.json').relative_to(root).as_posix())
     api.atomic(out/'orchestration-plan.json',proposed)
@@ -287,6 +287,14 @@ def finish_run(api,root,out,proposed,checkout):
     if state.get('composition_start'):
         result['scoped_start']={**state['composition_start'],
             'native_starts':state['process_owner'].get('processes_started')}
+    if proposed['mode']=='reuse' and result['status']=='partial':
+        from skill_regression_orchestrator import retention_ledger
+        origin=api.read_json(out/'native/run-origin.json')
+        source_facts=(retained_preflight['source_facts'] if retained_preflight is not None
+                      else {row['root']:row for row in proposed.get('evidence_roots',[])})
+        result['retention_ledger']=retention_ledger(api,root,state,origin,result['execution_diagnostics'],source_facts)
+    if retained_preflight is not None:
+        result['retained_preflight']={k:v for k,v in retained_preflight.items() if k!='source_facts'}
     api.atomic(out/'orchestration-result.json',result);return result
 
 

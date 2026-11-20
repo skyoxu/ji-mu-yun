@@ -10,6 +10,24 @@ _CANDIDATE_IDENTITIES=ContextVar('regression_candidate_identities',default=None)
 _RETAINED_CANDIDATE_VIEWS=ContextVar('regression_retained_candidate_views',default=None)
 
 
+_RETAINED_ATTEMPT_READER=ContextVar('regression_retained_attempt_reader',default=None)
+
+
+@contextmanager
+def retained_attempt_reader(reader):
+    """Use the terminal owner's verified inputs only during startup checks."""
+    token=_RETAINED_ATTEMPT_READER.set(reader)
+    try:
+        yield
+    finally:
+        _RETAINED_ATTEMPT_READER.reset(token)
+
+
+def read_lineage_attempt(api,root,reference):
+    reader=_RETAINED_ATTEMPT_READER.get() or verify_attempt
+    return reader(api,root,reference)
+
+
 @contextmanager
 def candidate_identity_cache():
     """Memoize only canonical identities, within one orchestration operation."""

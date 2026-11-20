@@ -1,0 +1,181 @@
+"""Cross-process startup verification on a real, isolated three-selector catalogue."""
+import copy
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+from time import perf_counter
+
+from scripts.tests.test_skill_regression_orchestrator import api, fixture, git, put
+import skill_baseline_catalog as catalog
+
+
+def test_normal_continuation_retains_only_unchanged_owner_verified_receipts(tmp_path):
+    source = fixture(tmp_path / "producer")
+    policy = api.read_json(source / api.POLICY)
+    alpha, beta = policy["catalog"]["targets"]
+    gamma = copy.deepcopy(beta)
+    gamma["selector"] = "tests/test_feature.py::test_gamma"
+    gamma["target_id"] = catalog.target_id(gamma["selector"])
+    for row in gamma["consumers"]:
+        name = row["consumer"]
+        row.update(obligation_id=catalog.obligation_id(gamma["target_id"], name),
+                   legacy_index=2, legacy_key=name + ":2")
+    delta = copy.deepcopy(gamma)
+    delta["selector"] = "tests/test_feature.py::test_delta"
+    delta["target_id"] = catalog.target_id(delta["selector"])
+    for row in delta["consumers"]:
+        name = row["consumer"]
+        row.update(obligation_id=catalog.obligation_id(delta["target_id"], name),
+                   legacy_index=3, legacy_key=name + ":3")
+    policy["catalog"]["targets"].extend([gamma, delta])
+    put(source, api.POLICY, json.dumps(policy))
+    feature = source / "tests/test_feature.py"
+    with feature.open("a", encoding="utf-8") as stream:
+        stream.write("\ndef test_gamma():\n    from pathlib import Path\n    assert not Path('logs/fail-gamma').exists()\ndef test_delta():\n    assert True\n")
+    git(source, "add", ".")
+    git(source, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+        "commit", "-m", "Add a pending isolated fixture selector")
+    target = tmp_path / "target"
+    git(source, "clone", "--quiet", str(source), str(target))
+    env = dict(os.environ, PYTHONUTF8="1", PYTHONDONTWRITEBYTECODE="1")
+    env.pop(api.CHANNEL, None)
+
+    def child(root, *args):
+        process = subprocess.run([sys.executable, "-X", "utf8", "-B", *args],
+                                 cwd=root, env=env, text=True, encoding="utf-8",
+                                 capture_output=True, timeout=180)
+        assert process.stdout.strip(), process.stderr
+        raw = process.stdout.splitlines()[-1]
+        return json.loads(raw[raw.index("{"):])
+
+    def cli(root, *args):
+        return child(root, "scripts/skill_baseline.py", *args)
+
+    mode = ("--mode", "reuse", "--no-batch", "--workers", "1")
+    prior = cli(source, "orchestrate-run", "--mode", "clean", "--skill", "quick-dev",
+                "--out", "logs/prior", "--new-cycle", "prior", "--target", alpha["selector"])
+    assert prior["status"] == "review-required", prior
+    selectors = [arg for row in (alpha, beta, gamma, delta) for arg in ("--target", row["selector"])]
+    args = [*mode, *selectors, "--evidence-root", str(source)]
+    plan = cli(target, "orchestrate-plan", *args)
+    ids = lambda r: sorted(c["obligation_id"] for c in r["consumers"])
+    assert sorted(plan["reusable_claims"]) == ids(alpha), plan.get("actions", plan)
+    wanted = [arg for oid in ids(beta) for arg in ("--start-obligation", oid)]
+    seed = child(target, "scripts/skill_regression_orchestrator.py", "run", *args,
+                 "--out", "logs/seed", "--new-cycle", "ledger", "--expected-plan-id", plan["plan_id"], *wanted)
+    assert seed.get("status") == "partial", seed
+    result_path = target / "logs/seed/orchestration-result.json"
+    raw = result_path.read_bytes()
+    result = json.loads(raw)
+    assert sorted(result["retention_ledger"]["entries"]) == sorted(ids(alpha) + ids(beta))
+    probe = """
+from pathlib import Path
+import json, sys
+from collections import Counter
+from time import perf_counter
+sys.path.insert(0, 'scripts')
+import skill_baseline as api, skill_regression_orchestrator as owner
+import skill_baseline_evidence as evidence, skill_baseline_continuation as native
+from unittest.mock import patch
+from contextlib import ExitStack
+root=Path.cwd()
+t=perf_counter()
+with ExitStack() as stack:
+    calls={}
+    for obj,name in [(evidence,'input_contract'),(evidence,'claim'),(evidence,'verify_attempt'),(owner,'guard_reuse_history'),
+                     (native,'_verify_lineage_budgets'),(native,'_lineage')]:
+        calls[name]=stack.enter_context(patch.object(obj,name,wraps=getattr(obj,name)))
+    try:
+        _,_,data=owner._composition_parent(api,root,owner.git_state(api,root),['quick-dev','vdd'],
+                           sys.argv[1],json.loads(sys.argv[2]))
+        report=data['retained_preflight']
+        report['selected_groups']=len(data['marker']['groups'])
+    except (ValueError,OSError) as error:
+        report={'rejection':str(error)}
+    report.update(calls={k:v.call_count for k,v in calls.items()},elapsed=perf_counter()-t)
+print(json.dumps(report))
+"""
+    measurements = {}
+    def check(label, narrow=False):
+        report = child(target, "-c", probe, seed["run"], json.dumps(ids(gamma) if narrow else ids(gamma)+ids(delta)))
+        measurements[label] = report
+        (tmp_path / "ledger-timings.json").write_text(json.dumps(measurements, indent=2), encoding="utf-8")
+        return report
+
+    def cost(label, expected):
+        report = check(label, narrow=label == "unchanged_second_process")
+        assert sorted(report["revalidated"]) == sorted(expected), report
+        assert report["calls"]["claim"] == len(expected), report
+        assert report["calls"]["guard_reuse_history"] and report["calls"]["_verify_lineage_budgets"], report
+        if not expected:
+            assert report["calls"]["verify_attempt"] == 0, report
+
+    cold = copy.deepcopy(result)
+    cold.pop("retention_ledger")
+    api.atomic(result_path, cold, replace=True)
+    cost("cold", ids(alpha) + ids(beta))
+    result_path.write_bytes(raw)
+    cost("unchanged", [])
+    cost("unchanged_second_process", [])
+    assert measurements["unchanged"]["selected_groups"] == 2
+    assert measurements["unchanged_second_process"]["selected_groups"] == 1
+    one = copy.deepcopy(result)
+    del one["retention_ledger"]["entries"][ids(beta)[0]]
+    api.atomic(result_path, one, replace=True)
+    cost("one_record_missing", ids(beta)[:1])
+    result_path.write_bytes(raw)
+    put(source, "unrelated-producer-note.txt", "source checkout changed\n")
+    cost("one_source_changed", ids(alpha))
+    (source / "unrelated-producer-note.txt").unlink()
+
+    run = api.read_json(target / seed["run"])
+    claim = run["claims"][ids(beta)[0]]
+    attempt = api.read_json(target / claim["attempt"]["path"])
+    import skill_baseline_continuation as native
+    import skill_baseline_scheduler as scheduler
+    with scheduler.budget_lease(api, target, native._scope_lease_key(api,beta["selector"]), "logs/seed/native"):
+        assert "owner-held" in check("live_scope_lease")["rejection"]
+    bank = native._bank_path(api,target,next(iter(attempt["budget_keys"].values())))
+    original_bank = bank.read_bytes()
+    api.atomic(bank,dict(json.loads(original_bank), active_attempt={"fixture":True}), replace=True)
+    assert any(word in check("unsettled_bank")["rejection"] for word in ("unsettled","settlement"))
+    bank.write_bytes(original_bank)
+    lineage = native._lineage_path(api,target,beta["target_id"],attempt["binding"]["verification_cycle"])
+    saved_lineage = lineage.read_bytes()
+    value=json.loads(saved_lineage)
+    value["attempts"][-1]["state"]="failed"
+    api.atomic(lineage,value,replace=True)
+    assert "rejection" in check("observed_failure")
+    lineage.write_bytes(saved_lineage)
+    receipt=source / api.read_json(source / prior["run"])["attempts"][0]["path"]
+    stdout=source / api.read_json(receipt)["artifacts"]["stdout.log"]["path"]
+    original=stdout.read_bytes()
+    stdout.write_bytes(original+b"changed")
+    assert "original-changed" in check("original_bytes_changed")["rejection"]
+    stdout.write_bytes(original)
+    dispatch_started = perf_counter()
+    accepted = cli(target, "orchestrate-run", *mode, "--resume-from", seed["run"],
+                   *(arg for oid in ids(gamma) for arg in ("--resume-obligation", oid)))
+    batch_seconds = perf_counter() - dispatch_started
+    assert accepted.get("status") == "partial", accepted
+    assert accepted["retained_preflight"]["revalidated"] == []
+    final = api.read_json(target / accepted["run"])
+    assert final["process_owner"]["processes_started"] == 1
+    last_attempt = api.read_json(target / final["attempts"][0]["path"])
+    last_exit = api.read_json(target / last_attempt["artifacts"]["exit.json"]["path"])
+    measurements["normal_cli_batch"] = {"seconds":batch_seconds,
+        "native_seconds":last_exit["elapsed_seconds"], "exit_code":last_exit["exit_code"],
+        "cleanup":last_exit["cleanup"], "started":final["process_owner"]["processes_started"],
+        "retention":accepted["retained_preflight"]}
+    assert all(final["claims"][oid] == run["claims"][oid] for oid in ids(alpha)+ids(beta))
+    put(target, "logs/fail-gamma", "trigger one later failure in this fixture")
+    failed = cli(target, "orchestrate-run", "--mode", "clean", "--skill", "quick-dev",
+                 "--out", "logs/later-failure", "--new-cycle", "later-failure", "--target", gamma["selector"])
+    failed_state = api.read_json(target / failed["run"])
+    assert any(c.get("evidence_state") == "failed" for c in failed_state["claims"].values()), failed
+    later = child(target, "-c", probe, accepted["run"], json.dumps(ids(delta)))
+    assert "failure" in later["rejection"], later
+    measurements["later_native_failure"] = later
+    (tmp_path / "ledger-timings.json").write_text(json.dumps(measurements, indent=2), encoding="utf-8")

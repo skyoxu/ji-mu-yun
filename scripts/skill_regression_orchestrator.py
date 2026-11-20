@@ -648,7 +648,7 @@ def plan(api,root,names,selectors=None,*,mode='reuse',workers=3,batch=True,sourc
 COMPOSITION_GENERATIONS='logs/skill-regression-continuations'
 
 
-def _composition_attempts(api,root,state,location):
+def _composition_attempts(api,root,state,location,*,read_attempt=None):
     import skill_baseline_evidence as evidence
     from skill_baseline_continuation import _bank_path,_owned_terminal_facts,_read
     directory=api.path(root,location).parent
@@ -663,7 +663,7 @@ def _composition_attempts(api,root,state,location):
         if path.parent.parent!=directory or path.name!='attempt.json' or path.parent.name not in requests:
             api.fail('regression-composition-attempt-inventory')
         requests.remove(path.parent.name)
-        native=evidence.verify_attempt(api,root,ref)
+        native=(read_attempt or evidence.verify_attempt)(api,root,ref)
         binding=native['binding']
         if (binding['run_id']!=state['run_id']
                 or binding['coverage_request_id']!=state['plan']['coverage_request_id']
@@ -689,7 +689,7 @@ def _composition_directory(api,root,run,number):
     return api.path(root,f'{COMPOSITION_GENERATIONS}/{identifier}/{number:03}',exists=False)
 
 
-def verify_composition_generation(api,root,location,state):
+def verify_composition_generation(api,root,location,state,*,read_attempt=None):
     from skill_baseline_continuation import _read,_reference,_run_read
     expected=None
     current=0
@@ -735,7 +735,7 @@ def verify_composition_generation(api,root,location,state):
         if (any(state['claims'].get(k)!=v for k,v in prior['claims'].items() if k not in scope)
                 or any(k not in scope and k not in prior['claims'] for k in state['claims'])
                 or any(prior['claims'].get(k,{}).get('evidence_state')=='passed' for k in scope)
-                or not _composition_attempts(api,root,state,location)<=selected):
+                or not _composition_attempts(api,root,state,location,read_attempt=read_attempt)<=selected):
             api.fail('regression-composition-continuation-delta')
         expected=number-1
         location,state=parent_location,prior
@@ -968,7 +968,118 @@ def _composition_selection(api,plan_,wanted,retained,*,fresh_retained=(),cycle=N
     return sorted(groups)
 
 
-def validate_composition_retained(api,root,plan_,claims,origin,*,coalesce_external_checks=False):
+RETENTION_LEDGER='toolchain.regression-retained-preflight.v1'
+
+
+def _retention_binding(api,root,state,origin):
+    return {'root':str(root),'run_id':state['run_id'],
+            'coverage_request_id':state['plan']['coverage_request_id'],
+            'candidate':state['candidate_ref'],'origin_sha256':api.digest(api.wire(origin))}
+
+
+def retention_ledger(api,root,state,origin,diagnostics,source_facts):
+    """Index the owner's authenticated native receipts in the existing result."""
+    verified={api.digest(api.wire(row['attempt'])) for row in diagnostics
+              if row.get('authentication')=='verified' and row.get('exit_code')==0
+              and row.get('cleanup')=='confirmed'}
+    entries={}
+    for oid,claim in state['claims'].items():
+        reference=claim.get('attempt')
+        if not reference or claim['evidence_state']!='passed':continue
+        original=reference.get('reference',reference)
+        if set(original)!={'path','sha256'} or api.digest(api.wire(reference)) not in verified:continue
+        entries[oid]={'claim_sha256':api.digest(api.wire(claim)),'reference':reference}
+    return {'schema':RETENTION_LEDGER,'binding':_retention_binding(api,root,state,origin),
+            'source_facts':source_facts,'entries':entries}
+
+
+def _retained_preflight_inputs(api,root,run,origin,result):
+    import skill_baseline_evidence as evidence
+    ledger=result.get('retention_ledger',{})
+    entries={}
+    if (isinstance(ledger,dict) and ledger.get('schema')==RETENTION_LEDGER
+            and ledger.get('binding')==_retention_binding(api,root,run,origin)
+            and isinstance(ledger.get('entries'),dict)):
+        entries=ledger['entries']
+    authenticated={api.digest(api.wire(diag['attempt'])) for diag in result.get('execution_diagnostics',[])
+                   if diag.get('authentication')=='verified' and diag.get('exit_code')==0
+                   and diag.get('cleanup')=='confirmed'}
+    entries={oid:entry for oid,entry in entries.items() if oid in run['claims']
+             and run['claims'][oid].get('evidence_state')=='passed' and entry=={'claim_sha256':api.digest(api.wire(run['claims'][oid])),'reference':run['claims'][oid].get('attempt')}
+             and api.digest(api.wire(run['claims'][oid].get('attempt'))) in authenticated}
+    source_facts=ledger.get('source_facts',{}) if entries else {}
+    if not isinstance(source_facts,dict):source_facts={}
+    originals=set()
+    for entry in entries.values():
+        ref=entry['reference']
+        source=ref.get('source_root',str(root))
+        native=ref.get('reference',ref)
+        if set(native)=={'path','sha256'}:
+            originals.add((source,native['path'],native['sha256']))
+    def read_parent_attempt(api,producer,ref):
+        if (str(producer),ref.get('path'),ref.get('sha256')) in originals and set(ref)=={'path','sha256'}:
+            value=_retained_native(api,producer,ref)
+            if value is not None:return value
+        return evidence.verify_attempt(api,producer,ref)
+    return entries,source_facts,read_parent_attempt
+
+
+def _retained_native(api,source,original):
+    import skill_baseline_evidence as evidence
+    # The terminal owner already authenticated this exact native attempt. Recheck
+    # the bytes that its verifier consumed before reusing its immutable verdict.
+    # Bridge, stability and supplemental formats can depend on additional files.
+    from skill_baseline_continuation import _read
+    native=_read(api,source,original)
+    if (native.get('schema')!=evidence.ATTEMPT or 'execution_stability' in native
+            or 'budget_owner' in native['binding'] or 'admission_supplement' in native['binding']):
+        return None
+    receipt_files=[*native['artifacts'].values(),native['origin_candidate']]
+    cycle=native['binding'].get('verification_cycle')
+    if cycle:receipt_files.append(cycle['manifest'])
+    for ref in receipt_files:
+        path=api.path(source,ref['path'])
+        if not path.is_relative_to(source/'logs'):
+            api.fail('regression-retained-original-outside-logs')
+        with api._cleanup_io_path(path,force=True).open('rb') as stream:
+            if hashlib.file_digest(stream,'sha256').hexdigest()!=ref['sha256']:
+                api.fail('regression-retained-original-changed:'+ref['path'])
+    return native
+
+
+def _retained_claim_current(api,root,plan_,obligation,item,source,original):
+    """Recheck changeable inputs and ownership of an already accepted claim."""
+    import skill_baseline_evidence as evidence
+    from skill_baseline_continuation import verify_lineage_claim
+    if set(original)!={'path','sha256'}:return False
+    native=_retained_native(api,source,original)
+    if native is None:return False
+    group=next(g for g in plan_['physical_groups'].values() if obligation['obligation_id'] in g['members'])
+    current=evidence.input_contract(api,root,group['row'])
+    if api.digest(api.wire(current))!=item['input_contract_sha256']:return False
+    if source!=root:
+        if not current['complete']:return False
+        guard_reuse_history(api,source,obligation)
+        # The strict comparator can normalize the producer's effective startup
+        # environment. Recheck that live input when the saved verdict used it.
+        if (current['profile'].get('execution_mode')==evidence.CONTROLLED_PYTEST
+                and not current['declaration'].get('applicability')):
+            old_group=next((g for g in native['groups'].values()
+                            if g['row']['target_id']==obligation['target_id']),None)
+            if old_group is None:return False
+            old=old_group['input_contract']
+            if (old.get('environment')!=current['environment'] and
+                    not evidence.controlled_root_environment_equal(api,source,root,old,current)):
+                return False
+    guard_reuse_history(api,root,obligation)
+    verify_lineage_claim(api,source,obligation,{**item,'attempt':original},verified_attempt=(original,native))
+    return True
+
+
+def validate_composition_retained(api,root,plan_,claims,origin,*,coalesce_external_checks=False,
+                                  ledger_entries=None,source_facts=None):
+    started=perf_counter()
+    verified=[]; reused=[]
     import skill_baseline_evidence as evidence
     from skill_baseline_continuation import verify_lineage_claim
     from skill_baseline_scheduler import ADMISSION_SUPPLEMENT
@@ -986,6 +1097,10 @@ def validate_composition_retained(api,root,plan_,claims,origin,*,coalesce_extern
         original=(original_reference(api,root,reference,checked_roots=checked) if external
                   else original_reference(api,root,reference))
         source=original[0]
+        entry=(ledger_entries or {}).get(oid)
+        cached=(coalesce and entry=={'claim_sha256':api.digest(api.wire(item)),'reference':reference}
+                and (not external or str(source) in (source_facts or {})
+                     and source_facts[str(source)]==states.get(source)))
         if external and source in states:used.add(source)
         for producer,_ in roots:
             # The selected external owner runs the same strict history check
@@ -993,6 +1108,10 @@ def validate_composition_retained(api,root,plan_,claims,origin,*,coalesce_extern
             if external and producer==source:continue
             guard_related_root(api,root,producer,obligation,selected_source=source,
                 admission_supplement=supplement)
+        if cached and _retained_claim_current(api,root,plan_,obligation,item,*original):
+            reused.append(oid)
+            continue
+        verified.append(oid)
         if external:
             actual=external_claim(api,root,plan_,obligation,reference,live=True,checked_original=original)
         else:
@@ -1002,9 +1121,25 @@ def validate_composition_retained(api,root,plan_,claims,origin,*,coalesce_extern
         if not external:verify_lineage_claim(api,root,obligation,item)
     for source in sorted(used):
         path=_evidence_root_path(api,root,str(source))
-        if path!=source or git_state(api,source)!=states[source]:
+        final_state=git_state(api,source)
+        if path!=source or final_state!=states[source]:
             with evidence.retained_candidate_views(enabled=False):
-                return validate_composition_retained(api,root,plan_,claims,origin)
+                if ledger_entries is None:
+                    return validate_composition_retained(api,root,plan_,claims,origin)
+                affected={oid:item for oid,item in claims.items() if item['attempt'].get('source_root')==str(source)}
+                # A discovery owner's change can affect live ownership of any
+                # retained selector, even when another source supplied its proof.
+                for oid,item in claims.items():
+                    if oid not in affected:
+                        selected_source,_=original_reference(api,root,item['attempt'])
+                        guard_related_root(api,root,source,plan_['obligations'][oid],
+                            selected_source=selected_source,admission_supplement=supplement)
+                validate_composition_retained(api,root,plan_,affected,origin)
+                verified.extend(oid for oid in affected if oid not in verified)
+                reused=[oid for oid in reused if oid not in affected]
+                states[source]=final_state
+    return {'revalidated':verified,'reused':reused,'seconds':round(perf_counter()-started,4),
+            'source_facts':{str(source):facts for source,facts in states.items()}}
 
 
 def _composition_start(api,root,names,proposed,request):
@@ -1057,10 +1192,15 @@ def _composition_parent(api,root,checkout,names,location,wanted,*,admission_gaps
             or current_cycle(api,root,run['verification_cycle']['id'])!=run['verification_cycle']
             or api.current(root)!=run['predecessor']):
         api.fail('regression-composition-parent-binding')
-    number=verify_composition_generation(api,root,location,run)+1
+    entries={}
+    source_facts={}
+    read_parent_attempt=None
+    if not admission_gaps_only:
+        entries,source_facts,read_parent_attempt=_retained_preflight_inputs(api,root,run,origin,result)
+    number=verify_composition_generation(api,root,location,run,read_attempt=read_parent_attempt)+1
     destination=_composition_directory(api,root,run,number)
     if destination.exists():api.fail('regression-composition-generation-already-claimed')
-    _composition_attempts(api,root,run,location)
+    _composition_attempts(api,root,run,location,read_attempt=read_parent_attempt)
     if evidence.read_candidate(api,root,run['candidate_ref'])!=api.candidate(root,names):
         api.fail('regression-composition-candidate-drift')
     retained={oid:c for oid,c in run['claims'].items() if c['evidence_state']=='passed'}
@@ -1097,7 +1237,11 @@ def _composition_parent(api,root,checkout,names,location,wanted,*,admission_gaps
         if not wanted:return proposed,destination,{'admission_gaps':gap_report}
     groups=_composition_selection(api,plan_,wanted,retained.keys(),fresh_retained=fresh_retained,
         cycle=run['verification_cycle'])
-    if not admission_gaps_only:validate_composition_retained(api,root,plan_,retained,origin)
+    retained_preflight=None
+    if not admission_gaps_only:
+        with evidence.retained_candidate_views(), evidence.retained_attempt_reader(read_parent_attempt):
+            retained_preflight=validate_composition_retained(api,root,plan_,retained,origin,
+                coalesce_external_checks=True,ledger_entries=entries,source_facts=source_facts)
     marker={'schema':'toolchain.regression-composition-continuation.v1','generation':number,
         'parent':_reference(api,root,file),'parent_result':_reference(api,root,result_path),
         'run':(destination/'native/run.json').relative_to(root).as_posix(),'run_id':run['run_id'],
@@ -1105,6 +1249,7 @@ def _composition_parent(api,root,checkout,names,location,wanted,*,admission_gaps
         'cycle':run['verification_cycle'],'origin_sha256':api.digest(origin_bytes),
         'groups':sorted(groups),'authorizes':[]}
     return proposed,destination,{'marker':marker,'run':run,'origin':origin,'origin_bytes':origin_bytes,
+                                **({'retained_preflight':retained_preflight} if retained_preflight is not None else {}),
                                 **({'admission_gaps':gap_report} if gap_report is not None else {})}
 
 
@@ -1215,7 +1360,8 @@ def run(api,root,names,selectors,out_name,*,mode='reuse',workers=3,batch=True,so
         ADMISSION_SUPPLEMENT.reset(supplement_token)
         REUSE_RECEIPT_CHECK.reset(token)
     readback_start=perf_counter()
-    result=finish_run(api,root,out,proposed,checkout)
+    retention=continuation.get('retained_preflight') if continuation else None
+    result=finish_run(api,root,out,proposed,checkout,**({'retained_preflight':retention} if retention is not None else {}))
     if gap_report is None:return result
     saved=regression_status(api,root,run_location)
     gap_report.setdefault('preflight_timings',{}).update(
