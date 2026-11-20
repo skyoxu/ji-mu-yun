@@ -193,8 +193,8 @@ def test_cli_option_is_explicit_and_ordinary_defaults_are_unchanged(monkeypatch,
 
 
 
-@pytest.mark.parametrize("missing_receipt", [False, True])
-def test_real_opt_in_continuation_distinguishes_receipts_from_failed_dispatch(tmp_path, missing_receipt):
+@pytest.mark.parametrize("scenario", ["success", "missing-receipt", "owner-held"])
+def test_real_opt_in_continuation_distinguishes_receipts_from_failed_dispatch(tmp_path, scenario):
     """Run the actual Windows CLI on its miniature frozen catalogue."""
     import copy
     import json
@@ -205,6 +205,7 @@ def test_real_opt_in_continuation_distinguishes_receipts_from_failed_dispatch(tm
     import skill_baseline_catalog as catalog
     from scripts.tests.test_skill_regression_orchestrator import fixture, git
 
+    missing_receipt = scenario == "missing-receipt"
     root = fixture(tmp_path / "repo")
     policy_file = root / api.POLICY
     policy = api.read_json(policy_file)
@@ -276,13 +277,33 @@ def test_real_opt_in_continuation_distinguishes_receipts_from_failed_dispatch(tm
     assert set(k for k, row in previous["claims"].items() if row["evidence_state"] == "passed") == set(seed_ids)
     assert previous["process_owner"]["processes_started"] == 1
     started = perf_counter()
-    resumed = call("skill_baseline.py", "orchestrate-run", "--mode", "reuse",
-                   "--resume-from", first["run"], "--admission-gaps-only")
+    from contextlib import nullcontext
+    scope_key = native._scope_lease_key(api, beta["selector"])
+    held = (scheduler.budget_lease(api, root, scope_key, "logs/seed/native")
+            if scenario == "owner-held" else nullcontext())
+    with held:
+        resumed = call("skill_baseline.py", "orchestrate-run", "--mode", "reuse",
+                       "--resume-from", first["run"], "--admission-gaps-only")
     elapsed = perf_counter() - started
     assert resumed.stdout, resumed.stdout + resumed.stderr
     last_line = resumed.stdout.splitlines()[-1]
     resumed_result = json.loads(last_line[last_line.index("{"):])
     assert resumed_result["status"] == "partial", resumed_result
+    if scenario == "owner-held":
+        assert resumed_result["scheduling_preview"] is True
+        assert resumed_result["saved_pass_obligations"] == 2
+        assert resumed_result["retained_validation_performed"] is False
+        assert resumed_result["retained_obligations"] == resumed_result["newly_accepted_obligations"] == 0
+        assert resumed_result["outcomes"] == {}
+        assert not (root / owner.COMPOSITION_GENERATIONS).exists()
+        blocked = {row["selector"]: row for row in resumed_result["blocked_groups"].values()}
+        assert blocked[beta["selector"]]["owner"]["run_id"] == previous["run_id"]
+        assert blocked[gamma]["owner"]["lease"].endswith(scope_key + ".json")
+        assert (root / "logs/alpha-count.txt").read_text(encoding="utf-8") == "alpha\n"
+        (tmp_path / "bounded-batch-timings.json").write_text(json.dumps({
+            "resume_wall_seconds": round(elapsed, 4), "physical_starts": 0,
+            "preflight_timings": resumed_result["preflight_timings"]}), encoding="utf-8")
+        return
     saved = api.read_json(root / resumed_result["run"])
     report = api.read_json(root / resumed_result["admission_gaps_report"])
     assert saved["run_id"] == previous["run_id"]
@@ -403,3 +424,34 @@ def test_all_eligible_physical_groups_use_one_selection(tmp_path, monkeypatch):
     assert chosen == [members[0] for _, _, members, _ in entries]
     assert len(report["selected_groups"]) == 12
     assert len(inspected) == 1 and len(inspected[0]) == 12
+
+
+
+@pytest.mark.parametrize("change", ["unheld", "lease-disappears", "input-changed", "origin-missing"])
+def test_preview_uncertainty_falls_through(tmp_path, monkeypatch, change):
+    selector = "tests/test_pending.py"
+    run = scoped_run([("pending", selector, ["pending"], [])])
+    contract = run["plan"]["physical_groups"]["pending"]["input_contract"]
+    key = native._scope_lease_key(api, selector)
+    path = tmp_path / "logs/workflow-unit-budgets/skill-baseline/.leases" / (key + ".json")
+    output = tmp_path / "logs/known/native"
+    output.mkdir(parents=True)
+    if change != "origin-missing":
+        api.atomic(output / "run-origin.json", {
+            "schema": "toolchain.skill-regression-run-origin.v1", "run_id": "owner-run"})
+    if change != "unheld":
+        path.parent.mkdir(parents=True)
+        api.atomic(path, {"schema": scheduler.LEASE, "budget_key": key, "pid": 123,
+                          "owner_root": str(tmp_path), "acquisition_id": "fixture",
+                          "output": "logs/known/native"})
+
+    def current_contract(*_):
+        if change == "lease-disappears":
+            path.unlink()
+        if change == "input-changed":
+            return {**contract, "complete": False}
+        return contract
+
+    monkeypatch.setattr(evidence, "input_contract", current_contract)
+    monkeypatch.setattr(owner, "git_state", lambda *args, **kwargs: {})
+    assert owner._admission_gap_preview(api, tmp_path, {}, ["vdd"], run, {}) is None

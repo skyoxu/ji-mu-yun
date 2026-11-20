@@ -171,7 +171,12 @@ reported separately. A recorded resource lease conflict before dispatch does not
 stop independent work. A dispatched group must produce a passing, authenticated
 receipt before the next group starts. Read the `admission-gaps.json` sidecar
 after a dispatched batch, or the inline report when no group can be dispatched.
-The report times parent binding, retained proof, and the scoped launch check.
+A scheduling preview can return early when frozen scope restrictions and
+live original-owner leases conclusively block every group. That response
+records zero validated or newly accepted obligations and creates no generation.
+Missing, changed, or uncertain inputs or owners fall through to formal
+retained-proof validation. The report times parent binding, the preview,
+retained proof, and the scoped launch check.
 All eligible native groups are chosen together from that verified request. One
 worker keeps at most one receipt outstanding. If a checked source root changes
 during preflight, its ordinary proof checks run again. A partial result does

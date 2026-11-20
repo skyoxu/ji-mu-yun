@@ -751,7 +751,7 @@ def _gap_scope(selector):
     return os.path.normcase(module).replace(chr(92),'/')+sep+node
 
 
-def _admission_gap_selection(api,root,names,run,retained):
+def _admission_gap_selection(api,root,names,run,retained,*,preview=False):
     """ADR-0041: select only disjoint native groups from verified coverage."""
     import skill_baseline_evidence as evidence
     from skill_regression_modes import inspect
@@ -818,7 +818,7 @@ def _admission_gap_selection(api,root,names,run,retained):
 
     # Report launch blockers by native group before composing the next subset.
     # The ordinary owner rechecks the remaining live groups before dispatch.
-    if selected:
+    if selected and not preview:
         launch=inspect(api,root,names,sorted({selector for selector,_ in selected.values()}))
         for gid,(selector,_) in tuple(selected.items()):
             issues=[issue for issue in launch['issues'] if issue['selector'] in (None,selector)]
@@ -828,7 +828,7 @@ def _admission_gap_selection(api,root,names,run,retained):
             del selected[gid]
 
     scheduled=[]
-    for gid,(selector,nested) in selected.items():
+    for gid,(selector,nested) in (() if preview else selected.items()):
         scope=_gap_scope(selector)
         module=scope.split('::',1)[0]
         conflicts={other for other,other_nested in scheduled if
@@ -843,6 +843,88 @@ def _admission_gap_selection(api,root,names,run,retained):
     return wanted,{'schema':'toolchain.regression-admission-gaps.v1','run_id':run['run_id'],
         'coverage_request_id':plan_['coverage_request_id'],'retained_obligations':len(retained),
         'selected_groups':chosen,'blocked_groups':blocked,'authorizes':[]}
+
+
+def _admission_gap_preview(api,root,checkout,names,run,retained):
+    """ADR-0041: affirmatively blocked scheduling only, without recognizing evidence."""
+    import skill_baseline_evidence as evidence
+    from skill_baseline_continuation import _scope_lease_key
+    from skill_baseline_scheduler import LEASE, LEASES
+
+    plan_=run['plan']
+    if plan_.get('admission_supplement'):
+        return None
+    _,report=_admission_gap_selection(api,root,names,run,retained,preview=True)
+    groups=plan_['physical_groups']
+    stable_reasons={
+        'regression-admission-gap-approved-instances-overlap',
+        'regression-admission-gap-retained-selection-overlap',
+        'regression-admission-gap-possible-nested-approved-instances',
+        'regression-admission-gap-unsupported-native-scope',
+        'regression-admission-gap-no-native-batch',
+    }
+    for gid,blocked in report['blocked_groups'].items():
+        reason=blocked['reason']
+        if reason in stable_reasons:continue
+        if reason!='regression-admission-gap-execution-scope-unproven':return None
+        row=groups[gid]['row']
+        if (row.get('dependency_contract',{}).get('status')=='complete'
+                and row.get('environment_profile',{}).get('status')=='complete'):
+            return None
+
+    def scope_owner(producer,selector):
+        budget_key=_scope_lease_key(api,selector)
+        path=api.path(producer,'logs/workflow-unit-budgets/skill-baseline/.leases/'+budget_key+'.json',
+                      exists=False)
+        if not path.exists():return None
+        lease=api.read_json(path)
+        if (not isinstance(lease,dict) or lease.get('schema')!=LEASE or lease in LEASES.get()
+                or lease.get('owner_root')!=str(producer) or lease.get('budget_key')!=budget_key
+                or type(lease.get('pid')) is not int or lease['pid']<=0
+                or not isinstance(lease.get('acquisition_id'),str) or not lease['acquisition_id']):
+            raise ValueError('Uncertain scheduling lease')
+        if not isinstance(lease.get('output'),str) or not lease['output']:raise ValueError('Missing lease output')
+        output=api.path(producer,lease['output'])
+        if not output.is_relative_to(producer/'logs'):raise ValueError('Invalid lease output')
+        origin=api.read_json(api.path(producer,(output/'run-origin.json').relative_to(producer).as_posix()))
+        if (not isinstance(origin,dict) or origin.get('schema')!='toolchain.skill-regression-run-origin.v1'
+                or not isinstance(origin.get('run_id'),str) or not origin['run_id']):
+            raise ValueError('Uncertain lease owner')
+        return lease,origin,path
+
+    held={}
+    try:
+        pending=report['selected_groups']
+        if pending:
+            roots=[root,*(path for path,_ in readonly_evidence_roots(api,root,plan_.get('reuse_evidence_roots',[])))]
+            for gid in pending:
+                selector=groups[gid]['selector']
+                for producer in roots:
+                    snapshot=scope_owner(producer,selector)
+                    if snapshot is not None:
+                        held[gid]=(producer,snapshot)
+                        break
+                if gid not in held:return None
+            for gid in pending:
+                group=groups[gid]
+                if evidence.input_contract(api,root,group['row'])!=group['input_contract']:return None
+        if not (held or report['blocked_groups']) or git_state(api,root,require_clean=True)!=checkout:
+            return None
+        for gid,(producer,snapshot) in held.items():
+            group=groups[gid]
+            selector=group['selector']
+            if _evidence_root_path(api,root,str(producer))!=producer or scope_owner(producer,selector)!=snapshot:
+                return None
+            lease,origin,path=snapshot
+            report['blocked_groups'][gid]={'selector':selector,'obligations':sorted(group['members']),
+                'reason':'regression-related-scope-owner-held','overlap':[],
+                'owner':{'root':str(producer),'lease':path.relative_to(producer).as_posix(),
+                         'run_id':origin['run_id'],'pid':lease['pid']}}
+    except (OSError,ValueError,TypeError,KeyError):
+        return None
+    report.update(selected_groups=[],saved_pass_obligations=len(retained),retained_obligations=0,
+                  retained_validation_performed=False,newly_accepted_obligations=0,scheduling_preview=True)
+    return report
 
 
 def _admission_gap_resource_block(api,job,claims):
@@ -990,12 +1072,23 @@ def _composition_parent(api,root,checkout,names,location,wanted,*,admission_gaps
             api.fail('regression-admission-gaps-requires-complete-coverage-request')
         if any(retained.get(oid)!=claim for oid,claim in proposed['reusable_claims'].items()):
             api.fail('regression-admission-gaps-retained-plan-coverage-drift')
+        preview_start=perf_counter()
+        preview=_admission_gap_preview(api,root,checkout,names,run,retained)
         retained_start=perf_counter()
+        preview_seconds=round(retained_start-preview_start,4)
+        if preview is not None:
+            preview['preflight_timings']={
+                'parent_and_candidate_binding_seconds':round(preview_start-started,4),
+                'scheduling_preview_seconds':preview_seconds,
+                'retained_source_validation_seconds':0,
+            }
+            return proposed,destination,{'admission_gaps':preview}
         validate_composition_retained(api,root,plan_,retained,origin,coalesce_external_checks=True)
         selection_start=perf_counter()
         wanted,gap_report=_admission_gap_selection(api,root,names,run,retained)
         gap_report['preflight_timings']={
-            'parent_and_candidate_binding_seconds':round(retained_start-started,4),
+            'parent_and_candidate_binding_seconds':round(preview_start-started,4),
+            'scheduling_preview_seconds':preview_seconds,
             'retained_source_validation_seconds':round(selection_start-retained_start,4),
             'selection_and_targeted_launch_check_seconds':round(perf_counter()-selection_start,4),
         }
