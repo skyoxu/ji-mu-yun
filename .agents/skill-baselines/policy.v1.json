@@ -22672,7 +22672,7 @@
       {
         "target_id": "target-97c7d4061b62ba16345ae9008c66619b73883435e36f05c8f2ce6aaac8d23f37",
         "selector": "scripts/sc/tests/test_skill_replay_review2_regressions.py",
-        "contract_revision": "legacy-native.v1",
+        "contract_revision": "reviewed-private-regression-inputs.v1",
         "actual_owner": "toolchain-component",
         "required_by": [
           "quick-dev",
@@ -22701,13 +22701,20 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             "scripts/sc/tests/test_skill_replay_review2_regressions.py"
           ],
-          "implementation": [],
-          "fixtures": [],
-          "configuration": [],
+          "implementation": [
+            "scripts/sc/skill_package_replay.py",
+            "scripts/sc/skill_replay_runtime.py"
+          ],
+          "fixtures": [
+            "scripts/sc/tests/test_skill_replay_review_regressions.py"
+          ],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -22715,12 +22722,82 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "ADR-0041/0058: review2 imports shared test support, which loads the replay entry by exact path. The native runtime loads the adjacent Windows Job implementation. Validators, receipts and filesystem specimens are generated under each temporary fixture or supplied by mocks.",
+          "dynamic_inputs": [
+            "scripts/sc/skill_package_replay.py",
+            "scripts/sc/skill_replay_windows_job.py"
+          ],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/sc",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/sc/tests",
+              "recursive": false,
+              "kind": "python"
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "reviewed-review2-native-pytest.v1",
+          "status": "complete",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "environment_keys": [
+            "APPDATA",
+            "COMSPEC",
+            "HOME",
+            "JIMUYUN_RUN_LEGACY_WORKFLOW_TESTS",
+            "LANG",
+            "LC_ALL",
+            "PATH",
+            "PATHEXT",
+            "PYTHONDONTWRITEBYTECODE",
+            "PYTHONIOENCODING",
+            "PYTHONNOUSERSITE",
+            "PYTHONUTF8",
+            "SYSTEMROOT",
+            "TC_D1_NATIVE_TRACE_DIR",
+            "TEMP",
+            "TMP",
+            "USERPROFILE",
+            "WINDIR"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "executables": [
+            {
+              "name": "cmd",
+              "probe_args": [
+                "/d",
+                "/c",
+                "echo",
+                "jmy-review2-cmd"
+              ],
+              "stdout_prefix": "jmy-review2-cmd"
+            }
+          ],
+          "reason": "ADR-0041/0058: bind the existing interpreter, pytest and plugin environment, the owned Python child environment, and the Windows cmd executable used by the junction fixture. The Git call is mocked by the selected test."
         },
         "resource_keys": [],
         "isolation": {
