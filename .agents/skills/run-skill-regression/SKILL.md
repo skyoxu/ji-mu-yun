@@ -156,6 +156,23 @@ Use the deterministic `decisions` and `actions` for routine reuse planning and
 composition. The optional investigation of an unresolved input or possible
 incorrect reuse may supply original evidence for a fresh machine decision.
 
+To resume a verified partial reuse composition using only admission gaps:
+
+```text
+python -X utf8 -B scripts/skill_baseline.py orchestrate-run --mode reuse --skill all --resume-from <logs/prior/native/run.json> --admission-gaps-only
+```
+
+This option requires the saved coverage request to include all registered
+obligations for the selected skills. It uses one native worker and selects
+complete physical groups already established by the planner and retains their
+existing resource and budget ownership. Already accepted instances, overlapping
+groups, and groups whose contracts cannot establish their execution scope are
+reported separately. A recorded resource lease conflict before dispatch does not
+stop independent work. A dispatched group must produce a passing, authenticated
+receipt before the next group starts. Read the `admission-gaps.json` sidecar
+after a dispatched batch, or the inline report when no group can be dispatched.
+A partial result does not publish admission.
+
 Before formal admission materialization, review the completed candidate. Call
 `orchestrate-review --result <logs/orchestration-result.json> --review <logs/review.json>`.
 The review schema is `toolchain.regression-orchestration-review.v1`: bind `plan_id`,

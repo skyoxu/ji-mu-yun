@@ -2446,6 +2446,8 @@ def main():
     parser.add_argument('--resume-from', help='Prior terminal frozen session or composed native run under logs/.')
     parser.add_argument('--resume-obligation', action='append', default=[],
                         help='Exact pending obligation in a frozen reuse composition; repeat per group member.')
+    parser.add_argument('--admission-gaps-only', action='store_true',
+        help='Resume verified reuse coverage, dispatch only non-overlapping required gaps, and stop on an invalid receipt.')
     parser.add_argument('--retry-target', help='One exact declared failed target; bounded under the original cumulative key.')
     parser.add_argument('--retry-review', help='Bound explicit impact/evidence review after two consecutive confirmations.')
     parser.add_argument('--workers', type=int, choices=(1,3), help='Frozen unit workers; defaults to three with unknown targets serial.')
@@ -2470,6 +2472,9 @@ def main():
         help='For clean or fresh-shared evidence collection, refuse incomplete input contracts before running tests.')
     args = parser.parse_args()
     try:
+        if args.admission_gaps_only and (args.action!='orchestrate-run' or args.mode!='reuse'
+                or not args.resume_from or args.resume_obligation or args.workers not in (None,1)):
+            fail('regression-admission-gaps-requires-composition-parent')
         if args.resume_obligation and (args.action!='orchestrate-run' or args.mode!='reuse' or not args.resume_from):
             fail('regression-composition-continuation-options')
         if args.stop_on_invalid_receipt and (args.action!='orchestrate-run' or args.mode!='reuse'
@@ -2531,7 +2536,8 @@ def main():
                     fail('regression-materialization-options-conflict')
                 result=orchestrator.materialize(api,ROOT,args.result,args.review,args.out,bootstrap=args.bootstrap)
             else:
-                composed_resume=bool(args.resume_from and args.mode=='reuse' and args.resume_obligation)
+                composed_resume=bool(args.resume_from and args.mode=='reuse' and
+                                     (args.resume_obligation or args.admission_gaps_only))
                 if any((args.resume_from and not composed_resume,args.fresh_baseline,args.retry_target,args.frozen_session,
                         args.frozen_target,args.frozen_inputs,args.component,args.bootstrap,args.enroll,
                         args.defer_admission,args.diagnostic_target,args.resource_recovery)):
@@ -2544,8 +2550,9 @@ def main():
                 workers=args.workers or (1 if args.stop_on_invalid_receipt or composed_resume else 3)
                 receipt_stop={'stop_on_invalid_receipt':True} if args.stop_on_invalid_receipt else {}
                 compose={'resume_from':args.resume_from,'resume_obligations':args.resume_obligation} if composed_resume else {}
+                if args.admission_gaps_only:compose['admission_gaps_only']=True
                 result=orchestrator.run(api,ROOT,names,args.target,args.out,mode=args.mode or 'clean',workers=workers,
-                    batch=not args.no_batch,source_runs=args.source_run,new_cycle=args.new_cycle,cycle=args.cycle,retry_review=args.retry_review,
+                    batch=not (args.no_batch or args.admission_gaps_only),source_runs=args.source_run,new_cycle=args.new_cycle,cycle=args.cycle,retry_review=args.retry_review,
                     **composable,**receipt_stop,**compose,**({'evidence_roots':args.evidence_root} if args.evidence_root else {}))
         elif args.action in {'plan','status','run','resume','control'}:
             from skill_baseline_continuation import regression_run, regression_status, regression_control

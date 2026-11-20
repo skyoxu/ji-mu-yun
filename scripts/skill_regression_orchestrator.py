@@ -731,19 +731,129 @@ def verify_composition_generation(api,root,location,state):
         location,state=parent_location,prior
 
 
+def _selector_overlaps(left, right):
+    from skill_baseline_continuation import _scope_overlaps
+    return _scope_overlaps(left,right) or left.startswith(right+'[') or right.startswith(left+'[')
+
+
+def _gap_scope(selector):
+    module,sep,node=selector.partition('::')
+    return os.path.normcase(module).replace(chr(92),'/')+sep+node
+
+
+def _admission_gap_selection(api,root,names,run,retained):
+    """ADR-0041: select only disjoint native groups from verified coverage."""
+    import skill_baseline_evidence as evidence
+    from skill_regression_modes import inspect
+
+    plan_=run['plan']
+    obligations=plan_['obligations']
+    approved={}
+    approved_selectors={}
+    for oid,item in retained.items():
+        selected_scope=obligations[oid]['selector']
+        approved_selectors.setdefault(_gap_scope(selected_scope).split('::',1)[0],set()).add(selected_scope)
+        for node in item.get('nodes') or [selected_scope]:
+            approved.setdefault(_gap_scope(node).split('::',1)[0],set()).add(node)
+    registered={_gap_scope(o['selector']).split('::',1)[0] for o in obligations.values() if o['required']}
+    groups=plan_['physical_groups']
+    dispatch_order=list(dict.fromkeys(gid for batch in plan_['batches'] for gid in batch['groups']))
+    selected={}
+    blocked={}
+    def hold(gid,reason,overlap=()):
+        group=groups[gid]
+        blocked[gid]={'selector':group['selector'],'obligations':sorted(set(group['members'])-retained.keys()),
+                      'reason':reason,'overlap':sorted(overlap)}
+
+    for gid in [*dispatch_order,*sorted(groups.keys()-set(dispatch_order))]:
+        group=groups[gid]
+        members=set(group['members'])
+        pending={oid for oid in members-retained.keys() if obligations[oid]['required']}
+        if not pending:continue
+        selector=group['selector']
+        scope=_gap_scope(selector)
+        module=scope.split('::',1)[0]
+        matches={node for node in approved.get(module,()) if _selector_overlaps(scope,_gap_scope(node))}
+        if matches or members&retained.keys():
+            hold(gid,'regression-admission-gap-approved-instances-overlap',matches)
+            continue
+        prior_scopes={previous for previous in approved_selectors.get(module,())
+                      if _selector_overlaps(scope,_gap_scope(previous))}
+        if prior_scopes:
+            hold(gid,'regression-admission-gap-retained-selection-overlap',prior_scopes)
+            continue
+        if pending!=members or any(obligations[oid]['execution_context'] for oid in members):
+            hold(gid,'regression-admission-gap-unsupported-native-scope')
+            continue
+        contract=group['input_contract']
+        if evidence.inputs_unavailable(api,contract):
+            hold(gid,'regression-admission-gap-input-unavailable')
+            continue
+        # The collector proves the selected nodes. A complete existing contract
+        # also bounds nested test inputs; an opaque group cannot prove it would
+        # avoid executing accepted cases indirectly.
+        closure={_gap_scope(path) for path in (contract.get('target_files') or {})}
+        if not contract['complete'] or module not in closure:
+            hold(gid,'regression-admission-gap-execution-scope-unproven')
+            continue
+        nested=(closure&registered)-{module}
+        nested_approved={node for path in nested for node in approved.get(path,())}
+        if nested_approved:
+            hold(gid,'regression-admission-gap-possible-nested-approved-instances',nested_approved)
+            continue
+        if gid not in dispatch_order:
+            hold(gid,'regression-admission-gap-no-native-batch')
+            continue
+        selected[gid]=(selector,nested)
+
+    # Report launch blockers by native group before composing the next subset.
+    # The ordinary owner rechecks the remaining live groups before dispatch.
+    if selected:
+        launch=inspect(api,root,names,sorted({selector for selector,_ in selected.values()}))
+        for gid,(selector,_) in tuple(selected.items()):
+            issues=[issue for issue in launch['issues'] if issue['selector'] in (None,selector)]
+            if not issues:continue
+            hold(gid,'regression-admission-gap-launch-preflight')
+            blocked[gid]['issues']=issues
+            del selected[gid]
+
+    scheduled=[]
+    for gid,(selector,nested) in selected.items():
+        scope=_gap_scope(selector)
+        module=scope.split('::',1)[0]
+        conflicts={other for other,other_nested in scheduled if
+                   _selector_overlaps(scope,_gap_scope(other)) or module in other_nested
+                   or _gap_scope(other).split('::',1)[0] in nested or nested&other_nested}
+        if conflicts:
+            hold(gid,'regression-admission-gap-overlaps-pending-native-group',conflicts)
+        else:
+            scheduled.append((selector,nested))
+    chosen=[gid for gid in selected if gid not in blocked]
+    wanted=[oid for gid in chosen for oid in groups[gid]['members']]
+    return wanted,{'schema':'toolchain.regression-admission-gaps.v1','run_id':run['run_id'],
+        'coverage_request_id':plan_['coverage_request_id'],'retained_obligations':len(retained),
+        'selected_groups':chosen,'blocked_groups':blocked,'authorizes':[]}
+
+
+def _admission_gap_resource_block(api,job,claims):
+    """A recorded resource collision before native dispatch has no test receipt."""
+    return (bool(claims) and not api._cleanup_io_path(job['directory']/'request.json',force=True).exists()
+        and all(item.get('origin')=='none' and item.get('evidence_state')=='incomplete'
+                and item.get('reasons')==['resource-lease-held'] and item.get('resource_keys')
+                and not item.get('attempt') for item in claims))
+
+
 def _composition_selection(api,plan_,wanted,retained,*,fresh_retained=(),cycle=None):
-    from skill_baseline_continuation import _cycle_bank_key,_scope_overlaps
+    from skill_baseline_continuation import _cycle_bank_key
     selected=set(wanted)
     obligations=plan_['obligations']
     physical_groups=plan_['physical_groups']
     groups={gid:g for gid,g in physical_groups.items() if selected.intersection(g['members'])}
     targets=[g['selector'] for g in groups.values()]
-    def overlaps(a,b):
-        return _scope_overlaps(a,b) or a.startswith(b+'[') or b.startswith(a+'[')
     def conflicts_with_retained(group,oid):
         target=group['selector']
         other=obligations[oid]
-        if not overlaps(target,other['selector']):
+        if not _selector_overlaps(target,other['selector']):
             return False
         # Only one exact pending group may follow a verified pass in this run.
         # Proper module/node or parameter overlaps retain the original barrier.
@@ -760,7 +870,7 @@ def _composition_selection(api,plan_,wanted,retained,*,fresh_retained=(),cycle=N
                 or _cycle_bank_key(api,cycle,target,sibling)==_cycle_bank_key(api,cycle,target,group))
     if (not selected or len(selected)!=len(wanted) or selected!={oid for g in groups.values() for oid in g['members']}
             or selected&retained or any(not obligations[k]['required'] or obligations[k]['execution_context'] for k in selected)
-            or any(overlaps(a,b) for i,a in enumerate(targets) for b in targets[i+1:])
+            or any(_selector_overlaps(a,b) for i,a in enumerate(targets) for b in targets[i+1:])
             or any(conflicts_with_retained(group,k) for group in groups.values() for k in retained)):
         api.fail('regression-composition-continuation-scope')
     return sorted(groups)
@@ -798,7 +908,7 @@ def _composition_start(api,root,names,proposed,request):
         'groups':groups,'retained':retained}
 
 
-def _composition_parent(api,root,checkout,names,location,wanted):
+def _composition_parent(api,root,checkout,names,location,wanted,*,admission_gaps_only=False):
     import skill_baseline_evidence as evidence
     from skill_baseline_continuation import _reference,_run_read
     from skill_regression_modes import current_cycle
@@ -839,21 +949,33 @@ def _composition_parent(api,root,checkout,names,location,wanted):
     retained={oid:c for oid,c in run['claims'].items() if c['evidence_state']=='passed'}
     fresh_retained={oid for oid,c in retained.items() if c['origin']=='fresh'
         and c['coverage_request_id']==origin['coverage_request_id']}
+    gap_report=None
+    if admission_gaps_only:
+        expected={row['selector'] for row in evidence.catalog_rows(api,root,sorted(names))}
+        if set(plan_['requested_selectors'])!=expected:
+            api.fail('regression-admission-gaps-requires-complete-coverage-request')
+        if any(retained.get(oid)!=claim for oid,claim in proposed['reusable_claims'].items()):
+            api.fail('regression-admission-gaps-retained-plan-coverage-drift')
+        validate_composition_retained(api,root,plan_,retained,origin)
+        wanted,gap_report=_admission_gap_selection(api,root,names,run,retained)
+        if not wanted:return proposed,destination,{'admission_gaps':gap_report}
     groups=_composition_selection(api,plan_,wanted,retained.keys(),fresh_retained=fresh_retained,
         cycle=run['verification_cycle'])
-    validate_composition_retained(api,root,plan_,retained,origin)
+    if not admission_gaps_only:validate_composition_retained(api,root,plan_,retained,origin)
     marker={'schema':'toolchain.regression-composition-continuation.v1','generation':number,
         'parent':_reference(api,root,file),'parent_result':_reference(api,root,result_path),
         'run':(destination/'native/run.json').relative_to(root).as_posix(),'run_id':run['run_id'],
         'coverage_request_id':plan_['coverage_request_id'],'candidate_ref':run['candidate_ref'],
         'cycle':run['verification_cycle'],'origin_sha256':api.digest(origin_bytes),
         'groups':sorted(groups),'authorizes':[]}
-    return proposed,destination,{'marker':marker,'run':run,'origin':origin,'origin_bytes':origin_bytes}
+    return proposed,destination,{'marker':marker,'run':run,'origin':origin,'origin_bytes':origin_bytes,
+                                **({'admission_gaps':gap_report} if gap_report is not None else {})}
 
 
 @candidate_identity_cache()
 def run(api,root,names,selectors,out_name,*,mode='reuse',workers=3,batch=True,source_runs=(),new_cycle=None,cycle=None,
-        retry_review=None,evidence_roots=(),stop_on_invalid_receipt=False,resume_from=None,resume_obligations=()):
+        retry_review=None,evidence_roots=(),stop_on_invalid_receipt=False,resume_from=None,resume_obligations=(),
+        admission_gaps_only=False):
     from skill_baseline_continuation import regression_control,regression_run,regression_status
     from skill_baseline_scheduler import ADMISSION_SUPPLEMENT, REUSE_RECEIPT_CHECK
     request=os.environ.pop(ADMISSION_SUPPLEMENT_OPTION,None)
@@ -868,6 +990,8 @@ def run(api,root,names,selectors,out_name,*,mode='reuse',workers=3,batch=True,so
         if mode!='reuse' or workers!=1 or batch or not new_cycle or cycle or retry_review:
             api.fail('regression-admission-supplement-requires-serial-fresh-cycle')
         stop_on_invalid_receipt=True
+    if admission_gaps_only and (not resume_from or resume_obligations):
+        api.fail('regression-admission-gaps-requires-composition-parent')
     if resume_from:
         if (mode!='reuse' or workers!=1 or batch or
                 any((selectors,out_name,source_runs,new_cycle,cycle,retry_review,evidence_roots,request))):
@@ -879,8 +1003,13 @@ def run(api,root,names,selectors,out_name,*,mode='reuse',workers=3,batch=True,so
     checkout=git_state(api,root,require_clean=True)
     continuation=None
     supplemental=None
+    gap_report=None
     if resume_from:
-        proposed,out,continuation=_composition_parent(api,root,checkout,names,resume_from,resume_obligations)
+        proposed,out,continuation=_composition_parent(api,root,checkout,names,resume_from,resume_obligations,
+            admission_gaps_only=admission_gaps_only)
+        gap_report=continuation.get('admission_gaps')
+        if gap_report is not None and not gap_report['selected_groups']:
+            return {**gap_report,'status':'partial','outcomes':{}}
         selectors=proposed['coverage']['requested_selectors']
     else:
         if not selectors or bool(new_cycle)==bool(cycle):api.fail('regression-orchestration-explicit-targets-and-cycle-required')
@@ -917,9 +1046,12 @@ def run(api,root,names,selectors,out_name,*,mode='reuse',workers=3,batch=True,so
         matches=(saved['run_id']==binding['run_id'] and
             saved['plan']['coverage_request_id']==binding['coverage_request_id'] and
             saved['candidate_ref']['candidate_sha256']==binding['candidate_sha256'])
+        items={oid:saved['claims'].get(oid,{}) for oid in members}
+        if (admission_gaps_only and matches and error is None and
+                _admission_gap_resource_block(api,job,items.values())):
+            return True
         invalid=[]
-        for oid in members:
-            claim=saved['claims'].get(oid,{})
+        for oid,claim in items.items():
             if (not matches or claim.get('evidence_state')!='passed' or claim.get('origin')!='fresh'
                     or claim.get('attempt_id')!=job['unit'] or not claim.get('attempt')):
                 invalid.append(oid)
@@ -944,7 +1076,19 @@ def run(api,root,names,selectors,out_name,*,mode='reuse',workers=3,batch=True,so
     finally:
         ADMISSION_SUPPLEMENT.reset(supplement_token)
         REUSE_RECEIPT_CHECK.reset(token)
-    return finish_run(api,root,out,proposed,checkout)
+    result=finish_run(api,root,out,proposed,checkout)
+    if gap_report is None:return result
+    saved=regression_status(api,root,run_location)
+    wanted=sorted(oid for gid in gap_report['selected_groups']
+                  for oid in saved['plan']['physical_groups'][gid]['members'])
+    gap_report['outcomes']={oid:{k:v for k,v in saved['claims'].get(oid,
+        {'evidence_state':'not-dispatched'}).items() if k in {'evidence_state','attempt','reasons','resource_keys'}}
+        for oid in wanted}
+    stop=native/'receipt-dispatch-stop.json'
+    gap_report['receipt_stop']=api.read_json(stop) if stop.exists() else None
+    report=out/'admission-gaps.json'
+    api.atomic(report,gap_report)
+    return {**result,'admission_gaps_report':report.relative_to(root).as_posix()}
 
 
 def _collect_impact_nodes(api, root, selector, profile):
