@@ -190,3 +190,216 @@ def test_cli_option_is_explicit_and_ordinary_defaults_are_unchanged(monkeypatch,
     calls = len(seen)
     assert api.main() == 1 and len(seen) == calls
     assert "regression-admission-gaps-requires-composition-parent" in capsys.readouterr().out
+
+
+
+@pytest.mark.parametrize("missing_receipt", [False, True])
+def test_real_opt_in_continuation_distinguishes_receipts_from_failed_dispatch(tmp_path, missing_receipt):
+    """Run the actual Windows CLI on its miniature frozen catalogue."""
+    import copy
+    import json
+    import os
+    import subprocess
+    from time import perf_counter
+
+    import skill_baseline_catalog as catalog
+    from scripts.tests.test_skill_regression_orchestrator import fixture, git
+
+    root = fixture(tmp_path / "repo")
+    policy_file = root / api.POLICY
+    policy = api.read_json(policy_file)
+    alpha, beta = policy["catalog"]["targets"]
+    consumers = ("quick-dev", "vdd")
+
+    def register(source, selector, members, indices):
+        row = copy.deepcopy(source)
+        row["target_id"] = catalog.target_id(selector)
+        row["selector"] = selector
+        row["required_by"] = list(members)
+        template = source["consumers"][0]
+        row["consumers"] = [dict(template, consumer=name,
+            obligation_id=catalog.obligation_id(row["target_id"], name),
+            legacy_index=indices[name], legacy_key=f"{name}:{indices[name]}")
+            for name in members]
+        return row
+
+    gamma = "tests/test_feature.py::test_gamma"
+    opaque = "tests/test_feature.py::test_opaque"
+    policy["catalog"]["targets"] = [
+        alpha,
+        register(beta, beta["selector"], ("quick-dev",) if missing_receipt else consumers,
+                 {name: 1 for name in consumers}),
+        register(beta, gamma, ("vdd",) if missing_receipt else consumers,
+                 {name: 1 if missing_receipt else 2 for name in consumers}),
+        register(beta, opaque, ("vdd",), {"vdd": 2 if missing_receipt else 3}),
+    ]
+    policy["catalog"]["targets"][-1]["dependency_contract"]["status"] = "unknown"
+    policy_file.write_text(json.dumps(policy), encoding="utf-8")
+    beta_body = "    os._exit(17)\n" if missing_receipt else "    assert True\n"
+    source = ("import os\n"
+              "from pathlib import Path\n"
+              "def test_alpha():\n"
+              "    marker = Path('logs/alpha-count.txt')\n"
+              "    with marker.open('a', encoding='utf-8') as output:\n"
+              "        output.write('alpha\\n')\n"
+              "def test_beta():\n" + beta_body +
+              "def test_gamma():\n"
+              "    assert True\n"
+              "def test_opaque():\n"
+              "    raise AssertionError('opaque scope must not be started')\n")
+    (root / "tests/test_feature.py").write_text(source, encoding="utf-8")
+    git(root, "add", ".")
+    git(root, "-c", "user.name=Regression Fixture", "-c", "user.email=fixture@example.invalid",
+        "commit", "-m", "Freeze bounded continuation fixture")
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONUTF8="1")
+    env.pop(api.CHANNEL, None)
+
+    def call(script, *args):
+        return subprocess.run([sys.executable, "-X", "utf8", "-B", str(root / "scripts" / script), *args],
+                              cwd=root, env=env, capture_output=True, text=True, encoding="utf-8",
+                              timeout=180, shell=False)
+
+    targets = [arg for row in policy["catalog"]["targets"] for arg in ("--target", row["selector"])]
+    scoped = ("--mode", "reuse", "--workers", "1", "--no-batch")
+    planned = call("skill_baseline.py", "orchestrate-plan", *scoped, *targets)
+    assert planned.stdout, planned.stdout + planned.stderr
+    plan = json.loads(planned.stdout.splitlines()[-1])
+    seed_ids = [row["obligation_id"] for row in alpha["consumers"]]
+    seeded = call("skill_regression_orchestrator.py", "run", *scoped, *targets,
+                  "--out", "logs/seed", "--new-cycle", "bounded-fixture",
+                  "--expected-plan-id", plan["plan_id"],
+                  *(arg for oid in seed_ids for arg in ("--start-obligation", oid)))
+    assert seeded.stdout, seeded.stdout + seeded.stderr
+    first = json.loads(seeded.stdout.splitlines()[-1])
+    assert first["status"] == "partial", first
+    previous = api.read_json(root / first["run"])
+    assert set(k for k, row in previous["claims"].items() if row["evidence_state"] == "passed") == set(seed_ids)
+    assert previous["process_owner"]["processes_started"] == 1
+    started = perf_counter()
+    resumed = call("skill_baseline.py", "orchestrate-run", "--mode", "reuse",
+                   "--resume-from", first["run"], "--admission-gaps-only")
+    elapsed = perf_counter() - started
+    assert resumed.stdout, resumed.stdout + resumed.stderr
+    last_line = resumed.stdout.splitlines()[-1]
+    resumed_result = json.loads(last_line[last_line.index("{"):])
+    assert resumed_result["status"] == "partial", resumed_result
+    saved = api.read_json(root / resumed_result["run"])
+    report = api.read_json(root / resumed_result["admission_gaps_report"])
+    assert saved["run_id"] == previous["run_id"]
+    assert saved["plan"]["coverage_request_id"] == previous["plan"]["coverage_request_id"]
+    assert all(saved["claims"][oid] == previous["claims"][oid] for oid in seed_ids)
+    assert (root / "logs/alpha-count.txt").read_text(encoding="utf-8") == "alpha\n"
+    assert any(item["selector"] == opaque for item in report["blocked_groups"].values())
+    native_dir = (root / resumed_result["run"]).parent
+    requests = sorted(native_dir.glob("*/request.json"))
+    assert len(requests) == (1 if missing_receipt else 2)
+    picked = {oid: row for oid, row in saved["claims"].items() if row["evidence_state"] == "passed"}
+    if missing_receipt:
+        assert set(picked) == set(seed_ids)
+        assert report["receipt_stop"]["invalid_obligations"]
+        later, = policy["catalog"]["targets"][2]["consumers"]
+        assert report["outcomes"][later["obligation_id"]]["evidence_state"] == "not-dispatched"
+    else:
+        assert len(picked) == 6
+        assert report["receipt_stop"] is None
+        for row in policy["catalog"]["targets"][1:3]:
+            claims = [picked[item["obligation_id"]] for item in row["consumers"]]
+            assert claims[0]["attempt"] == claims[1]["attempt"]
+    native_tests = [api.read_json(req.parent / "exit.json")["elapsed_seconds"] for req in requests]
+    phases = {
+        "resume_wall_seconds": round(elapsed, 4),
+        "native_test_seconds": native_tests,
+        "previous_passes": len(seed_ids),
+        "passes_read_back": len(picked),
+        "physical_starts": len(requests),
+        "receipt_stop": bool(report["receipt_stop"]),
+    }
+    if "preflight_timings" in report:
+        phases["preflight_timings"] = report["preflight_timings"]
+    (tmp_path / "bounded-batch-timings.json").write_text(json.dumps(phases, indent=2), encoding="utf-8")
+
+
+
+@pytest.mark.parametrize("scenario", ["stable", "source-drift", "producer-blocked", "discovery-blocked"])
+def test_coalesced_external_checks_preserve_owners_and_recheck_drift(tmp_path, monkeypatch, scenario):
+    """One original proof still checks all live owners, with a drift fallback."""
+    from collections import Counter
+
+    root = tmp_path / "target"
+    producer = tmp_path / "producer"
+    discovery = tmp_path / "discovery"
+    for path in (root, producer, discovery):
+        path.mkdir()
+    git_calls = Counter()
+    guards = Counter()
+    verified = []
+    original = {"path": "logs/real-fixture-attempt.json", "sha256": "fixture"}
+    ref = {"schema": owner.EXTERNAL_REFERENCE, "source_root": str(producer), "reference": original}
+    contract = {"complete": True, "declaration": {"services": [], "dynamic_inputs": []}}
+    obligation = {"target_id": "fixture", "selector": "tests/test_fixture.py",
+                  "obligation_id": "obligation", "input_contract": contract,
+                  "isolation": {"state_completeness": "complete"}, "execution_context": {}}
+    plan = {"execution_policy": {"mode": "reuse"}, "obligations": {"obligation": obligation},
+            "reuse_evidence_roots": [str(producer), str(discovery)],
+            "physical_groups": {"group": {"members": ["obligation"], "row": {}}}}
+    projection = {"evidence_state": "passed"}
+    item = {**projection, "attempt": ref, "references": [ref], "historical_evidence_root": str(producer)}
+    actual_claim = evidence.claim
+
+    def git_state(api_, path):
+        git_calls[path] += 1
+        drifted = scenario == "source-drift" and path == producer and git_calls[path] > 1
+        return {"head": "changed" if drifted else "original", "root": str(path)}
+
+    def history(api_, path, *args, **kwargs):
+        guards[path] += 1
+        if ((scenario == "producer-blocked" and path == producer)
+                or (scenario == "discovery-blocked" and path == discovery)):
+            api.fail("fixture-live-owner-held")
+
+    def claim(api_, path, coverage, received, reference, **options):
+        if reference == original:
+            assert path == producer and received["input_contract"] == contract
+            return projection
+        return actual_claim(api_, path, coverage, received, reference, **options)
+
+    monkeypatch.setattr(owner, "git_state", git_state)
+    monkeypatch.setattr(owner, "guard_reuse_history", history)
+    monkeypatch.setattr(evidence, "input_contract", lambda *args: contract)
+    monkeypatch.setattr(evidence, "claim", claim)
+    monkeypatch.setattr(native, "verify_lineage_claim", lambda api_, path, *_: verified.append(path))
+
+    def prepare():
+        owner.validate_composition_retained(api, root, plan, {"obligation": item}, None,
+                                            coalesce_external_checks=True)
+
+    if scenario.endswith("-blocked"):
+        with pytest.raises(ValueError, match="fixture-live-owner-held"):
+            prepare()
+        assert guards[producer if scenario == "producer-blocked" else discovery] == 1
+        assert verified == []
+        return
+    prepare()
+    if scenario == "stable":
+        assert guards == {root: 1, producer: 1, discovery: 1}
+        assert git_calls == {producer: 2, discovery: 1}
+        assert verified == [producer]
+    else:
+        assert git_calls[producer] > 2 and guards[discovery] == 2
+        assert verified == [producer, producer, root]
+
+
+def test_all_eligible_physical_groups_use_one_selection(tmp_path, monkeypatch):
+    entries = [(f"group-{i}", f"tests/test_gap_{i}.py", [f"claim-{i}"], []) for i in range(12)]
+    inspected = []
+    def inspect(api_, root, names, selectors):
+        inspected.append(selectors)
+        return {"issues": []}
+    monkeypatch.setattr(modes, "inspect", inspect)
+    run = scoped_run(entries)
+
+    chosen, report = owner._admission_gap_selection(api, tmp_path, ["quick-dev", "vdd"], run, {})
+
+    assert chosen == [members[0] for _, _, members, _ in entries]
+    assert len(report["selected_groups"]) == 12
+    assert len(inspected) == 1 and len(inspected[0]) == 12

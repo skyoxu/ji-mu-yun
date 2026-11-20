@@ -12,6 +12,7 @@ from contextlib import ExitStack, contextmanager
 import re
 import subprocess
 import sys
+from time import perf_counter
 from skill_baseline_evidence import candidate_identity_cache
 
 POLICY='toolchain.regression-orchestration.v1'
@@ -297,17 +298,21 @@ def _source_references(api,root,locations,cycle,target_ids,*,target_selectors=No
     return {tid:[rows[key] for key in sorted(rows)] for tid,rows in references.items()},sources,problems
 
 
+def _evidence_root_path(api,root,location):
+    source=Path(location)
+    if not source.is_absolute():source=Path(root)/source
+    for entry in (source,*source.parents):
+        physical=api._cleanup_io_path(entry,force=True)
+        if physical.is_symlink() or getattr(physical,'is_junction',lambda:False)():
+            api.fail('regression-evidence-root-reparse')
+    return source.resolve()
+
+
 def readonly_evidence_roots(api,root,locations):
     """Explicit original repositories; source dirt never grants target authority."""
     roots={}
     for location in locations or ():
-        source=Path(location)
-        if not source.is_absolute():source=Path(root)/source
-        for entry in (source,*source.parents):
-            physical=api._cleanup_io_path(entry,force=True)
-            if physical.is_symlink() or getattr(physical,'is_junction',lambda:False)():
-                api.fail('regression-evidence-root-reparse')
-        source=source.resolve()
+        source=_evidence_root_path(api,root,location)
         state=git_state(api,source)
         if source!=root:roots[str(source)]=(source,state)
     return [roots[name] for name in sorted(roots)]
@@ -316,7 +321,7 @@ def readonly_evidence_roots(api,root,locations):
 EXTERNAL_REFERENCE='toolchain.regression-external-attempt-reference.v1'
 
 
-def original_reference(api,root,reference):
+def original_reference(api,root,reference,*,checked_roots=None):
     """Resolve provenance, never relocate or rewrite an original native proof."""
     if reference.get('schema')!=EXTERNAL_REFERENCE:return Path(root),reference
     if (set(reference)!={'schema','source_root','reference'}
@@ -325,18 +330,23 @@ def original_reference(api,root,reference):
             or not isinstance(reference['reference'],dict)
             or reference['reference'].get('schema')==EXTERNAL_REFERENCE):
         api.fail('regression-external-reference-shape')
-    sources=readonly_evidence_roots(api,Path(root),[reference['source_root']])
-    producer=sources[0][0] if sources else Path(root).resolve()
-    if str(producer)!=reference['source_root']:api.fail('regression-external-reference-root')
+    source=reference['source_root']
+    if checked_roots is not None and source in checked_roots:
+        producer=_evidence_root_path(api,root,source)
+        if producer!=checked_roots[source]:api.fail('regression-external-reference-root')
+    else:
+        sources=readonly_evidence_roots(api,Path(root),[source])
+        producer=sources[0][0] if sources else Path(root).resolve()
+    if str(producer)!=source:api.fail('regression-external-reference-root')
     return producer,reference['reference']
 
 
-def external_claim(api,root,coverage,obligation,reference,*,live):
+def external_claim(api,root,coverage,obligation,reference,*,live,checked_original=None):
     import skill_baseline_evidence as evidence
     from skill_baseline_continuation import verify_lineage_claim
     if coverage.get('execution_policy',{}).get('mode')!='reuse':
         api.fail('regression-external-reference-reuse-only')
-    producer,original=original_reference(api,root,reference)
+    producer,original=(checked_original if checked_original is not None else original_reference(api,root,reference))
     current=obligation['input_contract']
     if live:
         group=next(g for g in coverage['physical_groups'].values() if obligation['obligation_id'] in g['members'])
@@ -876,19 +886,42 @@ def _composition_selection(api,plan_,wanted,retained,*,fresh_retained=(),cycle=N
     return sorted(groups)
 
 
-def validate_composition_retained(api,root,plan_,claims,origin):
+def validate_composition_retained(api,root,plan_,claims,origin,*,coalesce_external_checks=False):
     import skill_baseline_evidence as evidence
     from skill_baseline_continuation import verify_lineage_claim
+    from skill_baseline_scheduler import ADMISSION_SUPPLEMENT
     roots=readonly_evidence_roots(api,root,plan_.get('reuse_evidence_roots',[]))
+    supplement=plan_.get('admission_supplement')
+    coalesce=(coalesce_external_checks and plan_.get('execution_policy',{}).get('mode')=='reuse'
+              and not supplement and ADMISSION_SUPPLEMENT.get() is None)
+    states=dict(roots)
+    checked={str(producer):producer for producer in states} if coalesce else {}
+    used=set()
     for oid,item in sorted(claims.items()):
         obligation=plan_['obligations'][oid]
-        source=original_reference(api,root,item['attempt'])[0]
+        reference=item['attempt']
+        external=coalesce and reference.get('schema')==EXTERNAL_REFERENCE
+        original=(original_reference(api,root,reference,checked_roots=checked) if external
+                  else original_reference(api,root,reference))
+        source=original[0]
+        if external and source in states:used.add(source)
         for producer,_ in roots:
+            # The selected external owner runs the same strict history check
+            # inside external_claim. Unselected owners still check independently.
+            if external and producer==source:continue
             guard_related_root(api,root,producer,obligation,selected_source=source,
-                admission_supplement=plan_.get('admission_supplement'))
-        if evidence.claim(api,root,plan_,obligation,item['attempt'],current_run=origin,live=True)!=item:
-            api.fail('regression-composition-retained-proof-drift:'+oid)
-        verify_lineage_claim(api,root,obligation,item)
+                admission_supplement=supplement)
+        if external:
+            actual=external_claim(api,root,plan_,obligation,reference,live=True,checked_original=original)
+        else:
+            actual=evidence.claim(api,root,plan_,obligation,reference,current_run=origin,live=True)
+        if actual!=item:api.fail('regression-composition-retained-proof-drift:'+oid)
+        # external_claim already authenticates the same live original lineage.
+        if not external:verify_lineage_claim(api,root,obligation,item)
+    for source in sorted(used):
+        path=_evidence_root_path(api,root,str(source))
+        if path!=source or git_state(api,source)!=states[source]:
+            return validate_composition_retained(api,root,plan_,claims,origin)
 
 
 def _composition_start(api,root,names,proposed,request):
@@ -909,6 +942,7 @@ def _composition_start(api,root,names,proposed,request):
 
 
 def _composition_parent(api,root,checkout,names,location,wanted,*,admission_gaps_only=False):
+    started=perf_counter()
     import skill_baseline_evidence as evidence
     from skill_baseline_continuation import _reference,_run_read
     from skill_regression_modes import current_cycle
@@ -956,8 +990,15 @@ def _composition_parent(api,root,checkout,names,location,wanted,*,admission_gaps
             api.fail('regression-admission-gaps-requires-complete-coverage-request')
         if any(retained.get(oid)!=claim for oid,claim in proposed['reusable_claims'].items()):
             api.fail('regression-admission-gaps-retained-plan-coverage-drift')
-        validate_composition_retained(api,root,plan_,retained,origin)
+        retained_start=perf_counter()
+        validate_composition_retained(api,root,plan_,retained,origin,coalesce_external_checks=True)
+        selection_start=perf_counter()
         wanted,gap_report=_admission_gap_selection(api,root,names,run,retained)
+        gap_report['preflight_timings']={
+            'parent_and_candidate_binding_seconds':round(retained_start-started,4),
+            'retained_source_validation_seconds':round(selection_start-retained_start,4),
+            'selection_and_targeted_launch_check_seconds':round(perf_counter()-selection_start,4),
+        }
         if not wanted:return proposed,destination,{'admission_gaps':gap_report}
     groups=_composition_selection(api,plan_,wanted,retained.keys(),fresh_retained=fresh_retained,
         cycle=run['verification_cycle'])
@@ -976,6 +1017,7 @@ def _composition_parent(api,root,checkout,names,location,wanted,*,admission_gaps
 def run(api,root,names,selectors,out_name,*,mode='reuse',workers=3,batch=True,source_runs=(),new_cycle=None,cycle=None,
         retry_review=None,evidence_roots=(),stop_on_invalid_receipt=False,resume_from=None,resume_obligations=(),
         admission_gaps_only=False):
+    started=perf_counter()
     from skill_baseline_continuation import regression_control,regression_run,regression_status
     from skill_baseline_scheduler import ADMISSION_SUPPLEMENT, REUSE_RECEIPT_CHECK
     request=os.environ.pop(ADMISSION_SUPPLEMENT_OPTION,None)
@@ -1067,6 +1109,7 @@ def run(api,root,names,selectors,out_name,*,mode='reuse',workers=3,batch=True,so
     # The owner repeats Git, input, source-claim and lineage checks before IO.
     token=REUSE_RECEIPT_CHECK.set(check_receipt if stop_on_invalid_receipt else None)
     supplement_token=ADMISSION_SUPPLEMENT.set(supplemental)
+    native_start=perf_counter()
     try:
         regression_run(api,root,names,selectors,native.relative_to(root).as_posix(),
             workers=workers,batch=batch,new_cycle=new_cycle,existing_cycle=cycle,execution_policy=policy,
@@ -1076,9 +1119,14 @@ def run(api,root,names,selectors,out_name,*,mode='reuse',workers=3,batch=True,so
     finally:
         ADMISSION_SUPPLEMENT.reset(supplement_token)
         REUSE_RECEIPT_CHECK.reset(token)
+    readback_start=perf_counter()
     result=finish_run(api,root,out,proposed,checkout)
     if gap_report is None:return result
     saved=regression_status(api,root,run_location)
+    gap_report.setdefault('preflight_timings',{}).update(
+        before_native_owner_seconds=round(native_start-started,4),
+        native_owner_and_receipts_seconds=round(readback_start-native_start,4),
+        coordinator_readback_seconds=round(perf_counter()-readback_start,4))
     wanted=sorted(oid for gid in gap_report['selected_groups']
                   for oid in saved['plan']['physical_groups'][gid]['members'])
     gap_report['outcomes']={oid:{k:v for k,v in saved['claims'].get(oid,

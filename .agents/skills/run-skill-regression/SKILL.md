@@ -171,7 +171,11 @@ reported separately. A recorded resource lease conflict before dispatch does not
 stop independent work. A dispatched group must produce a passing, authenticated
 receipt before the next group starts. Read the `admission-gaps.json` sidecar
 after a dispatched batch, or the inline report when no group can be dispatched.
-A partial result does not publish admission.
+The report times parent binding, retained proof, and the scoped launch check.
+All eligible native groups are chosen together from that verified request. One
+worker keeps at most one receipt outstanding. If a checked source root changes
+during preflight, its ordinary proof checks run again. A partial result does
+not publish admission.
 
 Before formal admission materialization, review the completed candidate. Call
 `orchestrate-review --result <logs/orchestration-result.json> --review <logs/review.json>`.
