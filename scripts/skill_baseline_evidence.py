@@ -7,6 +7,7 @@ import hashlib,json,re
 SESSION='toolchain.frozen-regression-session.v2'
 CERTIFICATE='toolchain.frozen-regression-certificate.v2'
 _CANDIDATE_IDENTITIES=ContextVar('regression_candidate_identities',default=None)
+_RETAINED_CANDIDATE_VIEWS=ContextVar('regression_retained_candidate_views',default=None)
 
 
 @contextmanager
@@ -17,6 +18,16 @@ def candidate_identity_cache():
         yield
     finally:
         _CANDIDATE_IDENTITIES.reset(token)
+
+@contextmanager
+def retained_candidate_views(*, enabled=True):
+    """ADR-0041: private parsed views scoped to one retained-proof preflight."""
+    token=_RETAINED_CANDIDATE_VIEWS.set({} if enabled else None)
+    try:
+        yield
+    finally:
+        _RETAINED_CANDIDATE_VIEWS.reset(token)
+
 
 def target_cases(skill,target):
     values={key:value for key,value in skill['suite']['cases'].items()
@@ -88,20 +99,33 @@ def store_candidate(api,root,candidate):
     return {'path':logical,'sha256':digest,'candidate_sha256':api.digest(api.wire(candidate))}
 
 def read_candidate(api,root,reference):
+    return _read_candidate_view(api,root,reference,None)
+
+
+def _read_candidate_view(api,root,reference,views):
     expected='logs/frozen-regression-inputs/'+reference['sha256']+'.json'
     if reference['path']!=expected:api.fail('shared-candidate-location')
     raw=api._cleanup_io_path(api.path(root,expected),force=True).read_bytes()
     raw_identity=api.digest(raw)
     if raw_identity!=reference['sha256']:api.fail('shared-candidate-corrupt')
-    candidate=json.loads(raw)
-    identities=_CANDIDATE_IDENTITIES.get()
-    key=(id(api),raw_identity)
-    subject=identities.get(key) if identities is not None else None
-    if subject is None:
-        subject=api.digest(api.wire(candidate))
-        if identities is not None:identities[key]=subject
+    # Authenticate the current bytes on every read. Only parsing is shared.
+    location=(id(api),str(root),expected,raw_identity)
+    cached=views.get(location) if views is not None else None
+    if cached is not None:
+        candidate,subject=cached
+    else:
+        candidate=json.loads(raw)
+        identities=_CANDIDATE_IDENTITIES.get()
+        key=(id(api),raw_identity)
+        subject=identities.get(key) if identities is not None else None
+        if subject is None:
+            subject=api.digest(api.wire(candidate))
+            if identities is not None:identities[key]=subject
     if subject!=reference['candidate_sha256']:
         api.fail('shared-candidate-subject')
+    if views is not None and cached is None:
+        if len(views)>=2:views.pop(next(iter(views)))
+        views[location]=(candidate,subject)
     return candidate
 
 def read_session(api,root,path):
@@ -724,7 +748,10 @@ def verify_attempt(api, root, reference):
         api.fail('bridge-unversioned-physical-equivalence')
     if _id(api,value['groups'])!=value['binding'].get('group_contract_sha256'):
         api.fail('regression-original-input-binding')
-    origin=read_candidate(api,root,value['origin_candidate'])
+    views=_RETAINED_CANDIDATE_VIEWS.get()
+    # Only this inventory reader borrows the private parsed object.
+    origin=(read_candidate(api,root,value['origin_candidate']) if views is None
+            else _read_candidate_view(api,root,value['origin_candidate'],views))
     if value['origin_candidate']['candidate_sha256']!=value['binding']['candidate_sha256']:
         api.fail('regression-original-candidate')
     for old in value['groups'].values():

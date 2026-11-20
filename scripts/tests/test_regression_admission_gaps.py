@@ -455,3 +455,34 @@ def test_preview_uncertainty_falls_through(tmp_path, monkeypatch, change):
     monkeypatch.setattr(evidence, "input_contract", current_contract)
     monkeypatch.setattr(owner, "git_state", lambda *args, **kwargs: {})
     assert owner._admission_gap_preview(api, tmp_path, {}, ["vdd"], run, {}) is None
+
+
+
+def test_retained_candidate_view_rechecks_bytes_and_preserves_public_objects(tmp_path, monkeypatch):
+    """Repeated parsing is optional, while content and subject checks stay live."""
+    candidate = {"skills": {"vdd": {"suite": {"cases": {"tests/test_gap.py": "digest"}}}}}
+    ref = evidence.store_candidate(api, tmp_path, candidate)
+    parses = []
+    loads = evidence.json.loads
+
+    def count_parse(raw):
+        parses.append(raw)
+        return loads(raw)
+
+    monkeypatch.setattr(evidence.json, "loads", count_parse)
+    with evidence.retained_candidate_views():
+        views = evidence._RETAINED_CANDIDATE_VIEWS.get()
+        first = evidence._read_candidate_view(api, tmp_path, ref, views)
+        assert evidence._read_candidate_view(api, tmp_path, ref, views) is first
+        assert len(parses) == 1
+        public = evidence.read_candidate(api, tmp_path, ref)
+        public["skills"].clear()
+        assert first == candidate
+        with pytest.raises(ValueError, match="shared-candidate-subject"):
+            evidence._read_candidate_view(api, tmp_path, {**ref, "candidate_sha256": "wrong"}, views)
+        with evidence.retained_candidate_views(enabled=False):
+            assert evidence._RETAINED_CANDIDATE_VIEWS.get() is None
+        (tmp_path / ref["path"]).write_bytes(b"{}")
+        with pytest.raises(ValueError, match="shared-candidate-corrupt"):
+            evidence._read_candidate_view(api, tmp_path, ref, views)
+    assert evidence._RETAINED_CANDIDATE_VIEWS.get() is None

@@ -1003,7 +1003,8 @@ def validate_composition_retained(api,root,plan_,claims,origin,*,coalesce_extern
     for source in sorted(used):
         path=_evidence_root_path(api,root,str(source))
         if path!=source or git_state(api,source)!=states[source]:
-            return validate_composition_retained(api,root,plan_,claims,origin)
+            with evidence.retained_candidate_views(enabled=False):
+                return validate_composition_retained(api,root,plan_,claims,origin)
 
 
 def _composition_start(api,root,names,proposed,request):
@@ -1083,7 +1084,8 @@ def _composition_parent(api,root,checkout,names,location,wanted,*,admission_gaps
                 'retained_source_validation_seconds':0,
             }
             return proposed,destination,{'admission_gaps':preview}
-        validate_composition_retained(api,root,plan_,retained,origin,coalesce_external_checks=True)
+        with evidence.retained_candidate_views():
+            validate_composition_retained(api,root,plan_,retained,origin,coalesce_external_checks=True)
         selection_start=perf_counter()
         wanted,gap_report=_admission_gap_selection(api,root,names,run,retained)
         gap_report['preflight_timings']={
