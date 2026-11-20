@@ -1520,9 +1520,9 @@ def regression_run(api, root, names, selectors, out_name, *, resume_from=None, w
             for gid in pending:
                 try:
                     tid=groups[gid]['row']['target_id'];lineage=lineages[tid]
-                    scoped,scope_banks,unresolved=_logical_scope(api,root,lineage,api.digest(api.wire(enrolled)),
+                    scoped_attempts,scope_banks,unresolved=_logical_scope(api,root,lineage,api.digest(api.wire(enrolled)),
                         members=groups[gid]['members'] if cycle and cycle.get('budget_unit') else None)
-                    if len(scoped)>=MAX_ATTEMPTS:
+                    if len(scoped_attempts)>=MAX_ATTEMPTS:
                         raise _TargetBlocked('regression-retry-limit')
                     # Once created, the target's original bank survives aliases/candidates/batches.
                     key=(next((k for k in lineage['banks'] if k in scope_banks),None) if unresolved is not None else None)
