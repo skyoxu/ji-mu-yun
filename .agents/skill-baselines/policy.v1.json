@@ -20329,81 +20329,26 @@
           }
         ],
         "dependency_contract": {
-          "status": "complete",
+          "status": "unknown",
           "assertion_sources": [
             "scripts/sc/tests/test_skill_quality_package_b.py"
           ],
-          "implementation": [
-            "scripts/sc/validate_skill_quality.py",
-            "scripts/sc/skill_quality_examples.py"
-          ],
+          "implementation": [],
           "fixtures": [],
-          "configuration": [
-            "conftest.py"
-          ],
-          "data": [
-            "logs/package-b-rebuild-20261028/stage-vdd-plan-ready-003.zip",
-            "logs/package-b-rebuild-20261028/LIBRARY-STAGE003-DURABLE-RECEIPT.json",
-            "docs/workflows/inputs/package-b-rebuild-20261028-r2/requirements.md"
-          ],
+          "configuration": [],
+          "data": [],
           "resolution": [],
           "interpreter_plugins": [],
           "collector_rules": [
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "ADR-0041/0062: seal the original tracked receipt, exact archive it references and the current normative bytes directly compared by _persistent_input. Nothing is substituted.",
-          "dynamic_inputs": [
-            "logs/package-b-rebuild-20261028/stage-vdd-plan-ready-003.zip",
-            "logs/package-b-rebuild-20261028/LIBRARY-STAGE003-DURABLE-RECEIPT.json",
-            "docs/workflows/inputs/package-b-rebuild-20261028-r2/requirements.md"
-          ],
-          "namespace_roots": [
-            {
-              "path": ".",
-              "kind": "python",
-              "recursive": false
-            },
-            {
-              "path": "scripts",
-              "kind": "python",
-              "recursive": false
-            },
-            {
-              "path": "scripts/sc",
-              "kind": "python",
-              "recursive": false
-            },
-            {
-              "path": "scripts/sc/tests",
-              "kind": "python",
-              "recursive": false
-            }
-          ]
+          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
         },
         "environment_profile": {
-          "profile": "native-local-package-b-receipt.v1",
-          "status": "complete",
-          "distributions": [
-            "pytest",
-            "pluggy",
-            "colorama",
-            "iniconfig",
-            "packaging",
-            "pygments"
-          ],
-          "environment_keys": [
-            "JIMUYUN_RUN_LEGACY_WORKFLOW_TESTS",
-            "PYTHONDONTWRITEBYTECODE",
-            "PYTHONIOENCODING",
-            "PYTHONNOUSERSITE",
-            "PYTHONUTF8"
-          ],
-          "import_search_path": [
-            ".",
-            "scripts"
-          ],
-          "reason": "ADR-0041/0062: the selected case checks the original repository-owned local stage archive; no external Library API is called."
+          "profile": "existing-native-frozen-context",
+          "status": "unknown",
+          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
         },
         "resource_keys": [],
         "isolation": {
