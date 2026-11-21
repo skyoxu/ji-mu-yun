@@ -2462,6 +2462,7 @@ def main():
     parser.add_argument('--fresh-baseline', action='store_true', help='New run only: execute eligible targets now; resume inherits only this baseline completed proof.')
     parser.add_argument('--new-cycle', help='New run only: named independent bounded verification cycle; preserves all historical results and costs.')
     parser.add_argument('--mode', choices=['clean','fresh-shared','reuse'])
+    parser.add_argument('--prospective-parent', help='Bind one reviewed missing obligation to a sealed receipt successor.')
     parser.add_argument('--cycle', help='Continue one explicit existing cycle in new reuse mode; never reset its costs.')
     parser.add_argument('--source-run', action='append', help='Explicit terminal evidence source for reuse mode.')
     parser.add_argument('--evidence-root', action='append', type=Path, help='Original repository root of readonly registered historical evidence; reuse plan or run.')
@@ -2472,6 +2473,9 @@ def main():
         help='For clean or fresh-shared evidence collection, refuse incomplete input contracts before running tests.')
     args = parser.parse_args()
     try:
+        if args.prospective_parent and (args.action not in {'orchestrate-run','orchestrate-plan'}
+                or args.mode != 'reuse' or args.workers != 1 or not args.no_batch):
+            fail('regression-prospective-scope-mismatch')
         if args.admission_gaps_only and (args.action!='orchestrate-run' or args.mode!='reuse'
                 or not args.resume_from or args.resume_obligation or args.workers not in (None,1)):
             fail('regression-admission-gaps-requires-composition-parent')
@@ -2484,6 +2488,8 @@ def main():
                 or (args.mode or 'clean') not in {'clean','fresh-shared'} or args.interruption_recovery):
             fail('regression-composable-inputs-fresh-collection-only')
         composable={'require_composable_inputs':True} if args.require_composable_inputs else {}
+        if args.prospective_parent:
+            composable['prospective_parent'] = args.prospective_parent
         if args.interruption_recovery and (args.action!='orchestrate-run' or (args.mode or 'clean')!='clean'):
             fail('regression-interruption-recovery-clean-run-only')
         if args.evidence_root and (args.action not in {'orchestrate-plan','orchestrate-run'} or (args.mode or 'clean')!='reuse'):

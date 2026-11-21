@@ -7,6 +7,7 @@ import hashlib,json,re
 SESSION='toolchain.frozen-regression-session.v2'
 CERTIFICATE='toolchain.frozen-regression-certificate.v2'
 _CANDIDATE_IDENTITIES=ContextVar('regression_candidate_identities',default=None)
+PROSPECTIVE_INPUT = ContextVar('regression_prospective_input', default=None)
 _RETAINED_CANDIDATE_VIEWS=ContextVar('regression_retained_candidate_views',default=None)
 
 
@@ -560,7 +561,143 @@ def input_contract(api, root, row):
     if declaration.get('applicability') is not None:
         from skill_regression_applicability import observations
         result['applicability_observations']=observations(api,root,result,profile)
+    if 'prospective_declaration' in row:
+        result['prospective_declaration'] = row['prospective_declaration']
+        result['prospective_git_inputs'] = _observe_budget_replay(api, root, row)
     return result
+
+
+PROSPECTIVE_DECLARATION = 'prospective_declaration'
+BUDGET_REPLAY_SELECTOR = 'scripts/quick_dev/tests/test_approved_budget_replay.py'
+BUDGET_REPLAY_OBLIGATION = 'obligation-e5966ba921a184dffe2100a29b86bbb1d79d20f1102ce5c7ed427576b11558f2'
+BUDGET_REPLAY_COMMIT = '14d9476932eed2a5ac089f8045d5ec861701f5b6'
+BUDGET_REPLAY_PARENT_CONTRACT = '65803c14b49ccdfbd5986baad0363971ac1e78a01a51a2bacc6d8b8e7b0c2cee'
+BUDGET_REPLAY_NODES = [
+    "scripts/quick_dev/tests/test_approved_budget_replay.py::test_changed_owner_adapter_is_not_compatible",
+    "scripts/quick_dev/tests/test_approved_budget_replay.py::test_contract_reconstructs_only_pinned_adapter_and_preserves_extra_files",
+    "scripts/quick_dev/tests/test_approved_budget_replay.py::test_current_budget_proof_keeps_current_budget_identity",
+    "scripts/quick_dev/tests/test_approved_budget_replay.py::test_extra_semantic_change_rejects_instead_of_masking",
+    "scripts/quick_dev/tests/test_approved_budget_replay.py::test_malformed_or_forged_binding_rejects[bad0]",
+    "scripts/quick_dev/tests/test_approved_budget_replay.py::test_malformed_or_forged_binding_rejects[bad1]",
+    "scripts/quick_dev/tests/test_approved_budget_replay.py::test_malformed_or_forged_binding_rejects[bad2]",
+    "scripts/quick_dev/tests/test_approved_budget_replay.py::test_reads_original_bytes_only_inside_explicit_q8_context",
+    "scripts/quick_dev/tests/test_approved_budget_replay.py::test_unrelated_fixture_and_exception_cleanup_remain_strict"
+]
+# Each object was identified from materialize(), replay_budget_transition() and
+# the two fixed owner revisions. The parent expression must resolve at runtime.
+BUDGET_REPLAY_OBJECTS = {
+    "1b1bf3d8bb694c6f3932039118647a9eb59921ba:scripts/sc/skill_replay_runtime.py": [
+        "010e35b913b03ea163475f5fd1f56fc9934ac8d3",
+        "59b78931bba52c1a7bb22de1d9d5ca511ac3872477ac035a9fc4c1a162c67e91"
+    ],
+    "1b1bf3d8bb694c6f3932039118647a9eb59921ba:scripts/sc/tests/tc_d1_cer/conftest.py": [
+        "2eb33e285e9d6e5db4187690d27ee90c8fe85c18",
+        "d6c138d63ac497a41f61484e4abb62da6ac0487df8afd24ed2cc87c94279982a"
+    ],
+    "1b1bf3d8bb694c6f3932039118647a9eb59921ba^:scripts/sc/skill_replay_runtime.py": [
+        "e765b95277398af7453776c11817ea102e12ad4d",
+        "2e9b5846c3834651a23c9f801e9d19b323b576e139a94bce1024c5df244ad822"
+    ],
+    "1b1bf3d8bb694c6f3932039118647a9eb59921ba^:scripts/sc/tests/tc_d1_cer/conftest.py": [
+        "aeadbbc49b8e5f9909830b134e04ba97002bb867",
+        "17e663061a91d9c4579431301911da4e750047363dabb2342f60bd801728e30d"
+    ],
+    "1b1bf3d8bb694c6f3932039118647a9eb59921ba^:docs/adr/ADR-0058-toolchain-skill-replay-portability-and-evaluation-seeds.md": [
+        "a9b38543759df89ab67502fda01567707d921357",
+        "12871d598db76e8eadfb00ecabd368e164cc77338ef8266ed4be689d1dc8a31e"
+    ],
+    "c15c2839f1ccaa3e4e4ca0febd67f3b009aed3dd:.agents/skills/quick-dev-tdd-adapter/tools/behavior_routing.py": [
+        "bf0142bf2f54001fd7b74d19c32255a80123ab98",
+        "c5e6d9402e456866299c51be9f21d17c9f1a20c93dcdeb67459342994638750f"
+    ],
+    "c15c2839f1ccaa3e4e4ca0febd67f3b009aed3dd:.agents/skills/quick-dev-tdd-adapter/tools/coverage_predicates.py": [
+        "b9b324a685d4106360f42d52664db14841a9fb31",
+        "9e8c0343d5a15f51c1257d4f388633972484d0599efe5fc39ac80afaecb0fcc8"
+    ],
+    "5f0dd99c398a711c2d5f501756fca64a1a7cc44c:.agents/skills/quick-dev-tdd-adapter/tools/behavior_routing.py": [
+        "9880b7c4393cc283dfca94c30eaafbddfef2c0c9",
+        "ba2c3b3259bb052d5111231c4e79b5b22d72192b557da327f4e71554c3efcb2b"
+    ],
+    "5f0dd99c398a711c2d5f501756fca64a1a7cc44c:.agents/skills/quick-dev-tdd-adapter/tools/coverage_predicates.py": [
+        "036406009d8c31fecbc61bfc3dd0f05d40e64648",
+        "5738f983bfbc2d9f7a200b8614cfb942d995171597c46f18b9c16f4df922986f"
+    ]
+}
+BUDGET_REPLAY_ADR = 'docs/adr/ADR-0058-toolchain-skill-replay-portability-and-evaluation-seeds.md'
+BUDGET_REPLAY_TOOLS = '.agents/skills/quick-dev-tdd-adapter/tools'
+BUDGET_REPLAY_ADAPTER = 'scripts/quick_dev/approved_budget_replay.py'
+
+
+def budget_replay_row(api, row, binding):
+    if (row['selector'] != BUDGET_REPLAY_SELECTOR or [c['obligation_id'] for c in row['consumers']] != [BUDGET_REPLAY_OBLIGATION]
+            or binding['checkout'] != BUDGET_REPLAY_COMMIT or binding['obligation'] != BUDGET_REPLAY_OBLIGATION
+            or binding['original_contract'] != BUDGET_REPLAY_PARENT_CONTRACT):
+        api.fail('regression-prospective-scope-mismatch')
+    directories = [BUDGET_REPLAY_TOOLS, 'scripts/quick_dev', 'scripts/quick_dev/tests']
+    declarations = {
+        'status': 'complete', 'implementation': [BUDGET_REPLAY_ADAPTER, BUDGET_REPLAY_TOOLS + '/runtime_evidence.py'],
+        'fixtures': [BUDGET_REPLAY_SELECTOR], 'configuration': [], 'data': [BUDGET_REPLAY_ADR],
+        'dynamic_inputs': [BUDGET_REPLAY_ADAPTER, BUDGET_REPLAY_SELECTOR],
+        'namespace_roots': [{'path': d, 'recursive': False, 'kind': 'python'} for d in directories],
+        'services': [],
+    }
+    profile = {**row['environment_profile'], 'status': 'complete',
+               'executables': [{'name': 'git'}],
+               'environment_keys': ['PYTHONNOUSERSITE','PYTHONUTF8','PYTHONDONTWRITEBYTECODE'],
+               'distributions': ['pytest','pluggy','pygments','iniconfig','packaging','colorama']}
+    return {**row, PROSPECTIVE_DECLARATION: binding, 'dependency_contract': declarations, 'environment_profile': profile}
+
+
+def _observe_budget_replay(api, root, row):
+    import os
+    import shutil
+    from skill_regression_modes import _git, _git_blob
+    environment = native_environment(api, root, row['environment_profile'], os.environ)
+    environment['GIT_NO_LAZY_FETCH'] = '1'
+    git = shutil.which('git', path=environment.get('PATH'))
+    if not git:
+        api.fail('regression-prospective-git-missing')
+    if environment.get('PYTEST_DISABLE_PLUGIN_AUTOLOAD') != '1' or any(
+            environment.get(k) for k in ('PYTEST_ADDOPTS', 'PYTEST_PLUGINS')):
+        api.fail('regression-prospective-unreviewed-plugins')
+    if api.digest(api.path(root, BUDGET_REPLAY_ADR).read_bytes()) != 'ec8e23b87687dc692723c99e77e614962605e71028c7d0e3801b2c247a7233cf':
+        api.fail('regression-prospective-input-drift:' + BUDGET_REPLAY_ADR)
+    observations = {}
+    commits = {}
+    for expression, (oid, expected) in BUDGET_REPLAY_OBJECTS.items():
+        revision, path = expression.split(':', 1)
+        if revision not in commits:
+            proc = _git(git, root, environment, 'rev-parse', '--verify', revision+'^{commit}')
+            if proc.returncode:
+                api.fail('regression-prospective-git-revision:' + revision)
+            commits[revision] = proc.stdout.strip()
+        actual = _git_blob(api, git, root, environment, {'commit': commits[revision], 'path': path},
+                           stdout_limit=8 * 1024 * 1024)
+        if actual != {'object_id': oid, 'sha256': expected}:
+            api.fail('regression-prospective-input-drift:' + expression)
+        observations[expression] = {'commit': commits[revision], **actual}
+    return observations
+
+
+def budget_replay_binding(api, parent_ref, base_ref, state, checkout):
+    ob = state['plan']['obligations'].get(BUDGET_REPLAY_OBLIGATION)
+    if (checkout != BUDGET_REPLAY_COMMIT or not ob or not ob['required'] or ob['selector'] != BUDGET_REPLAY_SELECTOR
+            or ob['consumer'] != 'quick-dev' or BUDGET_REPLAY_OBLIGATION in state['claims']
+            or api.digest(api.wire(ob['input_contract'])) != BUDGET_REPLAY_PARENT_CONTRACT):
+        api.fail('regression-prospective-parent-mismatch')
+    return {'parent': parent_ref, 'base': base_ref, 'coverage': state['coverage_request_id'],
+            'candidate': state['candidate_ref'], 'checkout': checkout, 'obligation': BUDGET_REPLAY_OBLIGATION,
+            'original_contract': BUDGET_REPLAY_PARENT_CONTRACT,
+            'authority_sha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest()}
+
+
+def declared_rows(api, rows):
+    binding = PROSPECTIVE_INPUT.get()
+    if binding is None:
+        return rows
+    if len(rows) != 1:
+        api.fail('regression-prospective-scope-mismatch')
+    return [budget_replay_row(api,rows[0],binding)]
 
 
 def plan(api, root, names, selectors=None, *, workers=3, batch=True, execution_policy=None, verification_cycle=None,
@@ -579,9 +716,12 @@ def plan(api, root, names, selectors=None, *, workers=3, batch=True, execution_p
     requested = sorted(set(selectors)) if selectors is not None else sorted(r['selector'] for r in rows)
     unknown = sorted(set(requested)-{r['selector'] for r in rows})
     rows = [r for r in rows if r['selector'] in requested]
+    rows = declared_rows(api, rows)
     obligations, physical, rejections = {}, {}, []
     for row in rows:
         contract = input_contract(api,root,row)
+        if 'prospective_declaration' in row and not contract['complete']:
+            api.fail('regression-prospective-current-inputs-incomplete')
         buckets = {}
         for consumer in sorted(row['consumers'],key=lambda c:c['obligation_id']):
             oid = consumer['obligation_id']
@@ -910,6 +1050,10 @@ def claim(api, root, plan_, obligation, reference, *, fresh=False, current_run=N
         except (ValueError,OSError,KeyError,TypeError) as error:reasons.append(str(error))
     projected_consumer=None
     current=obligation['input_contract']
+    if old is not None and 'prospective_declaration' in old['row']:
+        if (old['members'] != [obligation['obligation_id']]
+                or current.get('prospective_declaration') != old['row']['prospective_declaration']):
+            api.fail('regression-prospective-source-scope')
     if live:
         group=next(g for g in plan_['physical_groups'].values() if obligation['obligation_id'] in g['members'])
         current=input_contract(api,root,group['row'])

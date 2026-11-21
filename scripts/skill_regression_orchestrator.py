@@ -13,7 +13,7 @@ import re
 import subprocess
 import sys
 from time import perf_counter
-from skill_baseline_evidence import candidate_identity_cache
+from skill_baseline_evidence import candidate_identity_cache, PROSPECTIVE_INPUT
 
 POLICY='toolchain.regression-orchestration.v1'
 PLAN='toolchain.regression-orchestration-plan.v1'
@@ -462,7 +462,50 @@ def _covers_prior_receipt(current, prior):
     return bool(earlier) and prior['phase_count'] == 3 * len(earlier) and earlier <= nodes
 
 
+def _prospective_entry(operation):
+    from functools import wraps
+    @wraps(operation)
+    def invoke(api, root, names, selectors=None, *args, prospective_parent=None, **options):
+        if prospective_parent is None:
+            return operation(api, root, names, selectors, *args, **options)
+        import skill_baseline_evidence as evidence
+        from skill_baseline_continuation import _reference
+        if (names != ['quick-dev'] or selectors != [evidence.BUDGET_REPLAY_SELECTOR] or options.get('mode') != 'reuse'
+                or options.get('workers') != 1 or options.get('batch') is not False
+                or not options.get('cycle') or any(options.get(k) for k in (
+                    'resume_from','resume_obligations','admission_gaps_only','new_cycle','retry_review'))):
+            api.fail('regression-prospective-scope-mismatch')
+        root = Path(root).resolve()
+        if operation.__name__ == 'run':
+            # The isolated reader may inspect another checkout, but it cannot
+            # assume that checkout's OS-authenticated native runner identity.
+            api._test_runner_preflight(root)
+        reference = _reference(api, root, api.path(root, prospective_parent))
+        state = read_receipt_successor(api, root, reference['path'])
+        checkout = git_state(api, root, require_clean=True)
+        record = _successor_record(api, root, reference['path'])
+        parent, _ = _sealed_composition_parent(api, root, record['parent'], checkout)
+        if evidence.read_candidate(api,root,state['candidate_ref']) != api.candidate(root,state['plan']['consumers']):
+            api.fail('regression-composition-candidate-drift')
+        if options['cycle'] != parent['verification_cycle']['id']:
+            api.fail('regression-prospective-cycle-mismatch')
+        binding = evidence.budget_replay_binding(api, reference, record['parent'], state, checkout['head'])
+        group = next(g for g in state['plan']['physical_groups'].values() if evidence.BUDGET_REPLAY_OBLIGATION in g['members'])
+        row = evidence.budget_replay_row(api, group['row'], binding)
+        collected = sorted(_collect_impact_nodes(api, root, evidence.BUDGET_REPLAY_SELECTOR, row['environment_profile']))
+        covered = {n for c in state['claims'].values() for n in c['nodes']}
+        if group['members'] != [evidence.BUDGET_REPLAY_OBLIGATION] or collected != evidence.BUDGET_REPLAY_NODES or covered.intersection(collected):
+            api.fail('regression-prospective-node-scope')
+        token = PROSPECTIVE_INPUT.set(binding)
+        try:
+            return operation(api, root, names, selectors, *args, **options)
+        finally:
+            PROSPECTIVE_INPUT.reset(token)
+    return invoke
+
+
 @candidate_identity_cache()
+@_prospective_entry
 def plan(api,root,names,selectors=None,*,mode='reuse',workers=3,batch=True,source_runs=(),cycle=None,evidence_roots=()):
     import skill_baseline_evidence as evidence
     checkout=git_state(api,root,require_clean=True)
@@ -1254,6 +1297,7 @@ def _composition_parent(api,root,checkout,names,location,wanted,*,admission_gaps
 
 
 @candidate_identity_cache()
+@_prospective_entry
 def run(api,root,names,selectors,out_name,*,mode='reuse',workers=3,batch=True,source_runs=(),new_cycle=None,cycle=None,
         retry_review=None,evidence_roots=(),stop_on_invalid_receipt=False,resume_from=None,resume_obligations=(),
         admission_gaps_only=False):
@@ -1306,6 +1350,8 @@ def run(api,root,names,selectors,out_name,*,mode='reuse',workers=3,batch=True,so
         if out.is_relative_to(root/COMPOSITION_GENERATIONS):
             api.fail('regression-composition-output-reserved')
     if proposed['coverage']['unknown_selectors']:api.fail('regression-orchestration-unknown-selectors')
+    if PROSPECTIVE_INPUT.get() and (proposed['reusable_claims'] or len(proposed['coverage']['physical_groups']) != 1):
+        api.fail('regression-prospective-requires-one-fresh-group')
     if start_request is not None:
         seed=_composition_start(api,root,names,proposed,json.loads(start_request))
     if retry_review:
@@ -1570,7 +1616,7 @@ def _verify_supplement_run_result(api, root, file, state):
     return result
 
 
-def _supplement_observation(api, root, location, oid, expected):
+def _supplement_observation(api, root, location, oid, expected, *, shared_group=None):
     """Read one native, owner-indexed observation without closing its lineage."""
     import skill_baseline_evidence as evidence
     from skill_baseline_continuation import (_bank_path, _cycle_resource_guard, _lineage, _lineage_path,
@@ -1582,7 +1628,12 @@ def _supplement_observation(api, root, location, oid, expected):
     if (state['state'] != 'terminal'
             or (expected == 'passed' and state['terminal_reason'] != 'completed')):
         api.fail('regression-supplement-run-not-terminal')
-    if expected == 'passed' and set(plan['obligations']) != {oid}:
+    members = shared_group['members'] if shared_group is not None else [oid]
+    if shared_group is not None and (expected != 'passed' or oid not in members
+            or plan['physical_groups'] != {shared_group['group_id']: shared_group}
+            or set(state['claims']) != set(members) or len(state['attempts']) != 1):
+        api.fail('regression-composition-independent-scope')
+    if expected == 'passed' and set(plan['obligations']) != set(members):
         api.fail('regression-supplement-current-scope')
     if oid not in plan['obligations']:
         api.fail('regression-supplement-obligation-mismatch')
@@ -1617,12 +1668,19 @@ def _supplement_observation(api, root, location, oid, expected):
             or binding['attempt_id'] != item['attempt_id']
             or native['origin_candidate'] != state['candidate_ref']):
         api.fail('regression-supplement-attempt-binding')
+    if shared_group is not None and (native['groups'] != plan['physical_groups']
+            or state['attempts'] != [reference]):
+        api.fail('regression-composition-shared-attempt-mismatch')
+    if shared_group is not None:
+        report = _read(api, root, native['artifacts']['case-report.json'])
+        if native['projections'][shared_group['group_id']]['nodes'] != report['selected']:
+            api.fail('regression-composition-shared-node-scope')
     groups = [g for g in native['groups'].values() if oid in g['members']]
     if len(groups) != 1:
         api.fail('regression-supplement-obligation-mismatch')
     group, = groups
     if (group['selector'] != selector or group['row']['target_id'] != target
-            or group['members'] != [oid] or not any(c['obligation_id'] == oid
+            or group['members'] != members or not any(c['obligation_id'] == oid
                 and c['consumer'] == obligation['consumer'] for c in group['row']['consumers'])):
         api.fail('regression-supplement-obligation-mismatch')
     actual = evidence.claim(api, root, plan, obligation, reference, current_run=origin,
@@ -2051,9 +2109,291 @@ def _impact_command(command, location):
     return 0 if impact['status']=='ready' else 1
 
 
+def _sealed_composition_parent(api, root, reference, checkout):
+    """Read a pinned batch-end result without allocating its next generation."""
+    from skill_baseline_continuation import _run_read
+    parent = _run_read(api, root, reference=reference)
+    location = reference['path']
+    file = api.path(root, location)
+    plan = parent['plan']
+    result = _verify_supplement_run_result(api, root, file, parent)
+    origin = api.read_json(file.parent / 'run-origin.json')
+    if (parent['state'] != 'terminal' or parent['terminal_reason'] not in {'partial', 'pause'}
+            or result['status'] != 'partial' or result['git'] != checkout or result['mode'] != 'reuse'
+            or origin['candidate_sha256'] != parent['candidate_ref']['candidate_sha256']
+            or origin['run_id'] != parent['run_id'] or origin['coverage_request_id'] != plan['coverage_request_id']
+            or origin['verification_cycle'] != parent['verification_cycle']
+            or current_cycle(api, root, origin['verification_cycle']['id']) != origin['verification_cycle']
+            or api.current(root) != parent['predecessor']):
+        api.fail('regression-composition-parent-binding')
+    if api.digest(api.wire({k: v for k, v in plan.items() if k != 'coverage_request_id'})) != plan['coverage_request_id']:
+        api.fail('regression-composition-parent-binding')
+    entries, _, reader = _retained_preflight_inputs(api, root, parent, origin, result)
+    verify_composition_generation(api, root, location, parent, read_attempt=reader)
+    _composition_attempts(api, root, parent, location, read_attempt=reader)
+    passed = {oid for oid, item in parent['claims'].items() if item['evidence_state'] == 'passed'}
+    if set(entries) != passed or not passed <= plan['obligations'].keys():
+        api.fail('regression-composition-parent-unsealed-claims')
+    return parent, origin
+
+
+def _receipt_inputs(api, obligations, source_runs):
+    ids = [obligations] if isinstance(obligations, str) else list(obligations)
+    if not ids or len(set(ids)) != len(ids) or (len(ids) > 1 and len(source_runs) != 1):
+        api.fail('regression-composition-independent-scope')
+    return [(oid, path) for oid in ids for path in source_runs]
+
+
+def compose_receipts(api, root, parent_ref, oid, source_runs):
+    """Project one independent, settled obligation onto a sealed parent. Read only."""
+    root = Path(root).resolve()
+    checkout = git_state(api, root, require_clean=True)
+    parent, origin = _sealed_composition_parent(api, root, parent_ref, checkout)
+    additions, claims = _project_receipt_inputs(api, root, checkout, parent, origin,
+                                                _receipt_inputs(api, oid, source_runs))
+    return {'schema': 'toolchain.regression-composed-receipt-view.v1', 'parent': parent_ref,
+            'candidate_ref': parent['candidate_ref'], 'coverage_request_id': parent['plan']['coverage_request_id'],
+            'claims': claims, 'passed': sum(c['evidence_state'] == 'passed' for c in claims.values()),
+            'sources': additions, 'authorizes': []}
+
+
+def _prospective_projection(api, root, checkout, parent, record, oid, state):
+    """Verify a native pre-dispatch declaration against its actual predecessor."""
+    import skill_baseline_evidence as evidence
+    from skill_baseline_continuation import _reference
+    native_plan = state['plan']
+    if len(native_plan['physical_groups']) != 1:
+        api.fail('regression-prospective-source-scope')
+    group, = native_plan['physical_groups'].values()
+    binding = group['row'][evidence.PROSPECTIVE_DECLARATION]
+    previous = binding['parent']
+    if (not record or oid != evidence.BUDGET_REPLAY_OBLIGATION or not is_receipt_successor(previous['path'])
+            or previous != _reference(api,root,api.path(root,previous['path'])) or group['members'] != [oid]
+            or set(native_plan['obligations']) != {oid}):
+        api.fail('regression-prospective-source-scope')
+    prior = _successor_record(api,root,previous['path'])
+    if (prior['parent'] != record['parent'] or any(e['obligation']==oid for e in prior['sources'])
+            or not all(e in record['sources'] for e in prior['sources'])):
+        api.fail('regression-prospective-parent-mismatch')
+    base_group, = (g for g in parent['plan']['physical_groups'].values() if oid in g['members'])
+    if base_group['members'] != [oid] or oid in parent['claims'] and parent['claims'][oid]['evidence_state']=='passed':
+        api.fail('regression-prospective-source-scope')
+    original = {**parent, 'claims':{k:v for k,v in parent['claims'].items() if v['evidence_state']=='passed'},
+                'coverage_request_id':parent['plan']['coverage_request_id']}
+    expected = evidence.budget_replay_binding(api,previous,record['parent'],original,checkout['head'])
+    row = evidence.budget_replay_row(api,base_group['row'],expected)
+    contract = evidence.input_contract(api,root,row)
+    if (binding != expected or group['row'] != row or not contract['complete']
+            or group['input_contract'] != contract or native_plan['obligations'][oid] != {
+                **parent['plan']['obligations'][oid], 'input_contract':contract}
+            or sorted(state['claims'][oid]['nodes']) != evidence.BUDGET_REPLAY_NODES):
+        api.fail('regression-prospective-native-input-mismatch')
+    return native_plan
+
+
+def _project_receipt_inputs(api, root, checkout, parent, origin, inputs, *, successor_record=None):
+    import skill_baseline_evidence as evidence
+    from skill_baseline_continuation import _run_read
+    plan = parent['plan']
+    claims = parent['claims'].copy()
+    additions = []
+    verified_candidate = False
+    if not inputs:
+        api.fail('regression-composition-obligation-outside-parent')
+    for oid, location in inputs:
+        obligation = plan['obligations'].get(oid)
+        if not obligation or not obligation['required']:
+            api.fail('regression-composition-obligation-outside-parent')
+        groups = [g for g in plan['physical_groups'].values() if oid in g['members']]
+        if len(groups) != 1:
+            api.fail('regression-composition-independent-scope')
+        state = _run_read(api, root, location)
+        source_claim = state['claims'].get(oid, {})
+        verification_plan, verification_origin = plan, origin
+        if any('prospective_declaration' in g['row'] for g in state['plan']['physical_groups'].values()):
+            verification_plan = _prospective_projection(api,root,checkout,parent,successor_record,oid,state)
+            # Project against the actual native request carrying the new declaration.
+            # The original coverage ID and all original obligation contracts stay sealed.
+            verification_origin = None
+            obligation = verification_plan['obligations'][oid]
+            for producer,_ in readonly_evidence_roots(api,root,plan.get('reuse_evidence_roots',[])):
+                guard_related_root(api,root,producer,obligation,selected_source=root)
+        if (state['run_id'] == parent['run_id'] or state['verification_cycle'] != parent['verification_cycle']
+                or source_claim.get('input_contract_sha256') != api.digest(api.wire(obligation['input_contract']))):
+            api.fail('regression-composition-independent-cycle-or-input-mismatch')
+        if not verified_candidate:
+            if evidence.read_candidate(api, root, parent['candidate_ref']) != api.candidate(root, plan['consumers']):
+                api.fail('regression-composition-candidate-drift')
+            verified_candidate = True
+        group = groups[0]
+        if len(group['members']) > 1:
+            submitted = sorted(i for i, path in inputs if path == location)
+            if (submitted != sorted(group['members']) or not group['input_contract']['complete']
+                    or state['candidate_ref'] != parent['candidate_ref']):
+                api.fail('regression-composition-independent-scope')
+            source = _supplement_observation(api, root, location, oid, 'passed', shared_group=group)
+        else:
+            source = _supplement_observation(api, root, location, oid, 'passed')
+        identity = source['identity']
+        if (source['git'] != checkout or source['run_id'] != state['run_id']
+                or source['cycle'] != parent['verification_cycle'] or source['attempt'] != source_claim['attempt']
+                or source['input_contract_sha256'] != source_claim['input_contract_sha256']
+                or identity['actual_owner'] != groups[0]['row']['actual_owner']
+                or any(identity[k] != obligation[k] for k in ('obligation_id', 'target_id', 'consumer', 'selector'))):
+            api.fail('regression-composition-independent-candidate-or-scope')
+        reference = source['attempt']
+        item = evidence.claim(api, root, verification_plan, obligation, reference, current_run=verification_origin, live=False)
+        if (item['evidence_state'] != 'passed' or item['origin'] != 'reused'
+                or item['nodes'] != source_claim['nodes'] or item['phase_count'] != source_claim['phase_count']):
+            api.fail('regression-composition-independent-coverage')
+        validate_composition_retained(api, root, verification_plan, {oid: item}, verification_origin)
+        previous = claims.get(oid)
+        if previous is not None and (previous['evidence_state'] != 'passed' or previous['attempt'] != reference):
+            api.fail('regression-composition-existing-claim-conflict')
+        if previous is None:
+            claims[oid] = item
+        additions.append({'obligation': oid, 'run': location, 'attempt': reference, 'added': int(previous is None)})
+        if verification_plan is not plan:
+            additions[-1]['prospective_coverage_request_id'] = verification_plan['coverage_request_id']
+    return additions, claims
+
+
+RECEIPT_SUCCESSORS = 'logs/skill-regression-receipt-successors'
+RECEIPT_SUCCESSOR = 'toolchain.regression-receipt-successor.v1'
+
+
+def is_receipt_successor(location):
+    return bool(isinstance(location, str) and re.fullmatch(
+        RECEIPT_SUCCESSORS + r'/[0-9a-f]{64}/successor\.json', location))
+
+
+def _successor_record(api, root, location):
+    if not is_receipt_successor(location):
+        api.fail('regression-receipt-successor-location')
+    record = api.read_json(api.path(root, location))
+    if (record.get('schema') != RECEIPT_SUCCESSOR or set(record) != {'schema','parent','sources'}
+            or api.digest(api.wire(record)) != location.split('/')[-2]
+            or is_receipt_successor(record['parent']['path'])):
+        api.fail('regression-receipt-successor-binding')
+    return record
+
+
+def _evaluate_successor(api, root, record):
+    from skill_baseline_continuation import _reference
+    checkout = git_state(api, root, require_clean=True)
+    base = record['parent']
+    parent, origin = _sealed_composition_parent(api, root, base, checkout)
+    inputs = []
+    for entry in record['sources']:
+        run = entry['source']
+        if run != _reference(api, root, api.path(root, run['path'])):
+            api.fail('regression-receipt-source-changed')
+        inputs.append((entry['obligation'], run['path']))
+    if inputs != sorted(set(inputs)) or len({oid for oid, _ in inputs}) != len(inputs):
+        api.fail('regression-receipt-successor-duplicate')
+    additions, claims = _project_receipt_inputs(api, root, checkout, parent, origin, inputs, successor_record=record)
+    if any(entry['attempt'] != added['attempt'] or not added['added']
+           for entry, added in zip(record['sources'], additions)):
+        api.fail('regression-receipt-successor-delta')
+    # The single-selector pilot can only add disjoint coverage. Repeat the
+    # pre-dispatch intersection check against the independently verified claims.
+    for pilot_oid in (a['obligation'] for a in additions if 'prospective_coverage_request_id' in a):
+        protected = {node for key, claim in claims.items() if key != pilot_oid for node in claim['nodes']}
+        if protected.intersection(claims[pilot_oid]['nodes']):
+            api.fail('regression-prospective-node-scope')
+    required = {oid for oid, ob in parent['plan']['obligations'].items() if ob['required']}
+    missing = sorted(oid for oid in required if claims.get(oid, {}).get('evidence_state') != 'passed')
+    return {'schema': RECEIPT_SUCCESSOR, 'parent': base, 'candidate_ref': parent['candidate_ref'],
+            'predecessor': parent['predecessor'], 'plan': parent['plan'], 'claims': claims,
+            'coverage_request_id': origin['coverage_request_id'], 'sources': record['sources'],
+            'passed': len(required) - len(missing), 'required': len(required), 'missing': missing,
+            'qualification': 'incomplete' if missing else 'ready-for-review', 'authorizes': []}
+
+
+def read_receipt_successor(api, root, location):
+    return _evaluate_successor(api, root, _successor_record(api, root, location))
+
+
+def save_receipt_successor(api, root, parent_ref, oid, source_runs):
+    """Seal references only. Reopening the record repeats the native proof checks."""
+    import tempfile
+    from skill_baseline_continuation import _reference
+    root = Path(root).resolve()
+    original = parent_ref
+    sources = {}
+    if is_receipt_successor(parent_ref['path']):
+        if _reference(api, root, api.path(root, parent_ref['path'])) != parent_ref:
+            api.fail('regression-receipt-successor-binding')
+        prior = _successor_record(api, root, parent_ref['path'])
+        original = prior['parent']
+        sources = {entry['obligation']:entry for entry in prior['sources']}
+    from skill_baseline_continuation import _run_read
+    for member, path in _receipt_inputs(api, oid, source_runs):
+        run = _reference(api, root, api.path(root, path))
+        state = _run_read(api, root, reference=run)
+        entry = {'obligation':member, 'source':run, 'attempt':state['claims'][member]['attempt']}
+        if member in sources and sources[member] != entry:
+            api.fail('regression-composition-existing-claim-conflict')
+        sources[member] = entry
+    record = {'schema':RECEIPT_SUCCESSOR, 'parent':original,
+              'sources':[sources[key] for key in sorted(sources)]}
+    state = _evaluate_successor(api, root, record)
+    location = RECEIPT_SUCCESSORS + '/' + api.digest(api.wire(record)) + '/successor.json'
+    destination = api.path(root, location, exists=False).parent
+    result = api.read_json(api.path(root, original['path']).parent.parent / 'orchestration-result.json')
+    descriptor = {'schema':RESULT, 'mode':'reuse', 'git':result['git'], 'plan_id':result['plan_id'],
+                  'run':location, 'status':'partial' if state['missing'] else 'review-required', 'authorizes':[]}
+    files = {'successor.json':api.wire(record), 'orchestration-result.json':api.wire(descriptor)}
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    if not destination.exists():
+        with tempfile.TemporaryDirectory(dir=destination.parent) as temp:
+            staged = Path(temp) / 'sealed'
+            staged.mkdir()
+            for name, raw in files.items():
+                with (staged / name).open('xb') as stream:
+                    stream.write(raw)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+            try:
+                staged.rename(destination)
+            except OSError:
+                if not destination.is_dir():
+                    raise
+    for name, raw in files.items():
+        file = api.path(root, (destination / name).relative_to(root).as_posix())
+        if file.read_bytes() != raw:
+            api.fail('regression-receipt-successor-conflict')
+    return {'status':'sealed-successor', 'run':_reference(api, root, destination/'successor.json'),
+            'result':_reference(api, root, destination/'orchestration-result.json'),
+            'passed':state['passed'], 'required':state['required'], 'authorizes':[]}
+
+
+def _compose_receipt_command(argv):
+    import argparse
+    import skill_baseline as api
+    parser = argparse.ArgumentParser(allow_abbrev=False)
+    parser.add_argument('--root', type=Path, required=True)
+    parser.add_argument('--parent-run', required=True)
+    parser.add_argument('--parent-sha256', required=True)
+    parser.add_argument('--obligation', required=True, action='append')
+    parser.add_argument('--source-run', action='append', required=True)
+    parser.add_argument('--save-successor', action='store_true')
+    options = parser.parse_args(argv)
+    parent = {'path': options.parent_run, 'sha256': options.parent_sha256}
+    try:
+        operation = save_receipt_successor if options.save_successor else compose_receipts
+        value = operation(api, options.root, parent, options.obligation, options.source_run)
+    except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError) as error:
+        print(json.dumps({'status': 'blocked', 'reason': str(error), 'authorizes': []}))
+        return 1
+    print(json.dumps(value, ensure_ascii=True, sort_keys=True))
+    return 0
+
+
 def main():
     # Retain canonical owner ancestry and Python options in a standalone call.
     argv=sys.argv[1:]
+    if argv and argv[0]=='compose-receipt':return _compose_receipt_command(argv[1:])
     if argv and argv[0]=='verify-supplement':return _supplement_command(argv[1:])
     if not argv or argv[0] not in {'plan','run','review'}:raise SystemExit('Use plan, run, review or verify-supplement')
     impact=None

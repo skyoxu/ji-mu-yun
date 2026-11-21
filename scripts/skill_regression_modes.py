@@ -104,7 +104,20 @@ def review(api,root,result_location,review_location):
     root=Path(root).resolve();file=api.path(root,result_location)
     value=api.read_json(file);assessment=api.read_json(api.path(root,review_location))
     if not isinstance(value,dict) or value.get('schema')!=RESULT:api.fail('regression-orchestration-result-schema')
-    with api._cleanup_io_path(file.parent/'orchestration-plan.json',force=True).open('rb') as stream:
+    successor = isinstance(value.get('run'), str) and value['run'].startswith('logs/skill-regression-receipt-successors/')
+    if successor:
+        state = regression_status(api,root,value['run'])
+        native = api.path(root,state['parent']['path']).parent
+        parent_result = api.read_json(native.parent / 'orchestration-result.json')
+        expected = {'schema':RESULT, 'mode':'reuse', 'git':parent_result['git'], 'plan_id':parent_result['plan_id'],
+                    'run':value['run'], 'status':'partial' if state['missing'] else 'review-required', 'authorizes':[]}
+        if value != expected or file != api.path(root,value['run']).parent/'orchestration-result.json':
+            api.fail('regression-receipt-successor-result-binding')
+        plan_file = native.parent / 'orchestration-plan.json'
+    else:
+        plan_file = file.parent/'orchestration-plan.json'
+        native = api.path(root,value['run']).parent
+    with api._cleanup_io_path(plan_file,force=True).open('rb') as stream:
         raw=stream.read(64*1024*1024+1)
     if len(raw)>64*1024*1024:api.fail('regression-orchestration-plan-oversized')
     proposed=json.loads(raw)
@@ -123,17 +136,20 @@ def review(api,root,result_location,review_location):
             or not isinstance(assessment.get('rationale'),str) or not assessment['rationale'].strip()):
         api.fail('regression-orchestration-review-binding')
     if git_state(api,root,require_clean=value['mode']=='reuse')!=value['git']:api.fail('regression-orchestration-checkout-changed')
-    state=regression_status(api,root,value['run'])
-    if state['state']!='terminal' or state['terminal_reason']!='completed':api.fail('regression-candidate-not-completed')
+    if successor:
+        if state['missing']:api.fail('regression-candidate-not-completed')
+    else:
+        state=regression_status(api,root,value['run'])
+        if state['state']!='terminal' or state['terminal_reason']!='completed':api.fail('regression-candidate-not-completed')
     if state['plan']!=proposed['coverage']:api.fail('regression-orchestration-plan-binding')
-    if value['mode']=='reuse':
+    if value['mode']=='reuse' and not successor:
         from skill_regression_orchestrator import verify_composition_generation
         verify_composition_generation(api,root,value['run'],state)
     enrolled=evidence.read_candidate(api,root,state['candidate_ref'])
     if enrolled!=api.candidate(root,list(enrolled['skills'])):api.fail('regression-orchestration-current-candidate')
     if assessment.get('obligations')!=sorted(state['plan']['obligations']):api.fail('regression-orchestration-review-coverage')
-    origin=api.read_json(api.path(root,value['run']).parent/'run-origin.json')
-    if (origin.get('run_id')!=state['run_id'] or origin.get('coverage_request_id')!=state['plan']['coverage_request_id']
+    origin=api.read_json(native/'run-origin.json')
+    if ((not successor and origin.get('run_id')!=state['run_id']) or origin.get('coverage_request_id')!=state['plan']['coverage_request_id']
             or state['plan']['coverage_request_id']!=api.digest(api.wire({k:v for k,v in state['plan'].items() if k!='coverage_request_id'}))):
         api.fail('regression-orchestration-plan-binding')
     for oid,obligation in state['plan']['obligations'].items():
@@ -155,6 +171,16 @@ def review(api,root,result_location,review_location):
 MATERIALIZATION='toolchain.reviewed-regression-materialization.v1'
 
 
+def _materialization_input(api, root, reference):
+    from skill_baseline_continuation import _reference, _run_read, regression_status
+    file = api.path(root, reference['path'])
+    if reference['path'].startswith('logs/skill-regression-receipt-successors/'):
+        if reference != _reference(api,root,file):api.fail('regression-materialization-run-binding')
+        state = regression_status(api,root,reference['path'])
+        return state, api.path(root,state['parent']['path']).parent
+    return _run_read(api,root,reference=reference), file.parent
+
+
 def verify_materialization(api,root,measured):
     """ADR-0041: review provenance is rechecked by the existing admit entry."""
     from skill_baseline_continuation import _read, _run_read
@@ -163,11 +189,11 @@ def verify_materialization(api,root,measured):
             or binding.get('schema')!=MATERIALIZATION or binding.get('authorizes')!=[]):
         api.fail('regression-materialization-binding')
     result=_read(api,root,binding['result']);_read(api,root,binding['review'])
-    state=_run_read(api,root,reference=binding['run'])
+    state,native=_materialization_input(api,root,binding['run'])
     if result.get('run')!=binding['run']['path']:api.fail('regression-materialization-run-binding')
     review(api,root,binding['result']['path'],binding['review']['path'])
     from skill_baseline_continuation import _reference
-    origin=_reference(api,root,api.path(root,binding['run']['path']).parent/'run-origin.json')
+    origin=_reference(api,root,native/'run-origin.json')
     coverage=measured.get('coverage',{})
     required={k:v for k,v in state['claims'].items() if state['plan']['obligations'][k]['required']}
     if (coverage.get('reviewed_materialization')!=binding
@@ -192,7 +218,7 @@ def materialize(api,root,result_location,review_location,output,*,bootstrap=Fals
         references[key]=_reference(api,root,file)
     result=_read(api,root,references['result'])
     references['run']=_reference(api,root,api.path(root,result['run']))
-    state=_run_read(api,root,reference=references['run'])
+    state,native=_materialization_input(api,root,references['run'])
     review(api,root,result_location,review_location)
     if state['plan'].get('execution_policy',{}).get('mode') not in FRESH_MODES|{'reuse'}:
         api.fail('regression-materialization-mode')
@@ -208,7 +234,6 @@ def materialize(api,root,result_location,review_location,output,*,bootstrap=Fals
         if not set(enrolled['skills'])<=set(pointer.get('platforms',{}).get(api.platform_key(),{})):
             api.fail('measurement-platform-baseline-missing')
         history=None
-    native=api.path(root,result['run']).parent
     measured=_ready_measurement(api,root,native,enrolled,pointer,state['plan'],state['claims'])
     if measured is None:api.fail('regression-materialization-incomplete-coverage')
     measured.update(bootstrap=bootstrap,history=history,
@@ -404,11 +429,11 @@ def _git_spec(api,root,value):
         or not re.fullmatch(r'(?:[0-9a-f]{40}|[0-9a-f]{64})',expected)):api.fail('regression-preflight-git-reference-input')
     return {'ref':value['ref'],'path':path,'expected_tree':expected}
 
-def _git(git,root,environment,*args,input_data=None,binary=False):
+def _git(git,root,environment,*args,input_data=None,binary=False,stdout_limit=None):
     return _capture([git,'--no-optional-locks','-c','safe.directory='+str(root),'-C',str(root),*args],
-        root,environment,input_data=input_data,binary=binary)
+        root,environment,input_data=input_data,binary=binary,stdout_limit=stdout_limit)
 
-def _git_blob(api,git,root,environment,spec):
+def _git_blob(api,git,root,environment,spec,*,stdout_limit=None):
     """Resolve the actual blob and require its bytes to be locally available."""
     if not git:return None
     commit=spec['commit'];revision=commit+':'+spec['path']
@@ -422,7 +447,7 @@ def _git_blob(api,git,root,environment,spec):
     if not match:return None
     # Record what the native `git show` actually reads, including a local
     # replacement of the named blob, without logging its bytes.
-    contents=_git(git,root,environment,'show',revision,binary=True)
+    contents=_git(git,root,environment,'show',revision,binary=True,stdout_limit=stdout_limit)
     return {'object_id':match.group(1),'sha256':api.digest(contents.stdout)} if not contents.returncode else None
 
 def _git_history_ledger(api, git, root, environment):
@@ -523,6 +548,8 @@ def inspect(api,root,names,selectors,*,prepare_git_from=None):
     from skill_baseline_evidence import catalog_rows,native_environment
     root=Path(root).resolve();selected=set(selectors or [])
     rows=[r for r in catalog_rows(api,root,names) if not selected or r['selector'] in selected]
+    from skill_baseline_evidence import declared_rows
+    rows=declared_rows(api,rows)
     report={'schema':SCHEMA,'status':'ready','selectors':sorted(r['selector'] for r in rows),'checks':[],
         'issues':[],'prepared_refs':[],'unknown_reuse_contracts':sum(r.get('dependency_contract',{}).get('status')!='complete' for r in rows),'authorizes':[]}
     def issue(selector,cause,detail):report['issues'].append({'selector':selector,'cause':cause,'detail':detail})

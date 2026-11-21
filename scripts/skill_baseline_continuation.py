@@ -1161,6 +1161,9 @@ def _run_read(api,root,location=None,*,reference=None):
 
 
 def regression_status(api, root, location):
+    if isinstance(location, str) and location.startswith('logs/skill-regression-receipt-successors/'):
+        from skill_regression_orchestrator import read_receipt_successor
+        return read_receipt_successor(api, Path(root).resolve(), location)
     return _run_read(api,root,location)
 
 
