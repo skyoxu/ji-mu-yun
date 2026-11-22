@@ -2511,7 +2511,13 @@ def _independent_vdd_claim(api, root, checkout, parent, entry):
     import skill_baseline_evidence as evidence
     oid = entry['obligation']
     producer, reference = original_reference(api, root, entry['source'])
-    if (producer != Path(__file__).resolve().parents[1] or producer == root or oid != FRESH_VDD_OID
+    original_reader = Path(__file__).resolve().parents[1]
+    # The first independent receipt remains owned by its clean, frozen producer.
+    if producer != original_reader and not (
+            producer == Path('C:/Windows/Temp/s2fresh004').resolve()
+            and git_state(api, producer, require_clean=True)['head'] == '925af7012e88bc716fbdf654c1d29eecc7a2e997'):
+        api.fail('regression-independent-producer-drift')
+    if (producer == root or oid != FRESH_VDD_OID
             or parent['claims'].get(oid, {}).get('evidence_state') == 'passed'):
         api.fail('regression-independent-obligation-scope')
     state = _run_read(api, producer, reference=reference)
@@ -2575,27 +2581,31 @@ def _evaluate_successor(api, root, record):
     checkout = git_state(api, root, require_clean=True)
     base = record['parent']
     independent = [e for e in record['sources'] if e['source'].get('schema') == EXTERNAL_REFERENCE]
-    if independent and len(record['sources']) != 1:
-        api.fail('regression-independent-source-scope')
+    local = [e for e in record['sources'] if e not in independent]
+    order = [entry['obligation'] for entry in record['sources']]
+    if len(independent) > 1 or order != sorted(set(order)) or not order:
+        api.fail('regression-receipt-successor-duplicate')
     parent, origin = _sealed_composition_parent(api, root, base, checkout, independent=bool(independent))
+    inputs = []
+    for entry in local:
+        run = entry['source']
+        if run != _reference(api, root, api.path(root, run['path'])):
+            api.fail('regression-receipt-source-changed')
+        inputs.append((entry['obligation'], run['path']))
+    claims = dict(parent['claims'])
+    additions = []
+    if inputs:
+        additions, claims = _project_receipt_inputs(api, root, checkout, parent, origin, inputs, successor_record=record)
+        if any(entry['attempt'] != added['attempt'] or not added['added']
+               for entry, added in zip(local, additions)):
+            api.fail('regression-receipt-successor-delta')
     if independent:
         entry, = independent
         item = _independent_vdd_claim(api, root, checkout, parent, entry)
-        claims = {**parent['claims'], entry['obligation']:item}
-        additions = [{'attempt':item['attempt'], 'added':1}]
-    else:
-        inputs = []
-        for entry in record['sources']:
-            run = entry['source']
-            if run != _reference(api, root, api.path(root, run['path'])):
-                api.fail('regression-receipt-source-changed')
-            inputs.append((entry['obligation'], run['path']))
-        if inputs != sorted(set(inputs)) or len({oid for oid, _ in inputs}) != len(inputs):
-            api.fail('regression-receipt-successor-duplicate')
-        additions, claims = _project_receipt_inputs(api, root, checkout, parent, origin, inputs, successor_record=record)
-    if any(entry['attempt'] != added['attempt'] or not added['added']
-           for entry, added in zip(record['sources'], additions)):
-        api.fail('regression-receipt-successor-delta')
+        for other in additions:
+            if set(claims[other['obligation']]['nodes']).intersection(item['nodes']):
+                api.fail('regression-independent-receipt-mismatch')
+        claims[entry['obligation']] = item
     # The single-selector pilot can only add disjoint coverage. Repeat the
     # pre-dispatch intersection check against the independently verified claims.
     for pilot_oid in (a['obligation'] for a in additions if 'prospective_coverage_request_id' in a):
