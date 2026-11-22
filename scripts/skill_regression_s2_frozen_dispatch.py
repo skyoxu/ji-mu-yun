@@ -30,7 +30,7 @@ def guard_sources(api, root, parent, group):
     for member in group["members"]:
         obligation=parent["plan"]["obligations"][member]
         orch.guard_reuse_history(api,root,obligation)
-        for source,_ in orch.readonly_evidence_roots(api,root,parent["plan"]["reuse_evidence_roots"]):
+        for source,_ in orch.readonly_evidence_roots(api,root,parent["plan"].get("reuse_evidence_roots",[])):
             orch.guard_related_root(api,root,source,obligation)
 
 
@@ -78,7 +78,7 @@ def select_one(api, root, reference, selector):
         api.fail(gap["blocked_groups"].get(group["group_id"],{}).get("reason","regression-released-native-scope"))
     guard_sources(api,root,parent,group)
     proposed=orch.plan(api,root,parent["plan"]["consumers"],[selector],mode="reuse",workers=1,batch=False,
-                       cycle=parent["verification_cycle"]["id"],evidence_roots=parent["plan"]["reuse_evidence_roots"])
+                       cycle=parent["verification_cycle"]["id"],evidence_roots=parent["plan"].get("reuse_evidence_roots",[]))
     if (set(proposed["actions"])!=set(group["members"])
             or any(a["action"]!="execute" for a in proposed["actions"].values())):
         api.fail("regression-released-native-not-dispatchable")
