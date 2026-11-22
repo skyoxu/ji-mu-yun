@@ -1845,7 +1845,7 @@ def _write_ready_measurement(api,root,out,enrolled,pointer,plan_,claims):
     if measured is not None and not (out/'measurement.json').exists():api.atomic(out/'measurement.json',measured)
 
 
-def _ready_measurement(api,root,out,enrolled,pointer,plan_,claims):
+def _ready_measurement(api,root,out,enrolled,pointer,plan_,claims,*,receipt_successor=None):
     """ADR-0041: assemble verified coverage without publication or execution."""
     if plan_['unknown_selectors']:return
     required={k:v for k,v in claims.items() if plan_['obligations'][k]['required']}
@@ -1855,6 +1855,8 @@ def _ready_measurement(api,root,out,enrolled,pointer,plan_,claims):
         'run_origin':origin,'policy':api.policy(root),'claims':required,
         'lineages':{tid:_lineage(api,root,tid,cycle) for tid in {o['target_id'] for o in plan_['obligations'].values() if o['required']}},
         'authorizes':[]}
+    if receipt_successor is not None:
+        coverage['receipt_successor']=receipt_successor
     domain=evidence.required_targets(api,root,enrolled,coverage['policy'])
     all_targets={(n,t) for n,targets in domain.items() for t in targets}
     scoped={(o['consumer'],o['selector']) for o in plan_['obligations'].values() if o['required']}

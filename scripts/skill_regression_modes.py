@@ -198,6 +198,7 @@ def verify_materialization(api,root,measured):
     coverage=measured.get('coverage',{})
     required={k:v for k,v in state['claims'].items() if state['plan']['obligations'][k]['required']}
     if (coverage.get('reviewed_materialization')!=binding
+            or ('receipt_successor' in coverage and coverage['receipt_successor'] != binding['run'])
             or coverage.get('plan')!=state['plan'] or coverage.get('claims')!=required
             or coverage.get('run_origin')!=origin or measured.get('predecessor')!=state['predecessor']):
         api.fail('regression-materialization-coverage-binding')
@@ -235,7 +236,11 @@ def materialize(api,root,result_location,review_location,output,*,bootstrap=Fals
         if not set(enrolled['skills'])<=set(pointer.get('platforms',{}).get(api.platform_key(),{})):
             api.fail('measurement-platform-baseline-missing')
         history=None
-    measured=_ready_measurement(api,root,native,enrolled,pointer,state['plan'],state['claims'])
+    from skill_regression_orchestrator import FRESH_VDD_OID, EXTERNAL_REFERENCE, RECEIPT_SUCCESSOR
+    independent = state.get('claims',{}).get(FRESH_VDD_OID,{}).get('attempt',{})
+    successor = (references['run'] if state.get('schema') == RECEIPT_SUCCESSOR
+                 and independent.get('schema') == EXTERNAL_REFERENCE else None)
+    measured=_ready_measurement(api,root,native,enrolled,pointer,state['plan'],state['claims'],receipt_successor=successor)
     if measured is None:api.fail('regression-materialization-incomplete-coverage')
     measured.update(bootstrap=bootstrap,history=history,
         reviewed_materialization={'schema':MATERIALIZATION,**references,'authorizes':[]})

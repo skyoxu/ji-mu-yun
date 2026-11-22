@@ -1187,6 +1187,7 @@ def verify_coverage(api, root, value, enrolled, *, live=True):
         api.fail('regression-adopted-lineage-scope')
     cycle=current_run.get('verification_cycle')
     composed=plan_.get('execution_policy',{}).get('mode')=='reuse'
+    from skill_regression_orchestrator import FRESH_VDD_OID, EXTERNAL_REFERENCE, independent_materialized_claim
     for oid,item in value['claims'].items():
         if oid in adopted or (live and composed) or adopted:
             alternate=False
@@ -1195,7 +1196,11 @@ def verify_coverage(api, root, value, enrolled, *, live=True):
                 alternate=source is not None and source!=cycle
             if alternate!=(oid in adopted) or (oid in adopted and not isinstance(adopted[oid],dict)):
                 api.fail('regression-adopted-lineage-scope')
-        actual=claim(api,root,plan_,obligations[oid],item['attempt'],current_run=current_run,live=live)
+        if (value.get('receipt_successor') and oid == FRESH_VDD_OID
+                and item['attempt'].get('schema') == EXTERNAL_REFERENCE and not obligations[oid]['input_contract']['complete']):
+            actual=independent_materialized_claim(api,root,value,current_run,oid,item)
+        else:
+            actual=claim(api,root,plan_,obligations[oid],item['attempt'],current_run=current_run,live=live)
         if actual!=item or actual['evidence_state']!='passed':api.fail('regression-claim-invalid:'+oid)
         from skill_baseline_continuation import verify_lineage_claim
         verify_lineage_claim(api,root,obligations[oid],item,live=live,

@@ -2280,6 +2280,8 @@ def _impact_command(command, location):
 
 
 FRESH_VDD_PARENT = '860a367822ed263b520b78fd843b2de04e78de5ec70ac4fdd09a5ebb15092a90'
+FRESH_VDD_PRODUCER = Path('C:/Windows/Temp/s2fresh004')
+FRESH_VDD_HEAD = '925af7012e88bc716fbdf654c1d29eecc7a2e997'
 FRESH_VDD_OID = 'obligation-29eaade0724e800d51e722fba7a38c587034dc05ac64c3b78dc7559e3321d59d'
 FRESH_VDD_SELECTOR = '.agents/skills/vdd-execution-plan/scripts/tests/test_v1_classification_repair.py'
 
@@ -2514,8 +2516,8 @@ def _independent_vdd_claim(api, root, checkout, parent, entry):
     original_reader = Path(__file__).resolve().parents[1]
     # The first independent receipt remains owned by its clean, frozen producer.
     if producer != original_reader and not (
-            producer == Path('C:/Windows/Temp/s2fresh004').resolve()
-            and git_state(api, producer, require_clean=True)['head'] == '925af7012e88bc716fbdf654c1d29eecc7a2e997'):
+            producer == FRESH_VDD_PRODUCER.resolve()
+            and git_state(api, producer, require_clean=True)['head'] == FRESH_VDD_HEAD):
         api.fail('regression-independent-producer-drift')
     if (producer == root or oid != FRESH_VDD_OID
             or parent['claims'].get(oid, {}).get('evidence_state') == 'passed'):
@@ -2574,6 +2576,29 @@ def _independent_vdd_claim(api, root, checkout, parent, entry):
         api.fail('regression-independent-receipt-mismatch')
     return {**item, 'origin':'reused','attempt':entry['attempt'],'references':[entry['attempt']],
             'historical_evidence_root':str(producer)}
+
+
+def independent_materialized_claim(api, root, value, current_run, oid, item):
+    """Reopen the exact projected source when the full coverage proof is assembled or verified."""
+    from skill_baseline_continuation import _reference, _run_read
+    proof = value['receipt_successor']
+    if oid != FRESH_VDD_OID or not is_receipt_successor(proof['path']):
+        api.fail('regression-independent-materialization-scope')
+    if proof != _reference(api, root, api.path(root, proof['path'])):
+        api.fail('regression-receipt-successor-binding')
+    record = _successor_record(api, root, proof['path'])
+    if record['parent']['sha256'] != FRESH_VDD_PARENT:
+        api.fail('regression-independent-parent-scope')
+    parent = _run_read(api, root, reference=record['parent'])
+    file = api.path(root, record['parent']['path'])
+    result = _verify_supplement_run_result(api, root, file, parent)
+    if (value['plan'] != parent['plan'] or value['candidate_sha256'] != parent['candidate_ref']['candidate_sha256']
+            or current_run != api.read_json(file.parent/'run-origin.json')):
+        api.fail('regression-independent-parent-scope')
+    entries = [e for e in record['sources'] if e['obligation'] == oid]
+    if len(entries) != 1 or entries[0]['attempt'] != item['attempt']:
+        api.fail('regression-independent-source-scope')
+    return _independent_vdd_claim(api, root, result['git'], parent, entries[0])
 
 
 def _evaluate_successor(api, root, record):
