@@ -14602,13 +14602,378 @@
           }
         ],
         "dependency_contract": {
-          "status": "unknown",
+          "status": "complete",
           "assertion_sources": [
             ".agents/skills/vdd-execution-plan/scripts/tests/test_v1_classification_repair.py"
           ],
-          "implementation": [],
-          "fixtures": [],
-          "configuration": [],
+          "implementation": [
+            ".agents/skills/maintain-knowledge-base/scripts/prepare_publication_request.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/adapter-lifecycle-probe.txt",
+            ".agents/skills/quick-dev-tdd-adapter/tools/adapter.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/behavior_routing.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/build_repair_review_handoff.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/build_slice_invocation.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/candidate_workspace.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/case_evidence.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/case_selection.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/change-impact-matrix.v1.json",
+            ".agents/skills/quick-dev-tdd-adapter/tools/closure_predicate.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/controlled_red_probe.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/coverage_predicates.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/current_router.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/detached_promotion.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/dotnet_production_entry.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/execution_environment.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/execution_session.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/first_use_entry.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/governance_policy.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/independent_judge_v2.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/knowledge_context.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/legacy_compat.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/loop_plan_directory.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/model_routing.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/owned_tool_fixture_binding.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/persistent_plan_loop.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/process_executor_v2.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/profile-policy.v1.json",
+            ".agents/skills/quick-dev-tdd-adapter/tools/protocol_bundle_builder.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/protocol_fixture_support.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/protocol_guards.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/pytest_case_collector.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/q1_planned_preflight.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/q4_q6_gates.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/recovery_resolver.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/red_production_entry_guard.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/regression_gate.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/repeat_guard.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/route_plan_directory.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/run_slice_lifecycle.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/runtime_evidence.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/shared_execution.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stable_runner.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_artifact_composer.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_lifecycle_runner.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_observation.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_observation_runner.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_pipeline.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/stage_reentry.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/validate_adapter_contract.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/worker_orchestrator.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/worker_snapshot_scope.py",
+            ".agents/skills/vdd-execution-plan/scripts/_temp_never.py",
+            ".agents/skills/vdd-execution-plan/scripts/artifact_proof_compat.py",
+            ".agents/skills/vdd-execution-plan/scripts/clarification_state.py",
+            ".agents/skills/vdd-execution-plan/scripts/execution_contract.py",
+            ".agents/skills/vdd-execution-plan/scripts/execution_preflight.py",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/artifact-proof-root-policy-pass.json",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/ch456-curated-semantic-quality.md",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/ch456-v3-cloned-oracle.json",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/ch456-v3-harness-lane.json",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/clarification-legacy-v1.json",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/implementation-report-index-pass.json",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/profile-cases.json",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/validation-result-pass.json",
+            ".agents/skills/vdd-execution-plan/scripts/fixtures/validation-result-stale.json",
+            ".agents/skills/vdd-execution-plan/scripts/model_routing.py",
+            ".agents/skills/vdd-execution-plan/scripts/planning_observation_resume.py",
+            ".agents/skills/vdd-execution-plan/scripts/prepare_knowledge_context.py",
+            ".agents/skills/vdd-execution-plan/scripts/published_runtime_roles.py",
+            ".agents/skills/vdd-execution-plan/scripts/quick_dev_handoff.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_alignment_repair_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_atomic_recall_result_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_behavior_contract.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_chain_audit.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_compiler.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_compiler_authority.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_compiler_gate.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_feasibility_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_obligation_gap_repair_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_phase_source_scope.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_plan_contract.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_progress.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_repository_context.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_resume_cache.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_selector_path_projection.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_slice_cohesion_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_v1_classification_repair.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_v3_checkpoint.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_v3_contract_repair.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_contract_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_errors.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_relational_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_transport_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_domain_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_execution_contract_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_expected_red_eligibility_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_explicit_path_contract_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_group_prompt_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_group_repair_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_group_safety_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_path_grounding_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_source_projection_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_total_coverage_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v3_write_set_projection_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_v4_domain_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/skill-contract.json",
+            ".agents/skills/vdd-execution-plan/scripts/source_freeze.py",
+            ".agents/skills/vdd-execution-plan/scripts/task_bindings.py",
+            ".agents/skills/vdd-execution-plan/scripts/validate_plan.py",
+            ".agents/skills/vdd-execution-plan/scripts/validate_skill_contract.py",
+            ".agents/skills/vdd-execution-plan/scripts/vdd_knowledge_preflight.py",
+            "scripts/python/_bootstrap_review_audit.py",
+            "scripts/python/_chapter6_recovery_common.py",
+            "scripts/python/_chapter7_profile.py",
+            "scripts/python/_csharp_test_conventions.py",
+            "scripts/python/_knowledge_catalog_builder.py",
+            "scripts/python/_knowledge_locator_core.py",
+            "scripts/python/_obligations_freeze_pipeline_common.py",
+            "scripts/python/_obligations_freeze_pipeline_runner.py",
+            "scripts/python/_obligations_freeze_pipeline_steps.py",
+            "scripts/python/_obligations_freeze_runtime.py",
+            "scripts/python/_project_health_checks.py",
+            "scripts/python/_project_health_cli_status.py",
+            "scripts/python/_project_health_common.py",
+            "scripts/python/_project_health_schema.py",
+            "scripts/python/_project_health_server.py",
+            "scripts/python/_project_health_support.py",
+            "scripts/python/_recovery_doc_scaffold.py",
+            "scripts/python/_semantic_review_tier_support.py",
+            "scripts/python/_whitelist_metadata.py",
+            "scripts/python/aiartmirror_image_cli.py",
+            "scripts/python/apply_chapter7_status_patch.py",
+            "scripts/python/audit_sc_llm_acceptance_assets.py",
+            "scripts/python/audit_task_candidate_coverage.py",
+            "scripts/python/audit_task_intents_quality.py",
+            "scripts/python/audit_task_triplet_delivery.py",
+            "scripts/python/audit_tests_godot_mirror_git_tracking.py",
+            "scripts/python/backfill_acceptance_anchors_in_tests.py",
+            "scripts/python/backfill_semantic_review_tier.py",
+            "scripts/python/bootstrap_review_self_audit.py",
+            "scripts/python/build_gdd_to_module_acceptance_matrix.py",
+            "scripts/python/build_knowledge_catalog.py",
+            "scripts/python/build_knowledge_index.py",
+            "scripts/python/build_model_visible_tool_round_summary.py",
+            "scripts/python/build_obligations_jitter_summary.py",
+            "scripts/python/build_taskmaster_tasks.py",
+            "scripts/python/chapter6_route.py",
+            "scripts/python/chapter7_ui_gdd_writer.py",
+            "scripts/python/check_a11y.py",
+            "scripts/python/check_acceptance_stability_template.py",
+            "scripts/python/check_architecture_boundary.py",
+            "scripts/python/check_contract_interface_docs.py",
+            "scripts/python/check_csharp_test_conventions.py",
+            "scripts/python/check_directory_boundaries.py",
+            "scripts/python/check_docs_utf8_integrity.py",
+            "scripts/python/check_domain_contracts.py",
+            "scripts/python/check_encoding.py",
+            "scripts/python/check_gate_bundle_consistency.py",
+            "scripts/python/check_no_hardcoded_core_events.py",
+            "scripts/python/check_obligations_reuse_regression.py",
+            "scripts/python/check_prd_gdd_semantic_consistency.py",
+            "scripts/python/check_sc_internal_imports.py",
+            "scripts/python/check_sentry_secrets.py",
+            "scripts/python/check_task_contract_refs.py",
+            "scripts/python/check_tasks_all_refs.py",
+            "scripts/python/check_tasks_back_references.py",
+            "scripts/python/check_test_naming.py",
+            "scripts/python/check_workflow_gate_enforcement.py",
+            "scripts/python/ci_pipeline.py",
+            "scripts/python/ci_process.py",
+            "scripts/python/collect_ui_wiring_inputs.py",
+            "scripts/python/compile_task_triplet.py",
+            "scripts/python/config/acceptance-stability-targets.json",
+            "scripts/python/config/workflow-gate-allowlist.json",
+            "scripts/python/config_contract_sync_check.py",
+            "scripts/python/create_chapter7_tasks_from_ui_candidates.py",
+            "scripts/python/create_prototype_scene.py",
+            "scripts/python/db_schema_dump.py",
+            "scripts/python/decouple_task_semantics_docs.py",
+            "scripts/python/detect_project_stage.py",
+            "scripts/python/dev_cli.py",
+            "scripts/python/dev_cli_builders.py",
+            "scripts/python/doctor_project.py",
+            "scripts/python/encoding_hard_gate.py",
+            "scripts/python/encoding_raw_evidence.json",
+            "scripts/python/enrich_task_candidates.py",
+            "scripts/python/ensure_gdunit_plugin.py",
+            "scripts/python/ensure_tests_godot_junction.py",
+            "scripts/python/evaluate_knowledge_queries.py",
+            "scripts/python/evaluate_obligations_freeze_whitelist.py",
+            "scripts/python/extract_requirement_anchors.py",
+            "scripts/python/forbid_manual_sc_triplet_examples.py",
+            "scripts/python/forbid_mirror_path_refs.py",
+            "scripts/python/gate_bundle_retention.py",
+            "scripts/python/generate_contracts_catalog.py",
+            "scripts/python/generate_obligations_freeze_whitelist_draft.py",
+            "scripts/python/generate_task_candidates_from_sources.py",
+            "scripts/python/generate_task_contract_test_matrix.py",
+            "scripts/python/godot_selfcheck.py",
+            "scripts/python/guard_archived_overlays.py",
+            "scripts/python/import_game_type_template.py",
+            "scripts/python/inspect_run.py",
+            "scripts/python/knowledge_context_validation.py",
+            "scripts/python/knowledge_gate_projection.py",
+            "scripts/python/knowledge_locator.py",
+            "scripts/python/launch_skill_input_consumer.py",
+            "scripts/python/local_hard_checks_harness.py",
+            "scripts/python/local_hard_checks_support.py",
+            "scripts/python/merge_single_task_light_lane_summaries.py",
+            "scripts/python/migrate_task_optional_hints_to_views.py",
+            "scripts/python/migrate_tests.py",
+            "scripts/python/new_decision_log.py",
+            "scripts/python/new_execution_plan.py",
+            "scripts/python/normalize_task_intents.py",
+            "scripts/python/patch_tasks_back_overlay_refs.py",
+            "scripts/python/phase_a_backup.py",
+            "scripts/python/phase_a_business_chain_acceptance.py",
+            "scripts/python/phase_a_gdd_to_module_governance_audit.py",
+            "scripts/python/phase_a_gdd_to_module_hardening_smoke.py",
+            "scripts/python/phase_a_generate_admin_token.py",
+            "scripts/python/phase_a_iteration_plan_e2e.py",
+            "scripts/python/phase_a_ops_check.py",
+            "scripts/python/phase_a_prototype_e2e.py",
+            "scripts/python/phase_a_prototype_e2e_real.py",
+            "scripts/python/phase_a_public_smoke.py",
+            "scripts/python/phase_a_restore_drill.py",
+            "scripts/python/phase_a_runtime_smoke.py",
+            "scripts/python/phase_a_token_rotation_drill.py",
+            "scripts/python/phase_b_account_smoke.py",
+            "scripts/python/prd_coverage_report.py",
+            "scripts/python/preflight.py",
+            "scripts/python/preflight_acceptance_extract_guard.py",
+            "scripts/python/prepare_gd_tests.py",
+            "scripts/python/prepare_skill_input_consumption.py",
+            "scripts/python/project_health_scan.py",
+            "scripts/python/promote_obligations_freeze_baseline.py",
+            "scripts/python/prototype_main_menu_navigation_smoke.py",
+            "scripts/python/prune_knowledge_generations.py",
+            "scripts/python/publish_knowledge_catalog.py",
+            "scripts/python/quality_gates.py",
+            "scripts/python/quality_gates_builders.py",
+            "scripts/python/refresh_obligations_jitter_summary_with_overrides.py",
+            "scripts/python/remind_overlay_task_drift.py",
+            "scripts/python/requirements-imagegen.txt",
+            "scripts/python/rerun_obligations_hardgate_round3.py",
+            "scripts/python/resume_task.py",
+            "scripts/python/run_chapter3_regression_check.py",
+            "scripts/python/run_chapter7_backlog_gap.py",
+            "scripts/python/run_chapter7_ui_wiring.py",
+            "scripts/python/run_dotnet.py",
+            "scripts/python/run_fastctx_ab_test.py",
+            "scripts/python/run_gate_bundle.py",
+            "scripts/python/run_gdunit.py",
+            "scripts/python/run_obligations_freeze_pipeline.py",
+            "scripts/python/run_obligations_jitter_batch5x3.py",
+            "scripts/python/run_prototype_tdd.py",
+            "scripts/python/run_prototype_workflow.py",
+            "scripts/python/run_single_task_chapter6_lane.py",
+            "scripts/python/run_single_task_light_lane.py",
+            "scripts/python/run_single_task_light_lane_batch.py",
+            "scripts/python/sanitize_docs_no_emoji.py",
+            "scripts/python/sanitize_legacy_stack_terms.py",
+            "scripts/python/scan_doc_stack_terms.py",
+            "scripts/python/scan_garbled.py",
+            "scripts/python/security_hard_audit_gate.py",
+            "scripts/python/security_hard_path_gate.py",
+            "scripts/python/security_hard_sql_gate.py",
+            "scripts/python/security_soft_scan.py",
+            "scripts/python/serve_project_health.py",
+            "scripts/python/skill_input_candidate.py",
+            "scripts/python/skill_input_consumption.py",
+            "scripts/python/skill_input_coverage.py",
+            "scripts/python/skill_input_current.py",
+            "scripts/python/skill_input_gate.py",
+            "scripts/python/skill_input_generation.py",
+            "scripts/python/skill_input_protocol.py",
+            "scripts/python/skill_input_requirements.py",
+            "scripts/python/skill_input_retention.py",
+            "scripts/python/skill_input_selection.py",
+            "scripts/python/skill_input_transport.py",
+            "scripts/python/skill_input_v2.py",
+            "scripts/python/smoke_headless.py",
+            "scripts/python/solution_resolver.py",
+            "scripts/python/solution_target.py",
+            "scripts/python/summarize_fastctx_input.py",
+            "scripts/python/sync_acceptance_semantics_methodology.py",
+            "scripts/python/sync_adrs_0028_0030_from_sibling.py",
+            "scripts/python/sync_task_overlay_refs.py",
+            "scripts/python/sync_task_semantics_assets_from_sibling_repo.py",
+            "scripts/python/task_links_validate.py",
+            "scripts/python/update_task_test_refs.py",
+            "scripts/python/update_task_test_refs_from_acceptance_refs.py",
+            "scripts/python/update_testing_framework_from_fragments.py",
+            "scripts/python/update_workflow_chapter_skills.py",
+            "scripts/python/validate_acceptance_anchors.py",
+            "scripts/python/validate_acceptance_execution_evidence.py",
+            "scripts/python/validate_acceptance_refs.py",
+            "scripts/python/validate_chapter7_artifact_manifest.py",
+            "scripts/python/validate_chapter7_ui_wiring.py",
+            "scripts/python/validate_contracts.py",
+            "scripts/python/validate_docs_utf8_no_bom.py",
+            "scripts/python/validate_execution_plan_report_index.py",
+            "scripts/python/validate_fastctx_ab_test.py",
+            "scripts/python/validate_fastctx_summary.py",
+            "scripts/python/validate_knowledge_workflow_integration.py",
+            "scripts/python/validate_model_visible_tool_round_summary.py",
+            "scripts/python/validate_overlay_execution.py",
+            "scripts/python/validate_overlay_test_refs.py",
+            "scripts/python/validate_recovery_docs.py",
+            "scripts/python/validate_security_audit_execution_evidence.py",
+            "scripts/python/validate_semantic_review_tier.py",
+            "scripts/python/validate_skill_input_consumption.py",
+            "scripts/python/validate_task_context_required_fields.py",
+            "scripts/python/validate_task_master_triplet.py",
+            "scripts/python/validate_task_overlays.py",
+            "scripts/python/validate_task_test_refs.py",
+            "scripts/python/validate_ui_event_json_guards.py",
+            "scripts/python/validate_ui_event_source_verification.py",
+            "scripts/python/verify_task_mapping.py",
+            "scripts/python/verify_toolchain_workflow_repair.py",
+            "scripts/python/warn_whitelist_expiry.py",
+            "scripts/python/web_preview_node_smoke.js",
+            "scripts/python/web_preview_playwright_smoke.py",
+            "scripts/quick_dev/approved_budget_replay.py",
+            "scripts/quick_dev/build_final_evidence_manifest.py",
+            "scripts/quick_dev/evaluate_detached_mutations.py",
+            "scripts/quick_dev/evaluate_final_completion.py",
+            "scripts/quick_dev/evaluate_replay_matrix.py",
+            "scripts/quick_dev/evaluate_stable_facade.py",
+            "scripts/quick_dev/replay_legacy_tdd.py",
+            "scripts/quick_dev/run.py",
+            "scripts/quick_dev/run_candidate_bound_metric.py",
+            "scripts/quick_dev/run_ch456_final_acceptance.py",
+            "scripts/quick_dev/run_live_blind_benchmark.py",
+            "scripts/quick_dev/seal_final_evidence_candidate.py",
+            "scripts/quick_dev/tests/test_approved_budget_replay.py",
+            "scripts/quick_dev/tests/test_ch456_critical_mutation_thresholds.py",
+            "scripts/quick_dev/tests/test_public_budget_transfer.py",
+            "scripts/sc/_llm_backend.py",
+            "scripts/sc/host_session.py",
+            "scripts/sc/model_config.py",
+            "scripts/toolchain/bmad_native/__init__.py",
+            "scripts/toolchain/bmad_native/__main__.py",
+            "scripts/toolchain/bmad_native/distribution-inventory.json",
+            "scripts/toolchain/bmad_native/install.py",
+            "scripts/toolchain/bmad_native/test_device_customization.py",
+            "scripts/toolchain/bmad_native/test_preflight.py",
+            "scripts/toolchain/bmad_native/testing.py",
+            "scripts/toolchain/bmad_native/v6.10.0.json",
+            "scripts/toolchain/bmad_native/v6.12.4.json",
+            "scripts/toolchain/knowledge_query/adapter.py",
+            "scripts/vdd/compile_plan.py",
+            "scripts/workflow_unit_budget.py"
+          ],
+          "fixtures": [
+            ".agents/skills/vdd-execution-plan/scripts/tests/test_ch456_compiler_closure.py",
+            ".agents/skills/vdd-execution-plan/scripts/tests/test_ch456_v3_expected_red_eligibility.py",
+            ".agents/skills/vdd-execution-plan/scripts/tests/test_plain_repair_observation_compat.py",
+            ".agents/skills/vdd-execution-plan/scripts/tests/test_planning_observation_resume.py",
+            ".agents/skills/vdd-execution-plan/scripts/tests/test_public_source_cache_resume.py",
+            "scripts/toolchain/knowledge_query/tests/test_planning_query.py"
+          ],
+          "configuration": [
+            "conftest.py"
+          ],
           "data": [],
           "resolution": [],
           "interpreter_plugins": [],
@@ -14616,12 +14981,3312 @@
             "scripts/skill_case_collector.py"
           ],
           "services": [],
-          "reason": "Existing static imports do not establish complete dynamic reads; no reuse is authorized."
+          "reason": "Public fixture copies the declared local runtime trees and generates the test repository, actor messages, current publication and query outputs there. The historical Git inputs are bound by the environment profile. The classification module is loaded by name inside the declared VDD scripts namespace.",
+          "dynamic_inputs": [
+            "scripts/toolchain/knowledge_query/tests/test_planning_query.py"
+          ],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/maintain-knowledge-base/scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools",
+              "recursive": true,
+              "kind": "all"
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts",
+              "recursive": true,
+              "kind": "all"
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts/tests",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/python",
+              "recursive": true,
+              "kind": "all"
+            },
+            {
+              "path": "scripts/quick_dev",
+              "recursive": true,
+              "kind": "all"
+            },
+            {
+              "path": "scripts/sc",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/toolchain",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/toolchain/bmad_native",
+              "recursive": true,
+              "kind": "all"
+            },
+            {
+              "path": "scripts/toolchain/knowledge_query",
+              "recursive": true,
+              "kind": "all"
+            },
+            {
+              "path": "scripts/toolchain/knowledge_query/tests",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/vdd",
+              "recursive": false,
+              "kind": "python"
+            }
+          ]
         },
         "environment_profile": {
-          "profile": "existing-native-frozen-context",
-          "status": "unknown",
-          "reason": "Actual interpreter, plugins, OS and services remain bound by the native execution context."
+          "profile": "reviewed-private-git-discovery-pytest.v2",
+          "status": "complete",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts"
+          ],
+          "reason": "Original native pytest startup with the native private Git, deterministic host actor and Python child processes. Historical inputs come from the fixture source constant, catalog builder and retained manifest.",
+          "environment_keys": [
+            "ALLOW_ARCHIVED_OVERLAY_WRITE",
+            "APPDATA",
+            "APP_BIND_URL",
+            "BUILD_BUILDID",
+            "CI",
+            "CI_PIPELINE_ID",
+            "CODEX_HOME",
+            "COMSPEC",
+            "COVERAGE_BRANCHES_MIN",
+            "COVERAGE_LINES_MIN",
+            "DELIVERY_PROFILE",
+            "DOMAIN_PREFIX",
+            "GDUNIT_STRICT_EXIT_CODE",
+            "GITHUB_ACTIONS",
+            "GITHUB_EVENT_NAME",
+            "GITHUB_EVENT_PATH",
+            "GITHUB_RUN_ATTEMPT",
+            "GITHUB_RUN_ID",
+            "GITHUB_STEP_SUMMARY",
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+            "GIT_ATTR_NOSYSTEM",
+            "GIT_CEILING_DIRECTORIES",
+            "GIT_COMMON_DIR",
+            "GIT_CONFIG",
+            "GIT_CONFIG_COUNT",
+            "GIT_CONFIG_GLOBAL",
+            "GIT_CONFIG_NOSYSTEM",
+            "GIT_CONFIG_PARAMETERS",
+            "GIT_CONFIG_SYSTEM",
+            "GIT_DEFAULT_HASH",
+            "GIT_DEFAULT_REF_FORMAT",
+            "GIT_DIR",
+            "GIT_EXEC_PATH",
+            "GIT_INDEX_FILE",
+            "GIT_NAMESPACE",
+            "GIT_NO_REPLACE_OBJECTS",
+            "GIT_OBJECT_DIRECTORY",
+            "GIT_OPTIONAL_LOCKS",
+            "GIT_TEMPLATE_DIR",
+            "GIT_WORK_TREE",
+            "GODOT_BIN",
+            "HOME",
+            "HOMEDRIVE",
+            "HOMEPATH",
+            "HOSTED_WORKSPACE_ROOT",
+            "HTTPS_TERMINATION",
+            "JIMUYUN_HOST_SESSION_DIR",
+            "JIMUYUN_HOST_TIMEOUT_SECONDS",
+            "JIMUYUN_TDD_EXECUTION_MODE",
+            "LANG",
+            "LC_ALL",
+            "LOCALAPPDATA",
+            "OPENAI_API_KEY",
+            "OPENAI_BASE_URL",
+            "OPENAI_MODEL",
+            "PATHEXT",
+            "PHASEA_ADMIN_TOKEN",
+            "PHASEA_BASE_URL",
+            "PHASEA_CODEX_DEFAULT_MODEL",
+            "PHASEA_CODEX_REASONING_EFFORT",
+            "PHASEA_GODOT_USER_DATA_ROOT",
+            "PHASEA_METADATA_DB_PATH",
+            "PHASEA_NODE_PLAYWRIGHT_PACKAGE",
+            "PHASEA_REPOSITORY_ROOT",
+            "PHASEA_REQUIRE_WEB_PREVIEW_SMOKE",
+            "PHASEA_VALIDATION_BUILD_ROOT",
+            "PHASEA_WEB_PREVIEW_SMOKE_PACKAGE_FILE",
+            "PHASEA_WEB_PREVIEW_SMOKE_PACKAGE_SHA256",
+            "PHASEA_WEB_PREVIEW_SMOKE_PREVIEW_ID",
+            "PHASEA_WEB_PREVIEW_SMOKE_PROJECT_ID",
+            "PHASEA_WEB_PREVIEW_SMOKE_URL",
+            "PUBLIC_BASE_URL",
+            "PYTHONUTF8",
+            "QD_RUN_ROOT",
+            "SC_LLM_BACKEND",
+            "SC_OPENAI_MODEL",
+            "SENTRY_AUTH_TOKEN",
+            "SENTRY_ORG",
+            "SENTRY_PROJECT",
+            "SENTRY_UPLOAD_PERFORMED",
+            "SYSTEMROOT",
+            "TASK_LINKS_MAX_WARNINGS",
+            "TEMP",
+            "TMP",
+            "TMPDIR",
+            "TZ",
+            "USER",
+            "USERNAME",
+            "USERPROFILE",
+            "WHITELIST_WARN_DAYS",
+            "XDG_CONFIG_HOME",
+            "files",
+            "schema"
+          ],
+          "executables": [
+            {
+              "name": "git",
+              "probe_args": [
+                "--version"
+              ],
+              "stdout_prefix": "git version "
+            }
+          ],
+          "git_refs": [
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": ".agents/skills/maintain-knowledge-base/SKILL.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": ".agents/skills/maintain-knowledge-base/scripts/maintain_knowledge.py"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": ".agents/skills/maintain-knowledge-base/scripts/prepare_publication_request.py"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": ".agents/skills/quick-dev-tdd-adapter/SKILL.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": ".agents/skills/quick-dev-tdd-adapter/references/execution-operation.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": ".agents/skills/quick-dev-tdd-adapter/references/implementation-backend-contract.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": ".agents/skills/quick-dev-tdd-adapter/references/knowledge-consumption.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": ".agents/skills/quick-dev-tdd-adapter/references/skill-input-contract.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools/adapter.py"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools/knowledge_context.py"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools/route_plan_directory.py"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": ".agents/skills/run-phase-bootstrap-review/SKILL.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": ".agents/skills/run-phase-bootstrap-review/references/review-profiles.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": ".agents/skills/run-phase-bootstrap-review/scripts/_control_plane.py"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": ".agents/skills/run-phase-bootstrap-review/scripts/bootstrap_review.py"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": ".agents/skills/run-refactor-implementation-acceptance/SKILL.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": ".agents/skills/run-refactor-implementation-acceptance/policies/phase-service-code-review.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": ".agents/skills/run-refactor-implementation-acceptance/references/bootstrap-operation.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": ".agents/skills/run-refactor-implementation-acceptance/references/prepare-and-run.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": ".agents/skills/run-refactor-implementation-acceptance/schemas/acceptance-knowledge-maintenance-route.v1.schema.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": ".agents/skills/run-refactor-implementation-acceptance/schemas/implementation-acceptance-matrix.v1.schema.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": ".agents/skills/run-refactor-implementation-acceptance/schemas/phase-graph.v1.schema.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": ".agents/skills/run-refactor-implementation-acceptance/scripts/acceptance_cli.py"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": ".agents/skills/run-refactor-implementation-acceptance/scripts/acceptance_core.py"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": ".agents/skills/run-refactor-implementation-acceptance/scripts/knowledge_context.py"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": ".agents/skills/run-refactor-implementation-acceptance/scripts/prepare_knowledge_context.py"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": ".agents/skills/vdd-execution-plan/SKILL.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": ".agents/skills/vdd-execution-plan/scripts/prepare_knowledge_context.py"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": ".agents/skills/vdd-execution-plan/scripts/skill-contract.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": ".agents/skills/vdd-execution-plan/scripts/vdd_knowledge_preflight.py"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "AGENTS.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "README.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0001-tech-stack.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0002-legacy-desktop-shell-security-baseline.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0003-observability-release-health.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0004-event-bus-and-contracts.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0005-quality-gates.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0006-data-storage.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0007-ports-adapters.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0008-deployment-release.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0009-cross-platform.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0010-internationalization.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0011-windows-only-platform-and-ci.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0012-pr-template-conditional-rendering.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0015-performance-budgets-and-gates.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0016-api-contracts-openapi.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0017-quality-intelligence-dashboard-and-governance.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0018-godot-runtime-and-distribution.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0019-godot-security-baseline.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0020-contract-location-standardization.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0021-csharp-domain-layer-architecture.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0022-godot-signal-system-and-contracts.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0023-settings-ssot-configfile.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0024-template-lineage-and-naming.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0025-godot-test-strategy.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0026-event-publish-failure-strategy.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0027-ownership-write-entry.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0028-event-usage-tiering.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0029-error-handling-policy.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0030-core-threading-model.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0031-security-profile-host-safe-default.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0032-phase-service-hosted-shell.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0033-phase-metadata-sqlite-local-disk.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0034-phase-account-scoped-token-auth.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0035-phase-controlled-runner-workspace-execution.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0036-phase-prototype-route-recovery-authority.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0037-phase-shared-llm-codex-entrypoints.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0038-phase-evidence-sidecars-readback.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0039-phase-runtime-caddy-recovery.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0040-phase-c-hardening-before-scaleout.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0041-bootstrap-review-execution-control-plane-ownership.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0042-artifact-proof-trust-root-rotation-boundary.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0043-vdd-solo-maintainer-clarification-recovery.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0044-knowledge-projection-authority-e2-hosted-context-envelope.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0045-bootstrap-verifier-semantic-commit-and-recovery.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0046-knowledge-context-protected-integration-merge.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0047-e2-hosted-context-readiness-declaration.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0048-repository-knowledge-locator-workflow-consumption.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0049-bootstrap-controller-owned-coverage-and-attempt-retry.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0050-knowledge-publication-lkg-recovery-and-generation-retention.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0051-bootstrap-lineage-family-and-bounded-repair-reentry.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0052-bootstrap-review-calibration-and-exact-envelope-reuse.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0053-refactor-acceptance-toolchain-compact-vdd.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0054-refactor-acceptance-manual-pause-closure.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0055-focused-repair-verification-and-lightweight-closure.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0056-ai-native-single-maintainer-finding-mode.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0057-explicit-knowledge-publication-and-nonrecursive-plan-indexing.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0058-acceptance-coordinator-persisted-evidence-ownership.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0058-toolchain-skill-replay-portability-and-evaluation-seeds.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0059-knowledge-execution-degraded-successor-and-publication-separation.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0060-skill-input-selection-generation-and-retention.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0061-phase-b-c-identity-isolation-workspace-recovery-spine.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/ADR-0062-repository-skill-authoring-contract.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/addenda/ADR-0005-godot-quality-gates-addendum.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/addenda/ADR-0006-godot-data-storage-addendum.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/adr/guide.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/architecture/ADR_INDEX_GODOT.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/architecture/ADR_INDEX_PHASE.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/architecture/acceptance/01-goals.feature"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/architecture/acceptance/02-security.feature"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/architecture/base/00-README.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/architecture/base/01-introduction-and-goals-v2.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/architecture/base/02-security-baseline-godot-v2.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/architecture/base/03-observability-sentry-logging-v2.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/architecture/base/04-system-context-c4-event-flows-v2.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/architecture/base/05-data-models-and-storage-ports-v2.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/architecture/base/06-runtime-view-loops-state-machines-error-paths-v2.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/architecture/base/07-dev-build-and-gates-v2.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/architecture/base/08-crosscutting-and-feature-slices.base.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/architecture/base/09-performance-and-capacity-v2.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/architecture/base/10-i18n-ops-release-v2.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/architecture/base/11-risks-and-technical-debt-v2.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/architecture/base/12-glossary-v2.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/architecture/base/ZZZ-encoding-fixture-bad.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/architecture/base/ZZZ-encoding-fixture-clean.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/architecture/base/architecture-completeness-checklist.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/architecture/base/front-matter-standardization-example.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/architecture/overlays/PHASE-A-CLOUD-RUNNER/08/08-Phase-A-Cloud-Runner-Architecture.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/architecture/overlays/PHASE-A-CLOUD-RUNNER/08/ACCEPTANCE_CHECKLIST.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/architecture/overlays/PHASE-A-CLOUD-RUNNER/08/_index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/architecture/overlays/PRD-Guild-Manager/08/08-Contracts-CloudEvent.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/architecture/overlays/PRD-Guild-Manager/08/08-Contracts-CloudEvents-Core.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/architecture/overlays/PRD-Guild-Manager/08/08-Contracts-Guild-Manager-Events.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/architecture/overlays/PRD-Guild-Manager/08/08-Contracts-Preload-Whitelist.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/architecture/overlays/PRD-Guild-Manager/08/08-Contracts-Quality-Metrics.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/architecture/overlays/PRD-Guild-Manager/08/08-Contracts-Security.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/architecture/overlays/PRD-Guild-Manager/08/08-Feature-Slice-Guild-Manager.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/architecture/overlays/PRD-Guild-Manager/08/ACCEPTANCE_CHECKLIST.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/architecture/overlays/PRD-Guild-Manager/08/_index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/architecture/phase-service/_index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/architecture/phase-service/audit-evidence-and-logs.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/architecture/phase-service/auth-and-accounts.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/architecture/phase-service/hosted-workspaces-and-artifacts.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/architecture/phase-service/llm-codex-execution.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/architecture/phase-service/metadata-db.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/architecture/phase-service/prototype-routes-and-recovery.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/architecture/phase-service/roadmap-and-hardening.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/architecture/phase-service/runtime-caddy-and-recovery.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/architecture/phase-service/system-overview.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/standards/_index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/standards/bootstrap-review-control-plane.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/standards/godot-diagnostics-quality-gates.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/standards/godot-engine-semantics.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/standards/godot-ui-capability-contract.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/standards/godot-ui-style-closure.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/standards/godot-ui-style-contract.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/standards/godot-ui-style-schema-acceptance.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/standards/phase-service.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/standards/repository-maintenance-agent-protocol.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "docs/standards/skill-authoring-standard.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-07-phase-a-frontend-gdd-to-module-workflow-hardening/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-07-phase-a-frontend-gdd-to-module-workflow-hardening/97-split-added-requirements-ledger.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-07-phase-a-frontend-gdd-to-module-workflow-hardening/implementation-contract.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-11-phase-frontend-boundary-hardening-execution-plan/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-11-phase-frontend-boundary-hardening-execution-plan/97-post-split-requirements-ledger.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-11-phase-frontend-boundary-hardening-execution-plan/implementation-contract.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-12-llm-review-evidence-gate-hardening/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-12-llm-review-evidence-gate-hardening/command-registry.v2.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-12-llm-review-evidence-gate-hardening/implementation-contract.v2.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-12-llm-review-evidence-gate-hardening/plan-state.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-12-llm-review-evidence-gate-hardening/requirements.v2.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-15-repository-maintenance-tdd-adapter/.acceptance-snapshots/2026-08-04-rmap-acceptance-r10/execution-plans/2026-07-15-repository-maintenance-tdd-adapter/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-15-repository-maintenance-tdd-adapter/.acceptance-snapshots/2026-08-04-rmap-acceptance-r11/execution-plans/2026-07-15-repository-maintenance-tdd-adapter/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-15-repository-maintenance-tdd-adapter/.acceptance-snapshots/2026-08-04-rmap-acceptance-r12/execution-plans/2026-07-15-repository-maintenance-tdd-adapter/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-15-repository-maintenance-tdd-adapter/.acceptance-snapshots/2026-08-04-rmap-acceptance-r13/execution-plans/2026-07-15-repository-maintenance-tdd-adapter/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-15-repository-maintenance-tdd-adapter/.acceptance-snapshots/2026-08-04-rmap-acceptance-r3/execution-plans/2026-07-15-repository-maintenance-tdd-adapter/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-15-repository-maintenance-tdd-adapter/.acceptance-snapshots/2026-08-04-rmap-acceptance-r4/execution-plans/2026-07-15-repository-maintenance-tdd-adapter/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-15-repository-maintenance-tdd-adapter/.acceptance-snapshots/2026-08-04-rmap-acceptance-r5/execution-plans/2026-07-15-repository-maintenance-tdd-adapter/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-15-repository-maintenance-tdd-adapter/.acceptance-snapshots/2026-08-04-rmap-acceptance-r6/execution-plans/2026-07-15-repository-maintenance-tdd-adapter/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-15-repository-maintenance-tdd-adapter/.acceptance-snapshots/2026-08-04-rmap-acceptance-r7/execution-plans/2026-07-15-repository-maintenance-tdd-adapter/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-15-repository-maintenance-tdd-adapter/.acceptance-snapshots/2026-08-04-rmap-acceptance-r8/execution-plans/2026-07-15-repository-maintenance-tdd-adapter/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-15-repository-maintenance-tdd-adapter/.acceptance-snapshots/2026-08-04-rmap-acceptance-r9/execution-plans/2026-07-15-repository-maintenance-tdd-adapter/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-15-repository-maintenance-tdd-adapter/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-15-repository-maintenance-tdd-adapter/97-requirements-ledger.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-15-repository-maintenance-tdd-adapter/implementation-contract.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-25-four-domain-knowledge-context-engineering-plan/.acceptance-snapshots/2026-07-31-b823ab2-repair01/execution-plans/2026-07-25-four-domain-knowledge-context-engineering-plan/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-25-four-domain-knowledge-context-engineering-plan/.acceptance-snapshots/2026-07-31-b823ab2-repair02/execution-plans/2026-07-25-four-domain-knowledge-context-engineering-plan/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-25-four-domain-knowledge-context-engineering-plan/.acceptance-snapshots/2026-07-31-b823ab2-repair03/execution-plans/2026-07-25-four-domain-knowledge-context-engineering-plan/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-25-four-domain-knowledge-context-engineering-plan/.acceptance-snapshots/2026-07-31-b823ab2-repair04/execution-plans/2026-07-25-four-domain-knowledge-context-engineering-plan/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-25-four-domain-knowledge-context-engineering-plan/.acceptance-snapshots/2026-08-02-afaed9a-r1p1/execution-plans/2026-07-25-four-domain-knowledge-context-engineering-plan/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-25-four-domain-knowledge-context-engineering-plan/.acceptance-snapshots/2026-08-02-afaed9a-r1p2/execution-plans/2026-07-25-four-domain-knowledge-context-engineering-plan/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-25-four-domain-knowledge-context-engineering-plan/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-25-four-domain-knowledge-context-engineering-plan/command-registry.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-25-four-domain-knowledge-context-engineering-plan/implementation-contract.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-25-four-domain-knowledge-context-engineering-plan/plan-state.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-25-four-domain-knowledge-context-engineering-plan/requirements-ledger.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-26-knowledge-locator-workflow-integration/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-26-knowledge-locator-workflow-integration/01-requirements-and-acceptance.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-26-knowledge-locator-workflow-integration/command-registry.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-26-knowledge-locator-workflow-integration/implementation-contract.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-26-knowledge-locator-workflow-integration/plan-state.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-27-refactor-implementation-acceptance-skill/.acceptance-snapshots/2026-07-31-complete/execution-plans/2026-07-27-refactor-implementation-acceptance-skill/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-27-refactor-implementation-acceptance-skill/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-27-refactor-implementation-acceptance-skill/command-registry.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-27-refactor-implementation-acceptance-skill/implementation-contract.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-27-refactor-implementation-acceptance-skill/plan-state.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-27-refactor-implementation-acceptance-skill/requirements-ledger.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-31-toolchain-workflow-evidence-catalog-v1/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-31-toolchain-workflow-evidence-catalog-v1/01-requirements-and-acceptance.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-31-toolchain-workflow-evidence-catalog-v1/command-registry.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-31-toolchain-workflow-evidence-catalog-v1/implementation-contract.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-07-31-toolchain-workflow-evidence-catalog-v1/plan-state.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-01-refactor-acceptance-toolchain-compact-vdd/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-01-refactor-acceptance-toolchain-compact-vdd/plan-state.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-01-refactor-acceptance-toolchain-compact-vdd/requirements.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-01-workflow-model-routing-control-plane/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-01-workflow-model-routing-control-plane/plan-state.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-01-workflow-model-routing-control-plane/requirements.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-05-toolchain-core-skill-replay-portability-and-evaluation-seed/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-05-toolchain-core-skill-replay-portability-and-evaluation-seed/command-registry.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-05-toolchain-core-skill-replay-portability-and-evaluation-seed/implementation-contract.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-05-toolchain-core-skill-replay-portability-and-evaluation-seed/plan-state.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-05-toolchain-core-skill-replay-portability-and-evaluation-seed/requirements.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-06-skill-authoring-standard/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-06-skill-authoring-standard/acceptance-inputs/skill-input-repair-20260820-r2/execution-plans/2026-08-06-skill-authoring-standard/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-06-skill-authoring-standard/acceptance-inputs/skill-input-repair-20260820/execution-plans/2026-08-06-skill-authoring-standard/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-06-skill-authoring-standard/acceptance-inputs/skill-input-repair-20260820/execution-plans/2026-08-06-skill-authoring-standard/command-registry.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-06-skill-authoring-standard/acceptance-inputs/skill-input-repair-20260820/execution-plans/2026-08-06-skill-authoring-standard/implementation-contract.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-06-skill-authoring-standard/acceptance-inputs/skill-input-repair-20260820/execution-plans/2026-08-06-skill-authoring-standard/requirements.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-06-skill-authoring-standard/command-registry.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-06-skill-authoring-standard/implementation-contract.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-06-skill-authoring-standard/plan-state.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-06-skill-authoring-standard/requirements.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-07-bootstrap-review-operability-hardening/.acceptance-snapshots/acceptance-broh-20260809-r4/execution-plans/2026-08-07-bootstrap-review-operability-hardening/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-07-bootstrap-review-operability-hardening/.acceptance-snapshots/acceptance-broh-20260809-r5/execution-plans/2026-08-07-bootstrap-review-operability-hardening/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-07-bootstrap-review-operability-hardening/.acceptance-snapshots/acceptance-broh-20260809/execution-plans/2026-08-07-bootstrap-review-operability-hardening/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-07-bootstrap-review-operability-hardening/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-07-bootstrap-review-operability-hardening/command-registry.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-07-bootstrap-review-operability-hardening/implementation-contract.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-07-bootstrap-review-operability-hardening/plan-state.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-07-bootstrap-review-operability-hardening/requirements.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-13-vdd-conformance-exact-cover/.acceptance-snapshots/acceptance-8-13-reaccept-20260820/execution-plans/2026-08-13-vdd-conformance-exact-cover/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-13-vdd-conformance-exact-cover/.acceptance-snapshots/acceptance-8-13-reaccept-20260821-v10/execution-plans/2026-08-13-vdd-conformance-exact-cover/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-13-vdd-conformance-exact-cover/.acceptance-snapshots/acceptance-8-13-reaccept-20260821-v11/execution-plans/2026-08-13-vdd-conformance-exact-cover/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-13-vdd-conformance-exact-cover/.acceptance-snapshots/acceptance-8-13-reaccept-20260821-v12/execution-plans/2026-08-13-vdd-conformance-exact-cover/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-13-vdd-conformance-exact-cover/.acceptance-snapshots/acceptance-8-13-reaccept-20260821-v3/execution-plans/2026-08-13-vdd-conformance-exact-cover/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-13-vdd-conformance-exact-cover/.acceptance-snapshots/acceptance-8-13-reaccept-20260821-v4/execution-plans/2026-08-13-vdd-conformance-exact-cover/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-13-vdd-conformance-exact-cover/.acceptance-snapshots/acceptance-8-13-reaccept-20260821-v5/execution-plans/2026-08-13-vdd-conformance-exact-cover/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-13-vdd-conformance-exact-cover/.acceptance-snapshots/acceptance-8-13-reaccept-20260821-v6/execution-plans/2026-08-13-vdd-conformance-exact-cover/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-13-vdd-conformance-exact-cover/.acceptance-snapshots/acceptance-8-13-reaccept-20260821-v7/execution-plans/2026-08-13-vdd-conformance-exact-cover/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-13-vdd-conformance-exact-cover/.acceptance-snapshots/acceptance-8-13-reaccept-20260821-v8/execution-plans/2026-08-13-vdd-conformance-exact-cover/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-13-vdd-conformance-exact-cover/.acceptance-snapshots/acceptance-8-13-reaccept-20260821-v9/execution-plans/2026-08-13-vdd-conformance-exact-cover/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-13-vdd-conformance-exact-cover/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-13-vdd-conformance-exact-cover/command-registry.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-13-vdd-conformance-exact-cover/implementation-contract.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-13-vdd-conformance-exact-cover/plan-state.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/.acceptance-snapshots/acceptance-arbe-20260816-r21/execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/.acceptance-snapshots/acceptance-arbe-20260817-r22/execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/.acceptance-snapshots/acceptance-arbe-20260817-r25/execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/.acceptance-snapshots/acceptance-arbe-20260817-r28/execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/command-registry.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/implementation-contract.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/in/freshness-r16/s/execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/in/freshness-r16/s/execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/command-registry.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/in/freshness-r16/s/execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/implementation-contract.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/in/freshness-r18/s/execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/in/freshness-r18/s/execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/command-registry.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/in/freshness-r18/s/execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/implementation-contract.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/plan-state.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/s/execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/s/execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/command-registry.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/s/execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/implementation-contract.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-17-acceptance-coordinator-efficiency/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-17-acceptance-coordinator-efficiency/command-registry.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-17-acceptance-coordinator-efficiency/implementation-contract.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-17-acceptance-coordinator-efficiency/plan-state.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-17-quick-dev-tdd-stage-recovery/.acceptance-snapshots/acceptance-8-17-20260821/execution-plans/2026-08-17-quick-dev-tdd-stage-recovery/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-17-quick-dev-tdd-stage-recovery/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-17-quick-dev-tdd-stage-recovery/command-registry.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-17-quick-dev-tdd-stage-recovery/implementation-contract.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-17-quick-dev-tdd-stage-recovery/plan-state.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-18-toolchain-workflow-repair/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-18-toolchain-workflow-repair/command-registry.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-18-toolchain-workflow-repair/implementation-contract.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-18-toolchain-workflow-repair/plan-state.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-10/execution-plans/2026-08-18-toolchain-workflow-repair/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-10/execution-plans/2026-08-18-toolchain-workflow-repair/command-registry.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-10/execution-plans/2026-08-18-toolchain-workflow-repair/implementation-contract.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-11/execution-plans/2026-08-18-toolchain-workflow-repair/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-11/execution-plans/2026-08-18-toolchain-workflow-repair/command-registry.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-11/execution-plans/2026-08-18-toolchain-workflow-repair/implementation-contract.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-12/execution-plans/2026-08-18-toolchain-workflow-repair/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-12/execution-plans/2026-08-18-toolchain-workflow-repair/command-registry.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-12/execution-plans/2026-08-18-toolchain-workflow-repair/implementation-contract.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-13/execution-plans/2026-08-18-toolchain-workflow-repair/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-13/execution-plans/2026-08-18-toolchain-workflow-repair/command-registry.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-13/execution-plans/2026-08-18-toolchain-workflow-repair/implementation-contract.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-14/execution-plans/2026-08-18-toolchain-workflow-repair/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-14/execution-plans/2026-08-18-toolchain-workflow-repair/command-registry.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-14/execution-plans/2026-08-18-toolchain-workflow-repair/implementation-contract.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-15/execution-plans/2026-08-18-toolchain-workflow-repair/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-15/execution-plans/2026-08-18-toolchain-workflow-repair/command-registry.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-15/execution-plans/2026-08-18-toolchain-workflow-repair/implementation-contract.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-16/execution-plans/2026-08-18-toolchain-workflow-repair/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-16/execution-plans/2026-08-18-toolchain-workflow-repair/command-registry.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-16/execution-plans/2026-08-18-toolchain-workflow-repair/implementation-contract.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-17/execution-plans/2026-08-18-toolchain-workflow-repair/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-17/execution-plans/2026-08-18-toolchain-workflow-repair/command-registry.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-17/execution-plans/2026-08-18-toolchain-workflow-repair/implementation-contract.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-18/execution-plans/2026-08-18-toolchain-workflow-repair/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-18/execution-plans/2026-08-18-toolchain-workflow-repair/command-registry.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-18/execution-plans/2026-08-18-toolchain-workflow-repair/implementation-contract.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-2/execution-plans/2026-08-18-toolchain-workflow-repair/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-2/execution-plans/2026-08-18-toolchain-workflow-repair/command-registry.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-2/execution-plans/2026-08-18-toolchain-workflow-repair/implementation-contract.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-7/execution-plans/2026-08-18-toolchain-workflow-repair/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-7/execution-plans/2026-08-18-toolchain-workflow-repair/command-registry.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-7/execution-plans/2026-08-18-toolchain-workflow-repair/implementation-contract.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-8/execution-plans/2026-08-18-toolchain-workflow-repair/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-8/execution-plans/2026-08-18-toolchain-workflow-repair/command-registry.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-8/execution-plans/2026-08-18-toolchain-workflow-repair/implementation-contract.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-9/execution-plans/2026-08-18-toolchain-workflow-repair/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-9/execution-plans/2026-08-18-toolchain-workflow-repair/command-registry.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-9/execution-plans/2026-08-18-toolchain-workflow-repair/implementation-contract.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart/execution-plans/2026-08-18-toolchain-workflow-repair/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart/execution-plans/2026-08-18-toolchain-workflow-repair/command-registry.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart/execution-plans/2026-08-18-toolchain-workflow-repair/implementation-contract.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-24-phase-b-c-identity-isolation-workspace-recovery/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-24-phase-b-c-identity-isolation-workspace-recovery/command-registry.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-24-phase-b-c-identity-isolation-workspace-recovery/implementation-contract.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-24-phase-b-c-identity-isolation-workspace-recovery/plan-state.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-24-phase-b-c-identity-isolation-workspace-recovery/requirements.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-25-vdd-quick-dev-semantic-oracle-recovery/00-index.md"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-25-vdd-quick-dev-semantic-oracle-recovery/command-registry.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-25-vdd-quick-dev-semantic-oracle-recovery/implementation-contract.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-08-25-vdd-quick-dev-semantic-oracle-recovery/plan-state.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-24-vdd-knowledge-query-scoped-v3-r3/acceptances.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-24-vdd-knowledge-query-scoped-v3-r3/compiler-state.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-24-vdd-knowledge-query-scoped-v3-r3/failure-intents.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-24-vdd-knowledge-query-scoped-v3-r3/obligations.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-24-vdd-knowledge-query-scoped-v3-r3/semantic-plan-bundle.v1.json",
+              "sha256": "sha256:7aa75d0cfda1125fa9c6dab354032a4fe12f19085a56254256df20b46c5216a7"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-25-vdd-knowledge-query-caller-runtime-role/acceptances.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-25-vdd-knowledge-query-caller-runtime-role/compiler-state.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-25-vdd-knowledge-query-caller-runtime-role/failure-intents.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-25-vdd-knowledge-query-caller-runtime-role/obligations.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-25-vdd-knowledge-query-caller-runtime-role/semantic-plan-bundle.v1.json",
+              "sha256": "sha256:7b4c69ff7e4a64bafbc3a8d6dd0ed4c83c1ab3c21935bd1f9d3e581f5e583276"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-25-vdd-knowledge-query-planned-tests-repair-final/acceptances.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-25-vdd-knowledge-query-planned-tests-repair-final/compiler-state.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-25-vdd-knowledge-query-planned-tests-repair-final/failure-intents.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-25-vdd-knowledge-query-planned-tests-repair-final/obligations.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-25-vdd-knowledge-query-planned-tests-repair-final/semantic-plan-bundle.v1.json",
+              "sha256": "sha256:955bca2628a236468cb12b236d2d51f26a62944f18fbdb3d7f8c7716a3ce8b5c"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-26-toolchain-light-optimizations-final/acceptances.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-26-toolchain-light-optimizations-final/compiler-state.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-26-toolchain-light-optimizations-final/failure-intents.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-26-toolchain-light-optimizations-final/obligations.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-26-toolchain-light-optimizations-final/semantic-plan-bundle.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/acceptances.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/compiler-state.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/failure-intents.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/obligations.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/semantic-plan-bundle.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-26-toolchain-light-optimizations-ready/acceptances.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-26-toolchain-light-optimizations-ready/compiler-state.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-26-toolchain-light-optimizations-ready/failure-intents.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-26-toolchain-light-optimizations-ready/obligations.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-26-toolchain-light-optimizations-ready/semantic-plan-bundle.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-26-toolchain-light-optimizations-successor-v2/acceptances.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-26-toolchain-light-optimizations-successor-v2/compiler-state.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-26-toolchain-light-optimizations-successor-v2/failure-intents.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-26-toolchain-light-optimizations-successor-v2/obligations.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-26-toolchain-light-optimizations-successor-v2/semantic-plan-bundle.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-26-toolchain-light-optimizations/acceptances.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-26-toolchain-light-optimizations/compiler-state.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-26-toolchain-light-optimizations/failure-intents.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-26-toolchain-light-optimizations/obligations.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-26-toolchain-light-optimizations/semantic-plan-bundle.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-26-vdd-knowledge-query-p1-role-repair/acceptances.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-26-vdd-knowledge-query-p1-role-repair/compiler-state.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-26-vdd-knowledge-query-p1-role-repair/failure-intents.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-26-vdd-knowledge-query-p1-role-repair/obligations.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-26-vdd-knowledge-query-p1-role-repair/semantic-plan-bundle.v1.json",
+              "sha256": "sha256:33140e79b1ad0902363289c183ce7816e998b86675e83054176abfc37cb3b761"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-26-vdd-knowledge-query-p1-static-bindings/acceptances.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-26-vdd-knowledge-query-p1-static-bindings/compiler-state.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-26-vdd-knowledge-query-p1-static-bindings/failure-intents.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-26-vdd-knowledge-query-p1-static-bindings/obligations.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-26-vdd-knowledge-query-p1-static-bindings/semantic-plan-bundle.v1.json",
+              "sha256": "sha256:aab95b0036eea778b6651714309c7f9e8d005b0eeabfd07185cf6584cd825c7e"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-27-toolchain-light-optimizations-fixture-ready/acceptances.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-27-toolchain-light-optimizations-fixture-ready/compiler-state.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-27-toolchain-light-optimizations-fixture-ready/failure-intents.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-27-toolchain-light-optimizations-fixture-ready/obligations.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-27-toolchain-light-optimizations-fixture-ready/semantic-plan-bundle.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-28-skill-compliance-package-b-rebuild-r2/acceptances.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-28-skill-compliance-package-b-rebuild-r2/compiler-state.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-28-skill-compliance-package-b-rebuild-r2/failure-intents.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-28-skill-compliance-package-b-rebuild-r2/obligations.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-28-skill-compliance-package-b-rebuild-r2/semantic-plan-bundle.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-28-skill-compliance-package-b-rebuild-r3/acceptances.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-28-skill-compliance-package-b-rebuild-r3/compiler-state.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-28-skill-compliance-package-b-rebuild-r3/failure-intents.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-28-skill-compliance-package-b-rebuild-r3/obligations.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-28-skill-compliance-package-b-rebuild-r3/semantic-plan-bundle.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-28-skill-compliance-package-b-rebuild/acceptances.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-28-skill-compliance-package-b-rebuild/compiler-state.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-28-skill-compliance-package-b-rebuild/failure-intents.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-28-skill-compliance-package-b-rebuild/obligations.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "execution-plans/2026-10-28-skill-compliance-package-b-rebuild/semantic-plan-bundle.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "knowledge/contracts/knowledge-consumer-context.v1.schema.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "knowledge/contracts/knowledge-consumer-projections.v1.schema.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "knowledge/contracts/knowledge-consumption-decision.v1.schema.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "knowledge/contracts/knowledge-context-selection.v1.schema.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "knowledge/contracts/knowledge-generation-retention-policy.v1.schema.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "knowledge/contracts/knowledge-index-pointer.v2.schema.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "knowledge/contracts/knowledge-locator-request.v1.schema.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "knowledge/contracts/knowledge-locator-result.v1.schema.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "knowledge/contracts/knowledge-publication-generation.v1.schema.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "knowledge/contracts/knowledge-publication-report.v1.schema.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "knowledge/contracts/knowledge-publication-request.v1.schema.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "knowledge/contracts/repository-knowledge-catalog.v2.schema.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "knowledge/contracts/repository-knowledge-query-report.v1.schema.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "knowledge/contracts/repository-knowledge-query-suite.v1.schema.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "knowledge/contracts/repository-source-snapshot.v1.schema.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "knowledge/contracts/vdd-knowledge-freeze.v1.schema.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "knowledge/evaluation/repository-knowledge-query-suite.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "knowledge/indexes/generations/088242399d9de0f1d8f6f2e1a44df229aac6745e16323484a2425538e5e665b9/evaluation/query-report.v1.json",
+              "sha256": "sha256:573a4415f6044b426aab9e0e7362486bc18d350c98edef2e214820bbb38586fe"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "knowledge/indexes/generations/088242399d9de0f1d8f6f2e1a44df229aac6745e16323484a2425538e5e665b9/inputs/consumer-policies.v2.json",
+              "sha256": "sha256:eabe46712ac4cf3e2f35aad169191f713401166293673a34a74044041c6ffaa7"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "knowledge/indexes/generations/088242399d9de0f1d8f6f2e1a44df229aac6745e16323484a2425538e5e665b9/inputs/repository-knowledge-query-suite.v1.json",
+              "sha256": "sha256:2a7caaa2813cd963ae97c0f14857a647fc49e4ef0e7b8b754d977944971a0850"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "knowledge/indexes/generations/088242399d9de0f1d8f6f2e1a44df229aac6745e16323484a2425538e5e665b9/inputs/source-exclusions.v1.json",
+              "sha256": "sha256:c12514d500252b84c93041ccb2b564419a6d72bc77546af20dfde1e378287f2d"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "knowledge/indexes/generations/088242399d9de0f1d8f6f2e1a44df229aac6745e16323484a2425538e5e665b9/layers/consumer-projections.v1.json",
+              "sha256": "sha256:9827cf864f74da3c9b71be1d9a8398745472eab5cd765c950dd401931ebf2460"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "knowledge/indexes/generations/088242399d9de0f1d8f6f2e1a44df229aac6745e16323484a2425538e5e665b9/layers/repository-knowledge-catalog.v1.json",
+              "sha256": "sha256:31040b330f346591939ff9f772ad8f6f4a6a7426f8970f81dd26d0e3b3e5de18"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "knowledge/indexes/generations/088242399d9de0f1d8f6f2e1a44df229aac6745e16323484a2425538e5e665b9/layers/repository-knowledge-catalog.v2.json",
+              "sha256": "sha256:7db959da669ca7c52432528c972f4662cf78bcb5c3144c5cf4048e9bedb4a289"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "knowledge/indexes/generations/088242399d9de0f1d8f6f2e1a44df229aac6745e16323484a2425538e5e665b9/layers/repository-source-snapshot.v1.json",
+              "sha256": "sha256:a7f4593d44f129637b656eaadae29c1f5f98f4ca78d1276c1933884bef1e59c4"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "knowledge/indexes/generations/088242399d9de0f1d8f6f2e1a44df229aac6745e16323484a2425538e5e665b9/manifest.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "knowledge/planning-query.toml"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "knowledge/policies/consumer-policies.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "knowledge/policies/consumer-policies.v2.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "knowledge/policies/generation-retention.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "knowledge/policies/source-exclusions.v1.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "logs/quick-dev-s12-20261025/existing-generation-B-pointer.json"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "runtime/phase-a/start-phasea.ps1"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "scripts/python/_knowledge_catalog_builder.py"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "scripts/python/_knowledge_locator_core.py"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "scripts/python/build_knowledge_catalog.py"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "scripts/python/build_knowledge_index.py"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "scripts/python/evaluate_knowledge_queries.py"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "scripts/python/knowledge_context_validation.py"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "scripts/python/knowledge_locator.py"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "scripts/python/launch_skill_input_consumer.py"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "scripts/python/prune_knowledge_generations.py"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "scripts/python/publish_knowledge_catalog.py"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "scripts/python/skill_input_consumption.py"
+            },
+            {
+              "commit_from": {
+                "source": "scripts/toolchain/knowledge_query/tests/test_planning_query.py",
+                "constant": "_PUBLISHED_FIXTURE_MAIN"
+              },
+              "path": "scripts/python/validate_skill_input_consumption.py"
+            }
+          ]
         },
         "resource_keys": [],
         "isolation": {

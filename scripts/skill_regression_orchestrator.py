@@ -2279,7 +2279,12 @@ def _impact_command(command, location):
     return 0 if impact['status']=='ready' else 1
 
 
-def _sealed_composition_parent(api, root, reference, checkout):
+FRESH_VDD_PARENT = '860a367822ed263b520b78fd843b2de04e78de5ec70ac4fdd09a5ebb15092a90'
+FRESH_VDD_OID = 'obligation-29eaade0724e800d51e722fba7a38c587034dc05ac64c3b78dc7559e3321d59d'
+FRESH_VDD_SELECTOR = '.agents/skills/vdd-execution-plan/scripts/tests/test_v1_classification_repair.py'
+
+
+def _sealed_composition_parent(api, root, reference, checkout, *, independent=False):
     """Read a pinned batch-end result without allocating its next generation."""
     from skill_baseline_continuation import _run_read
     parent = _run_read(api, root, reference=reference)
@@ -2298,9 +2303,16 @@ def _sealed_composition_parent(api, root, reference, checkout):
         api.fail('regression-composition-parent-binding')
     if api.digest(api.wire({k: v for k, v in plan.items() if k != 'coverage_request_id'})) != plan['coverage_request_id']:
         api.fail('regression-composition-parent-binding')
-    entries, _, reader = _retained_preflight_inputs(api, root, parent, origin, result)
-    verify_composition_generation(api, root, location, parent, read_attempt=reader)
-    _composition_attempts(api, root, parent, location, read_attempt=reader)
+    entries, facts, reader = _retained_preflight_inputs(api, root, parent, origin, result)
+    if independent:
+        if reference['sha256'] != FRESH_VDD_PARENT:
+            api.fail('regression-independent-parent-scope')
+        accepted = {key: item for key, item in parent['claims'].items() if item['evidence_state'] == 'passed'}
+        validate_composition_retained(api, root, plan, accepted, origin, coalesce_external_checks=True,
+                                      ledger_entries=entries, source_facts=facts)
+    else:
+        verify_composition_generation(api, root, location, parent, read_attempt=reader)
+        _composition_attempts(api, root, parent, location, read_attempt=reader)
     passed = {oid for oid, item in parent['claims'].items() if item['evidence_state'] == 'passed'}
     if set(entries) != passed or not passed <= plan['obligations'].keys():
         api.fail('regression-composition-parent-unsealed-claims')
@@ -2448,20 +2460,139 @@ def _successor_record(api, root, location):
     return record
 
 
+def _independent_source_entry(api, parent_ref, member, file):
+    from skill_baseline_continuation import _reference, _run_read
+    if parent_ref['sha256'] != FRESH_VDD_PARENT or member != FRESH_VDD_OID:
+        api.fail('regression-independent-obligation-scope')
+    producer = Path(__file__).resolve().parents[1]
+    location = file.relative_to(producer).as_posix()
+    reference = _reference(api, producer, api.path(producer, location))
+    state = _run_read(api, producer, reference=reference)
+    if set(state['claims']) != {member}:
+        api.fail('regression-independent-source-scope')
+    source = {'schema': EXTERNAL_REFERENCE, 'source_root': str(producer), 'reference': reference}
+    attempt = {**source, 'reference': state['claims'][member]['attempt']}
+    return {'obligation': member, 'source': source, 'attempt': attempt}
+
+
+def _startup_without_checkout(api, runtime, root):
+    """Keep all startup values; remove only the known native scripts prefix and owned cache path."""
+    environment = dict(runtime['startup_environment'])
+    parts = environment['PYTHONPATH'].split(os.pathsep)
+    if Path(parts[0]) != root / 'scripts':
+        api.fail('regression-independent-startup-changed')
+    environment['PYTHONPATH'] = parts[1:]
+    return {**{k:v for k,v in runtime.items() if k not in {'startup_environment','pycache_prefix'}},
+            'startup_environment':environment}
+
+
+def _verify_independent_startup(api, root, parent, producer, native):
+    from skill_baseline_continuation import _read
+    import skill_baseline_evidence as evidence
+    runtime = _read(api, producer, native['artifacts']['case-report.json'])['runtime']
+    if runtime['no_site'] or runtime['executable'] != native['binding']['executable']:
+        api.fail('regression-independent-startup-changed')
+    actual = _startup_without_checkout(api, runtime, producer)
+    for claim in parent['claims'].values():
+        if claim['evidence_state'] != 'passed' or claim['origin'] != 'fresh':
+            continue
+        witness = evidence.verify_attempt(api, root, claim['attempt'])
+        if witness['binding'].get('execution_profile',{}).get('execution_mode'):
+            continue
+        prior = _read(api, root, witness['artifacts']['case-report.json'])['runtime']
+        if _startup_without_checkout(api, prior, root) == actual:
+            return
+    api.fail('regression-independent-startup-changed')
+
+
+def _independent_vdd_claim(api, root, checkout, parent, entry):
+    """Read the new producer on its own terms; the accepted ledger stays at its original root."""
+    from skill_baseline_continuation import _read, _run_read
+    import skill_baseline_evidence as evidence
+    oid = entry['obligation']
+    producer, reference = original_reference(api, root, entry['source'])
+    if (producer != Path(__file__).resolve().parents[1] or producer == root or oid != FRESH_VDD_OID
+            or parent['claims'].get(oid, {}).get('evidence_state') == 'passed'):
+        api.fail('regression-independent-obligation-scope')
+    state = _run_read(api, producer, reference=reference)
+    plan = state['plan']
+    if (set(plan['obligations']) != {oid} or len(plan['physical_groups']) != 1
+            or plan['consumers'] != ['vdd'] or len(state['attempts']) != 1 or plan.get('reuse_evidence_roots')
+            or plan.get('admission_supplement') or state['verification_cycle'] == parent['verification_cycle']):
+        api.fail('regression-independent-source-scope')
+    receipt = _supplement_observation(api, producer, reference['path'], oid, 'passed')
+    group, = plan['physical_groups'].values()
+    base, = (g for g in parent['plan']['physical_groups'].values() if oid in g['members'])
+    if (group['members'] != [oid] or base['members'] != [oid] or group['selector'] != FRESH_VDD_SELECTOR
+            or receipt['git'] != git_state(api, producer, require_clean=True)
+            or receipt['candidate_sha256'] == parent['candidate_ref']['candidate_sha256']
+            or any(receipt['identity'][key] != parent['plan']['obligations'][oid][key]
+                   for key in ('obligation_id','consumer','target_id','selector','actual_owner'))):
+        api.fail('regression-independent-obligation-scope')
+    _impact_git(api, producer, 'merge-base', '--is-ancestor', checkout['head'], receipt['git']['head'])
+    changed = set(_impact_git(api, producer, 'diff', '--name-only', checkout['head'], receipt['git']['head']).decode().splitlines())
+    if not changed <= {api.POLICY, 'scripts/skill_regression_modes.py', 'scripts/skill_regression_orchestrator.py'}:
+        api.fail('regression-independent-test-input-changed')
+    native = evidence.verify_attempt(api, producer, receipt['attempt'])
+    binding = native['binding']
+    old_contract = base['input_contract']
+    contract = group['input_contract']
+    declared = contract['declaration']
+    if (binding.get('admission_supplement') or binding.get('execution_profile',{}).get('execution_mode')
+            or base['row']['environment_profile'].get('execution_mode') or group['row']['environment_profile'].get('execution_mode')
+            or any(old_contract.get(k) != contract.get(k) for k in ('execution_recipe','cases','pytest_configuration','collector_semantics'))
+            or any(old_contract['environment'].get(k) != contract['environment'].get(k)
+                   for k in ('platform','python','executable','executable_sha256','flags'))
+            or any(p in changed for key in ('implementation','fixtures','assertion_sources','configuration','data','dynamic_inputs','collector_rules')
+                   for p in declared.get(key,[]))):
+        api.fail('regression-independent-test-input-changed')
+    original_policy = api.read_json(api.path(root, api.POLICY))
+    current_policy = api.read_json(api.path(producer, api.POLICY))
+    old_row, = (r for r in original_policy['catalog']['targets'] if r['selector'] == FRESH_VDD_SELECTOR)
+    new_row, = (r for r in current_policy['catalog']['targets'] if r['selector'] == FRESH_VDD_SELECTOR)
+    for key in ('dependency_contract','environment_profile'):
+        new_row[key] = old_row[key]
+    if original_policy != current_policy:
+        api.fail('regression-independent-test-input-changed')
+    _verify_independent_startup(api, root, parent, producer, native)
+    start = _read(api, producer, native['artifacts']['budget-start.json'])
+    end = _read(api, producer, native['artifacts']['budget-end.json'])
+    if (start['prior'] != {'spent':0,'failures':0} or not 0 < start['active_attempt']['reserved_seconds'] <= 1800
+            or end != {'spent':receipt['budget']['spent'],'failures':0}
+            or not 0 < end['spent'] <= start['active_attempt']['reserved_seconds']):
+        api.fail('regression-independent-budget-unsettled')
+    item = state['claims'][oid]
+    if (state['attempts'] != [receipt['attempt']] or entry['attempt'] != {**entry['source'], 'reference':receipt['attempt']}
+            or any(set(c['nodes']).intersection(item['nodes']) for c in parent['claims'].values()
+                   if c['evidence_state'] == 'passed')):
+        api.fail('regression-independent-receipt-mismatch')
+    return {**item, 'origin':'reused','attempt':entry['attempt'],'references':[entry['attempt']],
+            'historical_evidence_root':str(producer)}
+
+
 def _evaluate_successor(api, root, record):
     from skill_baseline_continuation import _reference
     checkout = git_state(api, root, require_clean=True)
     base = record['parent']
-    parent, origin = _sealed_composition_parent(api, root, base, checkout)
-    inputs = []
-    for entry in record['sources']:
-        run = entry['source']
-        if run != _reference(api, root, api.path(root, run['path'])):
-            api.fail('regression-receipt-source-changed')
-        inputs.append((entry['obligation'], run['path']))
-    if inputs != sorted(set(inputs)) or len({oid for oid, _ in inputs}) != len(inputs):
-        api.fail('regression-receipt-successor-duplicate')
-    additions, claims = _project_receipt_inputs(api, root, checkout, parent, origin, inputs, successor_record=record)
+    independent = [e for e in record['sources'] if e['source'].get('schema') == EXTERNAL_REFERENCE]
+    if independent and len(record['sources']) != 1:
+        api.fail('regression-independent-source-scope')
+    parent, origin = _sealed_composition_parent(api, root, base, checkout, independent=bool(independent))
+    if independent:
+        entry, = independent
+        item = _independent_vdd_claim(api, root, checkout, parent, entry)
+        claims = {**parent['claims'], entry['obligation']:item}
+        additions = [{'attempt':item['attempt'], 'added':1}]
+    else:
+        inputs = []
+        for entry in record['sources']:
+            run = entry['source']
+            if run != _reference(api, root, api.path(root, run['path'])):
+                api.fail('regression-receipt-source-changed')
+            inputs.append((entry['obligation'], run['path']))
+        if inputs != sorted(set(inputs)) or len({oid for oid, _ in inputs}) != len(inputs):
+            api.fail('regression-receipt-successor-duplicate')
+        additions, claims = _project_receipt_inputs(api, root, checkout, parent, origin, inputs, successor_record=record)
     if any(entry['attempt'] != added['attempt'] or not added['added']
            for entry, added in zip(record['sources'], additions)):
         api.fail('regression-receipt-successor-delta')
@@ -2499,9 +2630,12 @@ def save_receipt_successor(api, root, parent_ref, oid, source_runs):
         sources = {entry['obligation']:entry for entry in prior['sources']}
     from skill_baseline_continuation import _run_read
     for member, path in _receipt_inputs(api, oid, source_runs):
-        run = _reference(api, root, api.path(root, path))
-        state = _run_read(api, root, reference=run)
-        entry = {'obligation':member, 'source':run, 'attempt':state['claims'][member]['attempt']}
+        if Path(path).is_absolute():
+            entry = _independent_source_entry(api, original, member, Path(path))
+        else:
+            run = _reference(api, root, api.path(root, path))
+            state = _run_read(api, root, reference=run)
+            entry = {'obligation':member, 'source':run, 'attempt':state['claims'][member]['attempt']}
         if member in sources and sources[member] != entry:
             api.fail('regression-composition-existing-claim-conflict')
         sources[member] = entry

@@ -1,6 +1,7 @@
 """ADR-0041: shared regression execution contracts; no evidence discovery."""
 from pathlib import Path,PurePosixPath
 import json
+import hashlib
 import subprocess
 import ast,codecs,importlib.metadata,os,re,shutil,sys,tempfile,time
 
@@ -353,7 +354,7 @@ class PreflightFailure(ValueError):
         self.preflight=report
         super().__init__('SKILL_ADMISSION:'+reason)
 
-def _capture(command,root,environment,*,input_data=None,binary=False,stdout_limit=None):
+def _capture(command,root,environment,*,input_data=None,binary=False,stdout_limit=None,hash_exact=False):
     from sc.skill_replay_runtime import start_owned,close_owned
     with tempfile.TemporaryDirectory(prefix='sr-pf-') as directory:
         base=Path(directory);out=base/'stdout';err=base/'stderr';data=base/'stdin'
@@ -381,7 +382,16 @@ def _capture(command,root,environment,*,input_data=None,binary=False,stdout_limi
                     except subprocess.TimeoutExpired:pass
             finally:close_owned(process)
         check_size()
-        output=out.read_bytes();errors=err.read_bytes()
+        if hash_exact and process.returncode == 0:
+            if out.stat().st_size != stdout_limit:
+                raise ValueError('regression-git-blob-size-mismatch')
+            with out.open('rb') as stream:
+                output = hashlib.file_digest(stream, 'sha256').digest()
+        elif hash_exact:
+            output = b''
+        else:
+            output = out.read_bytes()
+        errors=err.read_bytes()
         if not binary:output=output.decode('utf-8');errors=errors.decode('utf-8')
         return subprocess.CompletedProcess(command,process.returncode,output,errors)
 
@@ -412,7 +422,7 @@ def source_inputs(profile):
 def _git_spec(api,root,value):
     if value == {'ledger_registry': _HISTORY_REGISTRY}:
         return value
-    if isinstance(value,dict) and set(value)=={'commit_from','path'}:
+    if isinstance(value,dict) and set(value) in ({'commit_from','path'},{'commit_from','path','sha256'}):
         commit=_constant(api,root,value['commit_from']);path=value['path']
         if (not re.fullmatch(r'(?:[0-9a-f]{40}|[0-9a-f]{64})',commit)
                 or not isinstance(path,str) or not path or PurePosixPath(path).is_absolute()
@@ -420,7 +430,13 @@ def _git_spec(api,root,value):
                 or any(part in {'','.','..'} for part in path.split('/'))
                 or any(char in path for char in ('\\',':','\x00','\n','\r'))):
             api.fail('regression-preflight-git-blob-input')
-        return {'commit':commit,'path':path}
+        spec = {'commit':commit,'path':path}
+        if 'sha256' in value:
+            expected = value['sha256']
+            if not isinstance(expected,str) or not re.fullmatch(r'sha256:[0-9a-f]{64}',expected):
+                api.fail('regression-preflight-git-blob-input')
+            spec['sha256'] = expected
+        return spec
     if (not isinstance(value,dict) or set(value)!={'ref','path_from','tree_from'}
         or not isinstance(value.get('ref'),str) or not re.fullmatch(r'refs/(?:heads|tags|remotes)/[A-Za-z0-9][A-Za-z0-9._/-]*',value['ref'])):
         api.fail('regression-preflight-git-reference-shape')
@@ -429,9 +445,10 @@ def _git_spec(api,root,value):
         or not re.fullmatch(r'(?:[0-9a-f]{40}|[0-9a-f]{64})',expected)):api.fail('regression-preflight-git-reference-input')
     return {'ref':value['ref'],'path':path,'expected_tree':expected}
 
-def _git(git,root,environment,*args,input_data=None,binary=False,stdout_limit=None):
+def _git(git,root,environment,*args,input_data=None,binary=False,stdout_limit=None,hash_exact=False):
     return _capture([git,'--no-optional-locks','-c','safe.directory='+str(root),'-C',str(root),*args],
-        root,environment,input_data=input_data,binary=binary,stdout_limit=stdout_limit)
+        root,environment,input_data=input_data,binary=binary,stdout_limit=stdout_limit,
+        **({'hash_exact':True} if hash_exact else {}))
 
 def _git_blob(api,git,root,environment,spec,*,stdout_limit=None):
     """Resolve the actual blob and require its bytes to be locally available."""
@@ -439,16 +456,28 @@ def _git_blob(api,git,root,environment,spec,*,stdout_limit=None):
     commit=spec['commit'];revision=commit+':'+spec['path']
     # A partial clone must not contact a promisor to satisfy an evidence check.
     environment={**environment,'GIT_NO_LAZY_FETCH':'1'}
-    result=_git(git,root,environment,'cat-file','--batch-check=%(objectname) %(objecttype)',
+    result=_git(git,root,environment,'cat-file','--batch-check=%(objectname) %(objecttype) %(objectsize)',
         input_data=(commit+'^{commit}\n'+revision+'\n').encode('utf-8'))
     lines=result.stdout.splitlines()
-    if result.returncode or len(lines)!=2 or lines[0]!=commit+' commit':return None
-    match=re.fullmatch(r'([0-9a-f]{40}|[0-9a-f]{64}) blob',lines[1])
+    if result.returncode or len(lines)!=2 or not re.fullmatch(commit+r' commit [0-9]+',lines[0]):return None
+    match=re.fullmatch(r'([0-9a-f]{40}|[0-9a-f]{64}) blob ([0-9]+)',lines[1])
     if not match:return None
     # Record what the native `git show` actually reads, including a local
     # replacement of the named blob, without logging its bytes.
-    contents=_git(git,root,environment,'show',revision,binary=True,stdout_limit=stdout_limit)
-    return {'object_id':match.group(1),'sha256':api.digest(contents.stdout)} if not contents.returncode else None
+    size = int(match.group(2))
+    # The published VDD bundles are up to 16,884,757 bytes. Their existing
+    # compiler-state digests authenticate the exact stream before admission.
+    limit = stdout_limit
+    if limit is None:
+        limit = 17 * 1024 * 1024 if 'sha256' in spec else _HISTORY_LEDGER_LIMIT
+    if size > limit:
+        raise ValueError('regression-impact-source-output-limit')
+    contents=_git(git,root,environment,'show',revision,binary=True,stdout_limit=size,hash_exact=True)
+    if contents.returncode:return None
+    digest = contents.stdout.hex()
+    if 'sha256' in spec and spec['sha256'] != 'sha256:'+digest:
+        return None
+    return {'object_id':match.group(1),'sha256':digest}
 
 def _git_history_ledger(api, git, root, environment):
     """Bind a tracked coverage input to the exact commit set the tests inspect."""
