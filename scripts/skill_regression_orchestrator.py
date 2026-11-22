@@ -213,20 +213,49 @@ class _PreflightCatalogs:
             self._get(root)
 
 
+def _compact33_disposition(api, root, obligation, scope):
+    """Read the exact original owner's three released acquisitions; it grants no coverage."""
+    from skill_baseline_continuation import _read, _reference
+    writer = Path("C:/Windows/Temp/s2compact-settlement").resolve()
+    if git_state(api, writer, require_clean=True)["head"] != "064260599b0e202225a58f1f801774817e07dc61":
+        api.fail("regression-compact33-settlement-writer-changed")
+    process = subprocess.run([sys.executable,"-X","utf8","-B",
+            str(writer/"scripts/skill_regression_compact33_settlement.py"),"read"],
+            cwd=writer, capture_output=True, timeout=90, check=False)
+    if process.returncode:
+        api.fail("regression-compact33-settlement-unverified")
+    packet = json.loads(process.stdout)
+    release = _read(api,root,packet["release"])
+    settled = _read(api,root,packet["settlement"])
+    if (release["settlement"] != packet["settlement"] or release["attempt_id"] != settled["attempt_id"]
+            or release["original_acquisitions"] != settled["lease_references"]
+            or settled["lease_references"].get(scope.stem) != _reference(api,root,scope)
+            or obligation["obligation_id"] not in settled["obligations"]
+            or settled["selector"] != obligation["selector"] or release["result_state"] != "unknown"
+            or release["old_budget_remaining"] != 0 or settled["authorizes"] != []):
+        api.fail("regression-compact33-settlement-binding")
+    return settled
+
+
 def guard_reuse_history(api,root,obligation,*,executing_cycle=False,independent_owner=False,
-                        verify_retained_scope=False,verify_quarantined_scope=False,
+                        verify_retained_scope=False,verify_quarantined_scope=False,compact33=False,
                         settled_supplement_parent=None, settled_distinct_supplement_sibling=None, owner_catalogs=None):
     """All related original owners remain authoritative across source cycles."""
     from skill_baseline_continuation import _related_v3_banks,known_banks,_scope_lease_key
     from skill_baseline_scheduler import LEASES
     selector=obligation['selector'];tid=obligation['target_id'];retained=[];scoped=[];closed_scope=False
     quarantine=None
+    stopped=None
     scope=api.path(root,'logs/workflow-unit-budgets/skill-baseline/.leases/'+_scope_lease_key(api,selector)+'.json',exists=False)
     if scope.exists() and api.read_json(scope) not in LEASES.get():
-        if verify_quarantined_scope:
+        if compact33:
+            stopped=_compact33_disposition(api,root,obligation,scope)
+        if not stopped and verify_quarantined_scope:
             from skill_baseline_recovery import quarantined_discovery_scope
             quarantine=quarantined_discovery_scope(api,root,selector,tid,scope)
-        if quarantine:
+        if stopped:
+            retained.append({'path':stopped['prior_bank']['path'],'reason':'verified-interrupted-original-owner-settlement'})
+        elif quarantine:
             retained.append(quarantine)
         elif not independent_owner:api.fail('regression-related-scope-owner-held')
         else:retained.append({'path':scope.relative_to(root).as_posix(),'reason':'independent-unselected-owner-lease-retained'})
@@ -252,6 +281,12 @@ def guard_reuse_history(api,root,obligation,*,executing_cycle=False,independent_
                     api.fail('regression-related-history-failure-needs-original-owner')
             from skill_baseline_continuation import _bank_path
             bank=_bank_path(api,root,row['bank_key'])
+            if (stopped and cycle==stopped['cycle'] and not row.get('applicable_failure')
+                    and row['lineage']==stopped['lineage'] and row['target_id']==tid
+                    and row['bank_key'] in stopped['lease_references']
+                    and bank.relative_to(root).as_posix()==stopped['prior_bank']['path']
+                    and api.digest(bank.read_bytes())==stopped['prior_bank']['sha256']):
+                continue
             if bank.exists() and 'active_attempt' in api.read_json(bank):api.fail('regression-related-history-unsettled')
             if row.get('owner_held'):
                 if independent_owner:
@@ -313,6 +348,11 @@ def guard_related_root(api,target_root,producer,obligation,*,selected_source=Non
     independent=self_contained and reviewed
     scope_check=self_contained and disjoint and not independent
     guards={'independent_owner':True} if independent else {'verify_retained_scope':True} if scope_check else {}
+    if (Path(target_root).resolve()==Path('C:/Windows/Temp/jmy-c446-catalog-once-01').resolve()
+            and Path(producer).resolve()==Path('C:/Windows/Temp/jmy-s2-compact33-01').resolve()
+            and obligation['selector']=='scripts/tests/test_i07_native_bridge_review_loop3.py'
+            and obligation['target_id']=='target-53081d01ad60f2f66e6cd55731f7e0ae3925459c80e6c44784d088309f4aa00d'):
+        guards['compact33'] = True
     if owner_catalogs is not None:
         guards['owner_catalogs'] = owner_catalogs
     if self_contained and disjoint and Path(selected_source).resolve()==Path(target_root).resolve():
