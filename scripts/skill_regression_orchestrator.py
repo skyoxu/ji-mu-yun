@@ -506,22 +506,71 @@ def _prospective_entry(operation):
 
 @candidate_identity_cache()
 @_prospective_entry
-def plan(api,root,names,selectors=None,*,mode='reuse',workers=3,batch=True,source_runs=(),cycle=None,evidence_roots=()):
+def _retained_plan_references(api, paths, checkout, roots):
+    """Use prior plans as expectations only. Native applicability and owners are checked live."""
+    required = {}
+    for path in paths:
+        with Path(path).open('rb') as stream:
+            raw = stream.read(64*1024*1024+1)
+        if len(raw) > 64*1024*1024:
+            api.fail('regression-orchestration-plan-oversized')
+        prior = json.loads(raw)
+        if prior.get('git',{}).get('head')!=checkout['head']:
+            api.fail('regression-composition-retained-candidate-mismatch')
+        if (prior.get('schema') != PLAN or prior.get('mode') != 'reuse' or prior.get('git') != checkout
+                or prior.get('plan_id') != api.digest(api.wire({k:v for k,v in prior.items() if k!='plan_id'}))
+                or any(Path(row['root']).resolve() not in roots for row in prior.get('evidence_roots', []))):
+            api.fail('regression-composition-retained-plan-binding')
+        for oid, claim in prior['reusable_claims'].items():
+            reference = claim['attempt']
+            if prior['actions'][oid]['action'] != 'reuse' or required.setdefault(oid,reference) != reference:
+                api.fail('regression-composition-retained-plan-conflict:'+oid)
+    return required
+
+
+def plan(api,root,names,selectors=None,*,mode='reuse',workers=3,batch=True,source_runs=(),cycle=None,evidence_roots=(),first_scope=None):
     import skill_baseline_evidence as evidence
     checkout=git_state(api,root,require_clean=True)
     root=Path(root).resolve();names=sorted(names)
     if mode!='reuse':api.fail('regression-reuse-mode-required')
+    preview=os.environ.pop(COMPOSITION_START_OPTION,None)
+    if preview is not None:
+        request=json.loads(preview)
+        if first_scope is not None or set(request)!={'obligations','retained_plans'}:
+            api.fail('regression-composition-start-options')
+        first_scope=request
+    expected={}
+    dispatch_selectors=selectors
+    if first_scope is not None:
+        if (workers!=1 or batch or cycle or source_runs or not first_scope['retained_plans']
+                or not selectors or len(selectors)!=1):
+            api.fail('regression-composition-start-options')
+        expected=_retained_plan_references(api,first_scope['retained_plans'],checkout,{Path(p).resolve() for p in evidence_roots})
+        selectors=None  # The native coverage contract contains the entire registered catalogue.
     external=readonly_evidence_roots(api,root,evidence_roots)
     selected_cycle=current_cycle(api,root,cycle) if cycle else None
     policy={'schema':POLICY,'mode':mode,'consumer_order':names}
     coverage=evidence.plan(api,root,names,selectors,workers=workers,batch=batch,execution_policy=policy,verification_cycle=selected_cycle,
         reuse_evidence_roots=[producer for producer,_ in external])
-    target_ids={o['target_id'] for o in coverage['obligations'].values()}
+    evaluated=coverage['obligations']
+    if first_scope is not None:
+        wanted=first_scope['obligations']
+        if not expected.keys()<=evaluated.keys() or not set(wanted)<=evaluated.keys():
+            api.fail('regression-composition-retained-plan-scope')
+        groups=_composition_selection(api,coverage,wanted,expected.keys())
+        if len(groups)!=1:
+            api.fail('regression-composition-start-selection-not-dispatchable')
+        # Discover other catalogue duties that could overlap this selection too.
+        target=coverage['physical_groups'][groups[0]]['selector']
+        if dispatch_selectors!=[target]:
+            api.fail('regression-composition-start-target-mismatch')
+        evaluated={oid:o for oid,o in evaluated.items() if oid in expected or _selector_overlaps(o['selector'],target)}
+    target_ids={o['target_id'] for o in evaluated.values()}
     references={};sources=[];problems={}
     contexts=[(root,None),*external]
     for producer,state in contexts:
         selected_ids=(target_ids if producer==root else
-            {o['target_id'] for o in coverage['obligations'].values() if o['input_contract']['complete']})
+            {o['target_id'] for o in evaluated.values() if o['input_contract']['complete']})
         if not selected_ids:continue
         found,registered,errors=_source_references(api,producer,
             source_runs if producer==root else (),selected_cycle if producer==root else None,selected_ids,
@@ -535,6 +584,10 @@ def plan(api,root,names,selectors=None,*,mode='reuse',workers=3,batch=True,sourc
     sightings={};verified_runs={};candidate_sha=None
     rows={group['selector']:group['row'] for group in coverage['physical_groups'].values()}
     for oid,obligation in sorted(coverage['obligations'].items()):
+        if oid not in evaluated:
+            actions[oid]={'action':'deferred','reasons':['outside-scoped-start'],'authorizes':[]}
+            decisions[oid]=decision(obligation,actions[oid])
+            continue
         item=None;compatible_candidate=None;reasons=[];checks=[];blocked_source_histories={}
         historical=[];current=[]
         for producer,reference in references.get(obligation['target_id'],[]):
@@ -642,6 +695,9 @@ def plan(api,root,names,selectors=None,*,mode='reuse',workers=3,batch=True,sourc
         decisions[oid]=decision(obligation,actions[oid],candidate=compatible_candidate,history=history,
             audit=rows[obligation['selector']].get('reuse_review'),
             source_count=len(references.get(obligation['target_id'],[])),reference_checks=checks)
+    for oid,reference in expected.items():
+        if accepted.get(oid,{}).get('attempt')!=reference:
+            api.fail('regression-composition-retained-proof-changed:'+oid)
     # Greedy maximum same-round sharing, followed by stable generic IDs.
     remaining=set(names);produced=set();order=[]
     while remaining:
@@ -674,7 +730,7 @@ def plan(api,root,names,selectors=None,*,mode='reuse',workers=3,batch=True,sourc
         for oid,obligation in coverage['obligations'].items():
             action=actions[oid]['action'];counts=summary[obligation['consumer']];counts['total']+=1
             category=('reusable' if action=='reuse' else 'pending' if
-                action in {'blocked','unavailable'} or not obligation['input_contract']['complete'] else 'not_reusable')
+                action in {'blocked','unavailable','deferred'} or not obligation['input_contract']['complete'] else 'not_reusable')
             counts[category]+=1
         result.update(read_only=True,evidence_roots=[state for _,state in external],reuse_summary=summary)
     result['decision_summary']={name:{status:sum(o['consumer']==name and decisions[oid]['status']==status
@@ -684,6 +740,8 @@ def plan(api,root,names,selectors=None,*,mode='reuse',workers=3,batch=True,sourc
             for oid,o in coverage['obligations'].items()),
         'adoptable':sum(o['consumer']==name and decisions[oid]['adoption_permitted']
             for oid,o in coverage['obligations'].items())} for name in names}
+    if first_scope is not None:
+        result['first_dispatch_obligations']=sorted(first_scope['obligations'])
     result['plan_id']=api.digest(api.wire(result))
     return result
 
@@ -1191,6 +1249,7 @@ def _composition_start(api,root,names,proposed,request):
     expected={row['selector'] for row in evidence.catalog_rows(api,root,sorted(names))}
     if (not isinstance(request,dict) or set(request)!={'plan_id','obligations'}
             or request['plan_id']!=proposed['plan_id']
+            or sorted(request['obligations'])!=proposed.get('first_dispatch_obligations',sorted(request['obligations']))
             or set(coverage['requested_selectors'])!=expected):
         api.fail('regression-composition-start-plan-binding')
     retained=proposed['reusable_claims']
@@ -1280,6 +1339,16 @@ def _composition_parent(api,root,checkout,names,location,wanted,*,admission_gaps
         if not wanted:return proposed,destination,{'admission_gaps':gap_report}
     groups=_composition_selection(api,plan_,wanted,retained.keys(),fresh_retained=fresh_retained,
         cycle=run['verification_cycle'])
+    if 'first_dispatch_obligations' in proposed and any(proposed['actions'][oid]['action']=='deferred' for oid in wanted):
+        targets={plan_['obligations'][oid]['selector'] for oid in wanted}
+        related=sorted({o['selector'] for o in plan_['obligations'].values()
+                        if any(_selector_overlaps(o['selector'],target) for target in targets)})
+        live=plan(api,root,names,related,workers=1,batch=False,
+                  evidence_roots=plan_.get('reuse_evidence_roots',[]))
+        if any(live['actions'][oid]['action']!='execute' for oid in wanted):
+            api.fail('regression-composition-start-selection-not-dispatchable')
+        _composition_selection(api,plan_,wanted,set(retained)|set(live['reusable_claims']),
+                               fresh_retained=fresh_retained,cycle=run['verification_cycle'])
     retained_preflight=None
     if not admission_gaps_only:
         with evidence.retained_candidate_views(), evidence.retained_attempt_reader(read_parent_attempt):
@@ -1306,6 +1375,10 @@ def run(api,root,names,selectors,out_name,*,mode='reuse',workers=3,batch=True,so
     from skill_baseline_scheduler import ADMISSION_SUPPLEMENT, REUSE_RECEIPT_CHECK
     request=os.environ.pop(ADMISSION_SUPPLEMENT_OPTION,None)
     start_request=os.environ.pop(COMPOSITION_START_OPTION,None)
+    start_request=json.loads(start_request) if start_request is not None else None
+    first_scope=None
+    if start_request is not None and 'retained_plans' in start_request:
+        first_scope={'retained_plans':start_request.pop('retained_plans'),'obligations':start_request['obligations']}
     seed=None
     if start_request is not None:
         if (mode!='reuse' or workers!=1 or batch or not new_cycle
@@ -1343,7 +1416,8 @@ def run(api,root,names,selectors,out_name,*,mode='reuse',workers=3,batch=True,so
         supplemental=_prepare_admission_supplement(api,root,names,evidence_roots,checkout,json.loads(request)) if request is not None else None
         token=ADMISSION_SUPPLEMENT.set(supplemental)
         try:
-            proposed=plan(api,root,names,selectors,mode=mode,workers=workers,batch=batch,source_runs=source_runs,cycle=cycle,evidence_roots=evidence_roots)
+            proposed=plan(api,root,names,selectors,mode=mode,workers=workers,batch=batch,source_runs=source_runs,cycle=cycle,evidence_roots=evidence_roots,
+                **({'first_scope':first_scope} if first_scope is not None else {}))
         finally:
             ADMISSION_SUPPLEMENT.reset(token)
         out=output_path(api,root,new_cycle or cycle,mode,out_name)
@@ -1353,7 +1427,8 @@ def run(api,root,names,selectors,out_name,*,mode='reuse',workers=3,batch=True,so
     if PROSPECTIVE_INPUT.get() and (proposed['reusable_claims'] or len(proposed['coverage']['physical_groups']) != 1):
         api.fail('regression-prospective-requires-one-fresh-group')
     if start_request is not None:
-        seed=_composition_start(api,root,names,proposed,json.loads(start_request))
+        seed=_composition_start(api,root,names,proposed,start_request)
+        selectors=proposed['coverage']['requested_selectors']
     if retry_review:
         from skill_baseline_continuation import _reference
         proposed['retry_review']=_reference(api,root,api.path(root,retry_review))
@@ -2400,12 +2475,16 @@ def main():
     supplement=None
     flags={arg.split('=',1)[0] for arg in argv[1:]}
     start=None
-    if flags & {'--start-obligation','--expected-plan-id'}:
+    if flags & {'--start-obligation','--expected-plan-id','--retain-from-plan'}:
         import argparse
         options=argparse.ArgumentParser(add_help=False,allow_abbrev=False)
         options.add_argument('--start-obligation',action='append',required=True)
-        options.add_argument('--expected-plan-id',required=True)
-        if argv[0]!='run' or flags & {'--parent-root','--parent-run','--obligation','--resume-from'}:
+        options.add_argument('--expected-plan-id',required=argv[0]=='run')
+        options.add_argument('--retain-from-plan',action='append',type=Path,
+                             help='Require the original receipts from this same-checkout reuse plan at scoped start.')
+        preview=argv[0]=='plan' and '--retain-from-plan' in flags and '--expected-plan-id' not in flags
+        if ((argv[0]!='run' and not preview) or flags & {'--parent-root','--parent-run','--obligation','--resume-from'}
+                or '--retain-from-plan' in flags and '--target' not in flags):
             options.error('Scoped start requires a new reuse composition')
         start,remaining=options.parse_known_args(argv[1:])
         argv=[argv[0],*remaining]
@@ -2441,7 +2520,12 @@ def main():
         options=json.dumps({k:v for k,v in vars(supplement).items() if v is not None},sort_keys=True)
         return subprocess.run(command,shell=False,env={**os.environ,ADMISSION_SUPPLEMENT_OPTION:options}).returncode
     if start:
-        options=json.dumps({'plan_id':start.expected_plan_id,'obligations':start.start_obligation},sort_keys=True)
+        binding={'obligations':start.start_obligation}
+        if start.expected_plan_id is not None:
+            binding['plan_id']=start.expected_plan_id
+        if start.retain_from_plan:
+            binding['retained_plans']=[str(path.resolve()) for path in start.retain_from_plan]
+        options=json.dumps(binding,sort_keys=True)
         return subprocess.run(command,shell=False,env={**os.environ,COMPOSITION_START_OPTION:options}).returncode
     return subprocess.run(command,shell=False).returncode
 

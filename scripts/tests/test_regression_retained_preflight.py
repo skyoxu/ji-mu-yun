@@ -179,3 +179,101 @@ print(json.dumps(report))
     assert "failure" in later["rejection"], later
     measurements["later_native_failure"] = later
     (tmp_path / "ledger-timings.json").write_text(json.dumps(measurements, indent=2), encoding="utf-8")
+
+def test_catalogue_first_dispatch_retains_partial_plan_and_runs_only_the_gap(tmp_path):
+    """ADR-0041: the full coverage request and one native dispatch have distinct scopes."""
+    from skill_baseline_scheduler import budget_lease
+    from skill_baseline_continuation import _scope_lease_key
+    source=fixture(tmp_path/'producer')
+    policy=api.read_json(source/api.POLICY)
+    alpha,beta=policy['catalog']['targets']
+    gamma=copy.deepcopy(beta)
+    gamma['selector']='tests/test_feature.py::test_gamma'
+    gamma['target_id']=catalog.target_id(gamma['selector'])
+    for row in gamma['consumers']:
+        name=row['consumer']
+        row.update(obligation_id=catalog.obligation_id(gamma['target_id'],name),legacy_index=2,legacy_key=name+':2')
+    policy['catalog']['targets'].append(gamma)
+    put(source,api.POLICY,json.dumps(policy))
+    with (source/'tests/test_feature.py').open('a',encoding='utf8') as stream:
+        stream.write("\ndef test_gamma():\n    from pathlib import Path\n    Path('logs/gamma-execution').touch()\n")
+    git(source,'add','.')
+    git(source,'-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-m','Add a deferred selector')
+    root=tmp_path/'target'
+    git(source,'clone','--quiet',str(source),str(root))
+    env=dict(os.environ,PYTHONUTF8='1',PYTHONDONTWRITEBYTECODE='1')
+    env.pop(api.CHANNEL,None)
+
+    def cli(where,script,*args):
+        proc=subprocess.run([sys.executable,'-X','utf8','-B','scripts/'+script,*args],cwd=where,
+            env=env,capture_output=True,encoding='utf8',timeout=180)
+        assert proc.stdout.strip(),proc.stderr
+        line=proc.stdout.splitlines()[-1]
+        return json.loads(line[line.index('{'):])
+
+    baseline='skill_baseline.py'
+    runner='skill_regression_orchestrator.py'
+    common=('--mode','reuse','--workers','1','--no-batch','--evidence-root',str(source))
+    result=cli(source,baseline,'orchestrate-run','--mode','clean','--skill','quick-dev',
+        '--out','logs/prior','--new-cycle','prior','--target',alpha['selector'])
+    assert result['status']=='review-required',result
+    prior=cli(root,baseline,'orchestrate-plan',*common,'--target',alpha['selector'])
+    alpha_ids={row['obligation_id'] for row in alpha['consumers']}
+    beta_ids={row['obligation_id'] for row in beta['consumers']}
+    assert prior['reusable_claims'].keys()==alpha_ids
+    path=tmp_path/'prior-plan.json'
+    path.write_text(json.dumps(prior),encoding='utf8')
+    def scope(ids):
+        row=next(r for r in (alpha,beta,gamma) if set(ids)&{c['obligation_id'] for c in r['consumers']})
+        return [*common,'--retain-from-plan',str(path),'--target',row['selector'],
+                *[v for oid in sorted(ids) for v in ('--start-obligation',oid)]]
+    selected=next(row['obligation_id'] for row in beta['consumers'] if row['consumer']=='quick-dev')
+    assert cli(root,runner,'plan',*scope([selected]))['status']=='blocked'
+    current=cli(root,runner,'plan',*scope(beta_ids))
+    assert current.get('schema')==prior['schema'],current
+    assert set(current['coverage']['requested_selectors'])=={r['selector'] for r in (alpha,beta,gamma)}
+    assert all(current['reusable_claims'][oid]['attempt']==prior['reusable_claims'][oid]['attempt'] for oid in alpha_ids)
+    assert current['actions'][selected]['action']=='execute'
+    assert all(current['actions'][r['obligation_id']]['action']=='deferred' for r in gamma['consumers'])
+    assert cli(root,runner,'plan',*scope(alpha_ids))['status']=='blocked'
+    changed=copy.deepcopy(prior)
+    changed['reusable_claims'][sorted(alpha_ids)[0]]['attempt']={'path':'logs/nonexistent','sha256':'0'*64}
+    changed['plan_id']=api.digest(api.wire({k:v for k,v in changed.items() if k!='plan_id'}))
+    path.write_text(json.dumps(changed),encoding='utf8')
+    drift=cli(root,runner,'plan',*scope(beta_ids))
+    assert 'regression-composition-retained-proof-changed' in drift.get('reason',''),drift
+    path.write_text(json.dumps(prior),encoding='utf8')
+    args=('--new-cycle','first-scope','--out','logs/first-scope','--expected-plan-id',current['plan_id'])
+    assert cli(root,runner,'run',*scope(beta_ids),*args[:-1],'0'*64)['status']=='blocked'
+    assert not (root/'logs/first-scope').exists()
+    gamma_qd=next(row['obligation_id'] for row in gamma['consumers'] if row['consumer']=='quick-dev')
+    gamma_ids=next(g['members'] for g in current['coverage']['physical_groups'].values() if gamma_qd in g['members'])
+    initial=cli(root,runner,'plan',*scope(gamma_ids))
+    assert all(initial['actions'][oid]['action']=='execute' for oid in gamma_ids),initial
+    # The fixture lease has no sealed owner/settlement. It cannot authorize either its target or retention.
+    with budget_lease(api,root,_scope_lease_key(api,gamma['selector']),'logs/held-sample'):
+        refused=cli(root,runner,'run',*scope(gamma_ids),'--new-cycle','held','--out','logs/held',
+                    '--expected-plan-id',initial['plan_id'])
+        assert refused['status']=='blocked' and not (root/'logs/held').exists(),refused
+        assert not (root/'logs/skill-regression-cycles/held').exists()
+    actual=cli(root,runner,'run',*scope(beta_ids),*args)
+    assert actual.get('status')=='partial',actual
+    final=cli(root,baseline,'status','--run',actual['run'])
+    native=api.read_json(root/actual['run'])
+    passed={k for k,c in native['claims'].items() if c['evidence_state']=='passed'}
+    assert passed==alpha_ids|beta_ids
+    assert native['process_owner']['processes_started']==1
+    assert native['claims'][selected]['origin']=='fresh'
+    assert len(native['attempts'])==1
+    assert final['run_id']==native['run_id']
+    saved=api.read_json(root/'logs/first-scope/orchestration-result.json')
+    assert set(saved['retention_ledger']['entries'])==passed
+    for oid in alpha_ids:
+        assert native['claims'][oid]['attempt']==prior['reusable_claims'][oid]['attempt']
+    assert not (root/'logs/gamma-execution').exists()
+    later=cli(root,baseline,'orchestrate-run','--mode','reuse','--workers','1','--no-batch','--resume-from',actual['run'],
+              *[v for oid in gamma_ids for v in ('--resume-obligation',oid)])
+    assert later['status'] in {'partial','review-required'},later
+    resumed=api.read_json(root/later['run'])
+    assert {k for k,c in resumed['claims'].items() if c['evidence_state']=='passed'}==passed|set(gamma_ids)
+    assert (root/'logs/gamma-execution').is_file()
