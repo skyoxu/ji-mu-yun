@@ -205,7 +205,10 @@ def owned_directory(root, name, p=None):
 
 
 def policy(root):
-    raw = read_json(path(root, POLICY))
+    return _validate_policy(root, read_json(path(root, POLICY)))
+
+
+def _validate_policy(root, raw, *, checked_paths=None):
     if raw.get('schema') not in {catalog.POLICY_V1, catalog.POLICY_V2}:
         fail('policy-shape')
     p = catalog.load_policy(raw)
@@ -213,12 +216,16 @@ def policy(root):
         row = p['skills'][name]
         if directory not in row['roots'] or not row.get('suites'):
             fail('policy-required-skill-or-suite')
-        consumer_entry(root, name, p)
+        entry = consumer_entry(root, name, p)
+        if checked_paths is not None:
+            checked_paths.update((directory + '/SKILL.md', entry))
         for target in row['suites']:
             source = target.split('::', 1)[0]
             if not source.endswith('.py') or 'test' not in Path(source).name:
                 fail('policy-test-target')
             path(root, source)
+            if checked_paths is not None:
+                checked_paths.add(source)
     return p
 
 

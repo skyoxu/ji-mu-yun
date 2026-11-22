@@ -10,9 +10,11 @@ import os
 from pathlib import Path
 from contextlib import ExitStack, contextmanager
 import re
+import stat
 import subprocess
 import sys
 from time import perf_counter
+from typing import NamedTuple
 from skill_baseline_evidence import candidate_identity_cache, PROSPECTIVE_INPUT
 
 POLICY='toolchain.regression-orchestration.v1'
@@ -144,9 +146,76 @@ def verify_related_frozen_bank(api,root,row):
     return proofs
 
 
+class _CatalogViewChanged(RuntimeError):
+    """The preflight must retry with ordinary live catalog validation."""
+
+
+class _CatalogView(NamedTuple):
+    raw: bytes
+    policy: dict
+    selectors: dict
+    components: tuple
+
+
+class _PreflightCatalogs:
+    """One validated policy and selector index per source root, for this call only."""
+
+    def __init__(self, api):
+        self.api = api
+        self.views = {}
+
+    def _get(self, root):
+        import skill_baseline_evidence as evidence
+
+        api = self.api
+        location = api._cleanup_io_path(api.path(root, api.POLICY), force=True)
+        view = self.views.get(root)
+        with location.open('rb') as stream:
+            size = len(view.raw) if view is not None else api.JSON_RECORD_BYTES
+            raw = stream.read(size + 1)
+        if view is None:
+            if len(raw) > api.JSON_RECORD_BYTES:
+                api.fail('oversized-record')
+            checked = set()
+            policy = api._validate_policy(root, json.loads(raw.decode('utf-8')), checked_paths=checked)
+            rows = evidence.catalog_rows(api, root, list(policy['skills']), policy_=policy)
+            selectors = {row['target_id']: row['selector'] for row in rows}
+            # A policy path check depends on existence and containment, not on
+            # test-file contents. Check all components, including directories.
+            components = set()
+            for relative in checked:
+                path = root / relative
+                while path != root and path not in components:
+                    components.add(path)
+                    path = path.parent
+            physical = tuple(api._cleanup_io_path(path, force=True) for path in components)
+            view = self.views[root] = _CatalogView(raw, policy, selectors, physical)
+        elif raw != view.raw:
+            raise _CatalogViewChanged()
+        try:
+            for path in view.components:
+                metadata = os.lstat(path)
+                if (stat.S_ISLNK(metadata.st_mode) or
+                        getattr(metadata, 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+                    raise _CatalogViewChanged()
+        except OSError as error:
+            raise _CatalogViewChanged() from error
+        return view
+
+    def policy(self, root):
+        return self._get(root).policy
+
+    def selectors(self, root):
+        return self._get(root).selectors
+
+    def verify(self):
+        for root in self.views:
+            self._get(root)
+
+
 def guard_reuse_history(api,root,obligation,*,executing_cycle=False,independent_owner=False,
                         verify_retained_scope=False,verify_quarantined_scope=False,
-                        settled_supplement_parent=None, settled_distinct_supplement_sibling=None):
+                        settled_supplement_parent=None, settled_distinct_supplement_sibling=None, owner_catalogs=None):
     """All related original owners remain authoritative across source cycles."""
     from skill_baseline_continuation import _related_v3_banks,known_banks,_scope_lease_key
     from skill_baseline_scheduler import LEASES
@@ -163,8 +232,11 @@ def guard_reuse_history(api,root,obligation,*,executing_cycle=False,independent_
         else:retained.append({'path':scope.relative_to(root).as_posix(),'reason':'independent-unselected-owner-lease-retained'})
     cycles=[None,*registered_cycles(api,root)]
     import skill_baseline_evidence as evidence
-    known_selectors={r['target_id']:r['selector']
-        for r in evidence.catalog_rows(api,root,list(api.registered_skills(root)))}
+    if owner_catalogs is None:
+        known_selectors={r['target_id']:r['selector']
+            for r in evidence.catalog_rows(api,root,list(api.registered_skills(root)))}
+    else:
+        known_selectors=owner_catalogs.selectors(root)
     for cycle in cycles:
         # This exact retained cycle's overlapping lineage and all of its related
         # banks have already been checked by the live quarantine verifier.
@@ -190,7 +262,8 @@ def guard_reuse_history(api,root,obligation,*,executing_cycle=False,independent_
                     retained.append(settled_discovery_lineage(api,root,selector,cycle,row,lease))
                     closed_scope=True
                 else:api.fail('regression-related-history-owner-held')
-    for row in known_banks(api,root,selector,tid):
+    bank_options = {'known_selectors': known_selectors} if owner_catalogs is not None else {}
+    for row in known_banks(api,root,selector,tid,**bank_options):
         if row.get('read_only_failure') or row.get('applicable_failure') or (row.get('owner_held') and not independent_owner):
             api.fail('regression-related-original-failure-or-owner')
         if row.get('owner_held') and independent_owner:
@@ -217,7 +290,7 @@ def guard_reuse_history(api,root,obligation,*,executing_cycle=False,independent_
 
 
 def guard_related_root(api,target_root,producer,obligation,*,selected_source=None,executing_cycle=False,
-                       admission_supplement=None):
+                       admission_supplement=None,owner_catalogs=None):
     """A discovery root does not own another isolated proof's process lease.
 
     A revalidated quarantine may only isolate one cleanup-only lineage from a
@@ -240,6 +313,8 @@ def guard_related_root(api,target_root,producer,obligation,*,selected_source=Non
     independent=self_contained and reviewed
     scope_check=self_contained and disjoint and not independent
     guards={'independent_owner':True} if independent else {'verify_retained_scope':True} if scope_check else {}
+    if owner_catalogs is not None:
+        guards['owner_catalogs'] = owner_catalogs
     if self_contained and disjoint and Path(selected_source).resolve()==Path(target_root).resolve():
         guards['verify_quarantined_scope']=True
     if admission_supplement is None:
@@ -1148,7 +1223,7 @@ def _retained_native(api,source,original):
     return native
 
 
-def _retained_claim_current(api,root,plan_,obligation,item,source,original):
+def _retained_claim_current(api,root,plan_,obligation,item,source,original,*,owner_catalogs=None):
     """Recheck changeable inputs and ownership of an already accepted claim."""
     import skill_baseline_evidence as evidence
     from skill_baseline_continuation import verify_lineage_claim
@@ -1156,11 +1231,11 @@ def _retained_claim_current(api,root,plan_,obligation,item,source,original):
     native=_retained_native(api,source,original)
     if native is None:return False
     group=next(g for g in plan_['physical_groups'].values() if obligation['obligation_id'] in g['members'])
-    current=evidence.input_contract(api,root,group['row'])
+    current=evidence.input_contract(api,root,group['row'],policy_reader=owner_catalogs.policy if owner_catalogs else None)
     if api.digest(api.wire(current))!=item['input_contract_sha256']:return False
     if source!=root:
         if not current['complete']:return False
-        guard_reuse_history(api,source,obligation)
+        guard_reuse_history(api,source,obligation,owner_catalogs=owner_catalogs)
         # The strict comparator can normalize the producer's effective startup
         # environment. Recheck that live input when the saved verdict used it.
         if (current['profile'].get('execution_mode')==evidence.CONTROLLED_PYTEST
@@ -1172,14 +1247,32 @@ def _retained_claim_current(api,root,plan_,obligation,item,source,original):
             if (old.get('environment')!=current['environment'] and
                     not evidence.controlled_root_environment_equal(api,source,root,old,current)):
                 return False
-    guard_reuse_history(api,root,obligation)
+    guard_reuse_history(api,root,obligation,owner_catalogs=owner_catalogs)
     verify_lineage_claim(api,source,obligation,{**item,'attempt':original},verified_attempt=(original,native))
     return True
 
 
 def validate_composition_retained(api,root,plan_,claims,origin,*,coalesce_external_checks=False,
                                   ledger_entries=None,source_facts=None):
-    started=perf_counter()
+    options = dict(coalesce_external_checks=coalesce_external_checks,
+                   ledger_entries=ledger_entries, source_facts=source_facts)
+    started = perf_counter()
+    if coalesce_external_checks and ledger_entries is not None:
+        catalogs = _PreflightCatalogs(api)
+        try:
+            result = _validate_retained(api,root,plan_,claims,origin,owner_catalogs=catalogs,**options)
+            catalogs.verify()
+            result['seconds'] = round(perf_counter()-started, 4)
+            return result
+        except _CatalogViewChanged:
+            pass
+    result = _validate_retained(api,root,plan_,claims,origin,owner_catalogs=None,**options)
+    result['seconds'] = round(perf_counter()-started, 4)
+    return result
+
+
+def _validate_retained(api,root,plan_,claims,origin,*,coalesce_external_checks,
+                       ledger_entries,source_facts,owner_catalogs):
     verified=[]; reused=[]
     import skill_baseline_evidence as evidence
     from skill_baseline_continuation import verify_lineage_claim
@@ -1188,6 +1281,8 @@ def validate_composition_retained(api,root,plan_,claims,origin,*,coalesce_extern
     supplement=plan_.get('admission_supplement')
     coalesce=(coalesce_external_checks and plan_.get('execution_policy',{}).get('mode')=='reuse'
               and not supplement and ADMISSION_SUPPLEMENT.get() is None)
+    if not coalesce:
+        owner_catalogs = None
     states=dict(roots)
     checked={str(producer):producer for producer in states} if coalesce else {}
     used=set()
@@ -1208,8 +1303,8 @@ def validate_composition_retained(api,root,plan_,claims,origin,*,coalesce_extern
             # inside external_claim. Unselected owners still check independently.
             if external and producer==source:continue
             guard_related_root(api,root,producer,obligation,selected_source=source,
-                admission_supplement=supplement)
-        if cached and _retained_claim_current(api,root,plan_,obligation,item,*original):
+                admission_supplement=supplement,owner_catalogs=owner_catalogs)
+        if cached and _retained_claim_current(api,root,plan_,obligation,item,*original,owner_catalogs=owner_catalogs):
             reused.append(oid)
             continue
         verified.append(oid)
@@ -1234,12 +1329,12 @@ def validate_composition_retained(api,root,plan_,claims,origin,*,coalesce_extern
                     if oid not in affected:
                         selected_source,_=original_reference(api,root,item['attempt'])
                         guard_related_root(api,root,source,plan_['obligations'][oid],
-                            selected_source=selected_source,admission_supplement=supplement)
+                            selected_source=selected_source,admission_supplement=supplement,owner_catalogs=owner_catalogs)
                 validate_composition_retained(api,root,plan_,affected,origin)
                 verified.extend(oid for oid in affected if oid not in verified)
                 reused=[oid for oid in reused if oid not in affected]
                 states[source]=final_state
-    return {'revalidated':verified,'reused':reused,'seconds':round(perf_counter()-started,4),
+    return {'revalidated':verified,'reused':reused,
             'source_facts':{str(source):facts for source,facts in states.items()}}
 
 

@@ -2008,7 +2008,7 @@ def _related_v3_banks(api,root,selector,target_id,*,cycle=None,include_target=Fa
     return results
 
 
-def known_banks(api,root,selector,target_id=None):
+def known_banks(api,root,selector,target_id=None,*,known_selectors=None):
     """Read only registered origins and owner indexes, never arbitrary log trees."""
     results={}
     from skill_baseline_native_bridge import scoped_bank_links,FAILURE_LINK,verify_failure_link
@@ -2045,7 +2045,8 @@ def known_banks(api,root,selector,target_id=None):
             results[d['bank_key']]={'schema':'toolchain.skill-regression-bank-link.v2',
                 'selector':d['target'],'target_id':d['target_id'],'bank_key':d['bank_key'],
                 'bridge_origin':d,'resolved_by_original_owner':resolved,'authorizes':[]}
-    for row in _related_v3_banks(api,root,selector,target_id):results[row['bank_key']]=row
+    for row in _related_v3_banks(api,root,selector,target_id,known_selectors=known_selectors):
+        results[row['bank_key']]=row
     return sorted([*results.values(),*readonly],key=lambda r:(r['bank_key'],r.get('budget_owner_root',''),api.digest(api.wire(r))))
 
 

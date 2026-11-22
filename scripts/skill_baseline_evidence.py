@@ -430,7 +430,7 @@ def unavailable_claim(api, obligation, *, reference=None, attempt=None, fresh=Fa
     return result
 
 
-def input_contract(api, root, row):
+def input_contract(api, root, row, *, policy_reader=None):
     """Conservative file closure plus explicit dynamic/config/data declarations.
 
     Completeness is an explicit source declaration. Static imports alone never
@@ -441,7 +441,8 @@ def input_contract(api, root, row):
     declaration = row.get('dependency_contract', {})
     profile = row.get('environment_profile', {})
     if isinstance(declaration.get('applicability'),str):
-        declared=api.policy(root).get('catalog',{}).get('applicability_profiles',{}).get(declaration['applicability'])
+        policy = (policy_reader or api.policy)(root)
+        declared=policy.get('catalog',{}).get('applicability_profiles',{}).get(declaration['applicability'])
         if not isinstance(declared,dict):api.fail('regression-applicability-profile-missing')
         declaration={**declaration,'applicability':declared}
     reasons = []

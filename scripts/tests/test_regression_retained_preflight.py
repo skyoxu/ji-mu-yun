@@ -277,3 +277,108 @@ def test_catalogue_first_dispatch_retains_partial_plan_and_runs_only_the_gap(tmp
     resumed=api.read_json(root/later['run'])
     assert {k for k,c in resumed['claims'].items() if c['evidence_state']=='passed'}==passed|set(gamma_ids)
     assert (root/'logs/gamma-execution').is_file()
+
+
+def test_owner_catalog_is_built_once_per_root_and_per_preflight(tmp_path, monkeypatch):
+    import skill_baseline_evidence as evidence
+    import skill_regression_orchestrator as owner
+
+    first = fixture(tmp_path / "first")
+    second = fixture(tmp_path / "second")
+    policy = api.read_json(second / api.POLICY)
+    policy["catalog"]["targets"][0]["contract_revision"] = "independent-policy"
+    put(second, api.POLICY, json.dumps(policy))
+    builds = []
+    original = evidence.catalog_rows
+
+    def record(api_, root, *args, **kwargs):
+        builds.append(root)
+        return original(api_, root, *args, **kwargs)
+
+    monkeypatch.setattr(evidence, "catalog_rows", record)
+    views = owner._PreflightCatalogs(api)
+    for root in (first, second, first, second):
+        index = views.selectors(root)
+        tid, selector = next(iter(index.items()))
+        owner.guard_reuse_history(api, root, {"target_id": tid, "selector": selector},
+                                  owner_catalogs=views)
+    views.verify()
+    assert views.policy(first) != views.policy(second)
+    assert builds == [first, second]
+    owner._PreflightCatalogs(api).selectors(first)
+    assert builds == [first, second, first]
+
+
+def test_catalog_drift_retries_with_ordinary_owner_validation(tmp_path, monkeypatch):
+    import pytest
+    import skill_regression_orchestrator as owner
+
+    root = fixture(tmp_path / "repo")
+    policy_file = root / api.POLICY
+    stamp = policy_file.stat()
+    runs = []
+
+    def validate(api_, root_, *args, owner_catalogs, **kwargs):
+        runs.append(owner_catalogs is not None)
+        if owner_catalogs is None:
+            api.policy(root_)
+            return {}
+        owner_catalogs.selectors(root_)
+        # Same filename, byte length and timestamp. The scoped index cannot mask it.
+        content = policy_file.read_bytes()
+        schema = api.read_json(policy_file)["schema"].encode("utf-8")
+        assert content.count(schema) == 1
+        policy_file.write_bytes(content.replace(schema, b"x" * len(schema)))
+        os.utime(policy_file, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+        return {}
+
+    monkeypatch.setattr(owner, "_validate_retained", validate)
+    with pytest.raises(ValueError, match="policy-shape"):
+        owner.validate_composition_retained(api, root, {}, {}, {}, coalesce_external_checks=True,
+                                            ledger_entries={})
+    assert runs == [True, False]
+
+
+def test_disappearing_policy_input_invalidates_view(tmp_path):
+    import pytest
+    import skill_regression_orchestrator as owner
+
+    root = fixture(tmp_path / "repo")
+    views = owner._PreflightCatalogs(api)
+    tid, selector = next(iter(views.selectors(root).items()))
+    (root / selector.split("::")[0]).unlink()
+    with pytest.raises(owner._CatalogViewChanged):
+        views.selectors(root)
+    with pytest.raises(ValueError, match="missing-or-external-path"):
+        owner.guard_reuse_history(api, root, {"target_id": tid, "selector": selector})
+
+
+def test_catalog_hits_still_check_reservations_failures_and_locks(tmp_path, monkeypatch):
+    import pytest
+    import skill_baseline_continuation as native
+    import skill_regression_orchestrator as owner
+
+    root = fixture(tmp_path / "repo")
+    views = owner._PreflightCatalogs(api)
+    tid, selector = next(iter(views.selectors(root).items()))
+    obligation = {"target_id": tid, "selector": selector}
+    bank = native._bank_path(api, root, "a" * 64)
+    put(root, bank.relative_to(root).as_posix(), json.dumps({"spent": 0, "failures": 0}))
+    calls = []
+
+    def banks(api_, repo, select, target, *, known_selectors):
+        calls.append((repo, known_selectors[target]))
+        return [{"bank_key": bank.stem}]
+
+    monkeypatch.setattr(native, "known_banks", banks)
+    owner.guard_reuse_history(api, root, obligation, owner_catalogs=views)
+    for value, error in [({"active_attempt": {"nonce": "busy"}}, "original-unsettled"),
+                         ({"failures": 1}, "original-failure-needs-original-owner")]:
+        put(root, bank.relative_to(root).as_posix(), json.dumps(value))
+        with pytest.raises(ValueError, match=error):
+            owner.guard_reuse_history(api, root, obligation, owner_catalogs=views)
+    assert calls == [(root, selector)] * 3
+    key = native._scope_lease_key(api, selector)
+    put(root, (bank.parent / ".leases" / (key + ".json")).relative_to(root).as_posix(), "{}")
+    with pytest.raises(ValueError, match="scope-owner-held"):
+        owner.guard_reuse_history(api, root, obligation, owner_catalogs=views)
