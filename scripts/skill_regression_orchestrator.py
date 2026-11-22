@@ -238,7 +238,7 @@ def _compact33_disposition(api, root, obligation, scope):
 
 
 def guard_reuse_history(api,root,obligation,*,executing_cycle=False,independent_owner=False,
-                        verify_retained_scope=False,verify_quarantined_scope=False,compact33=False,
+                        verify_retained_scope=False,verify_quarantined_scope=False,compact33=False,unused004=False,
                         settled_supplement_parent=None, settled_distinct_supplement_sibling=None, owner_catalogs=None):
     """All related original owners remain authoritative across source cycles."""
     from skill_baseline_continuation import _related_v3_banks,known_banks,_scope_lease_key
@@ -246,15 +246,21 @@ def guard_reuse_history(api,root,obligation,*,executing_cycle=False,independent_
     selector=obligation['selector'];tid=obligation['target_id'];retained=[];scoped=[];closed_scope=False
     quarantine=None
     stopped=None
+    unused=None
     scope=api.path(root,'logs/workflow-unit-budgets/skill-baseline/.leases/'+_scope_lease_key(api,selector)+'.json',exists=False)
     if scope.exists() and api.read_json(scope) not in LEASES.get():
         if compact33:
             stopped=_compact33_disposition(api,root,obligation,scope)
-        if not stopped and verify_quarantined_scope:
+        if unused004:
+            from skill_regression_s2_stopped_scope import disposition
+            unused=disposition(api,root,obligation,scope)
+        if not stopped and not unused and verify_quarantined_scope:
             from skill_baseline_recovery import quarantined_discovery_scope
             quarantine=quarantined_discovery_scope(api,root,selector,tid,scope)
         if stopped:
             retained.append({'path':stopped['prior_bank']['path'],'reason':'verified-interrupted-original-owner-settlement'})
+        elif unused:
+            retained.append({'path':unused['scope']['path'],'reason':'stopped-004-unstarted-scope-verified'})
         elif quarantine:
             retained.append(quarantine)
         elif not independent_owner:api.fail('regression-related-scope-owner-held')
@@ -286,6 +292,11 @@ def guard_reuse_history(api,root,obligation,*,executing_cycle=False,independent_
                     and row['bank_key'] in stopped['lease_references']
                     and bank.relative_to(root).as_posix()==stopped['prior_bank']['path']
                     and api.digest(bank.read_bytes())==stopped['prior_bank']['sha256']):
+                continue
+            if (unused and cycle==unused['cycle'] and row['lineage']==unused['lineage'] and row['target_id']==tid
+                    and row.get('owner_held') and not row.get('applicable_failure')
+                    and row['bank_key'] in ('lineage-'+tid,unused['bank_key'])
+                    and not _bank_path(api,root,unused['bank_key']).exists()):
                 continue
             if bank.exists() and 'active_attempt' in api.read_json(bank):api.fail('regression-related-history-unsettled')
             if row.get('owner_held'):
@@ -353,6 +364,10 @@ def guard_related_root(api,target_root,producer,obligation,*,selected_source=Non
             and obligation['selector']=='scripts/tests/test_i07_native_bridge_review_loop3.py'
             and obligation['target_id']=='target-53081d01ad60f2f66e6cd55731f7e0ae3925459c80e6c44784d088309f4aa00d'):
         guards['compact33'] = True
+    from skill_regression_s2_stopped_scope import DESTINATION, OWNER, OID
+    if (Path(target_root).resolve()==DESTINATION and Path(producer).resolve()==OWNER
+            and obligation['obligation_id']==OID):
+        guards['unused004']=True
     if owner_catalogs is not None:
         guards['owner_catalogs'] = owner_catalogs
     if self_contained and disjoint and Path(selected_source).resolve()==Path(target_root).resolve():
@@ -970,6 +985,15 @@ def _gap_scope(selector):
 def _reviewed_path_input_helpers(api, root, group):
     """ADR-0041: distinguish one frozen data helper from executable nested tests."""
     selector = ".agents/skills/vdd-execution-plan/scripts/tests/test_v3_test_path_input_repair.py"
+    if group["selector"] == "scripts/tests/test_i07_native_bridge_review_loop3.py":
+        # The planning-query module is imported locally by unrelated fixture
+        # helpers. Loop 3 runs only generated targets in its private fixture roots.
+        contract = group["input_contract"]
+        if api.digest(api.wire(contract)) != "9ae641b937b79e7321d9706eee1fcbf3d41651408e51f6f4df385cbed70ca05e":
+            return set()
+        if any(api.digest(api.path(root,p).read_bytes()) != sha for p,sha in contract["target_files"].items()):
+            return set()
+        return {"scripts/toolchain/knowledge_query/tests/test_planning_query.py"}
     if group["selector"] != selector:
         return set()
     contract = group["input_contract"]
@@ -2457,6 +2481,17 @@ def _project_receipt_inputs(api, root, checkout, parent, origin, inputs, *, succ
         groups = [g for g in plan['physical_groups'].values() if oid in g['members']]
         if len(groups) != 1:
             api.fail('regression-composition-independent-scope')
+        from skill_regression_s2_frozen_dispatch import fresh_path, project
+        if location == fresh_path(obligation["selector"]) and successor_record is not None:
+            group, = groups
+            submitted = sorted(i for i,p in inputs if p==location)
+            if sorted(group["members"]) != submitted or oid in claims:
+                api.fail("regression-released-native-scope")
+            item = project(api,root,successor_record["parent"],parent,origin,group,oid,location)
+            claims[oid] = item
+            additions.append({"obligation":oid,"run":location,"attempt":item["attempt"],"added":1,
+                              "released_native_group":group["group_id"]})
+            continue
         state = _run_read(api, root, location)
         source_claim = state['claims'].get(oid, {})
         verification_plan, verification_origin = plan, origin
@@ -2697,6 +2732,11 @@ def _evaluate_successor(api, root, record):
             if set(claims[other['obligation']]['nodes']).intersection(item['nodes']):
                 api.fail('regression-independent-receipt-mismatch')
         claims[entry['obligation']] = item
+    for row in (r for r in additions if "released_native_group" in r):
+        members = parent["plan"]["physical_groups"][row["released_native_group"]]["members"]
+        protected = {node for k,c in claims.items() if k not in members and c["evidence_state"]=="passed" for node in c["nodes"]}
+        if protected.intersection(claims[row["obligation"]]["nodes"]):
+            api.fail("regression-released-native-accepted-overlap")
     # The single-selector pilot can only add disjoint coverage. Repeat the
     # pre-dispatch intersection check against the independently verified claims.
     for pilot_oid in (a['obligation'] for a in additions if 'prospective_coverage_request_id' in a):
@@ -2736,7 +2776,13 @@ def save_receipt_successor(api, root, parent_ref, oid, source_runs):
         else:
             run = _reference(api, root, api.path(root, path))
             state = _run_read(api, root, reference=run)
-            entry = {'obligation':member, 'source':run, 'attempt':state['claims'][member]['attempt']}
+            from skill_regression_s2_frozen_dispatch import LOOP, fresh_path
+            source = state["claims"].get(member)
+            if source is None and path == fresh_path(LOOP) and len(state["claims"])==1:
+                source = next(iter(state["claims"].values()))
+            if source is None:
+                api.fail("regression-composition-independent-scope")
+            entry = {'obligation':member, 'source':run, 'attempt':source['attempt']}
         if member in sources and sources[member] != entry:
             api.fail('regression-composition-existing-claim-conflict')
         sources[member] = entry
@@ -2798,6 +2844,16 @@ def _compose_receipt_command(argv):
 def main():
     # Retain canonical owner ancestry and Python options in a standalone call.
     argv=sys.argv[1:]
+    if argv[:2]==["run","--released-parent"]:
+        import argparse
+        import skill_baseline as api
+        from skill_regression_s2_frozen_dispatch import dispatch
+        parser=argparse.ArgumentParser(allow_abbrev=False)
+        parser.add_argument("--released-parent",required=True)
+        parser.add_argument("--parent-sha256",required=True)
+        parser.add_argument("--target",required=True)
+        opts=parser.parse_args(argv[1:])
+        return dispatch(api,Path.cwd().resolve(),{"path":opts.released_parent,"sha256":opts.parent_sha256},opts.target)
     if argv and argv[0]=='compose-receipt':return _compose_receipt_command(argv[1:])
     if argv and argv[0]=='verify-supplement':return _supplement_command(argv[1:])
     if not argv or argv[0] not in {'plan','run','review'}:raise SystemExit('Use plan, run, review or verify-supplement')

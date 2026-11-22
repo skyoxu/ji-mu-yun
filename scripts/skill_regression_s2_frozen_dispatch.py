@@ -1,0 +1,173 @@
+"""Single fresh native dispatch for the two stopped-owner scopes on the original checkout."""
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+from skill_regression_s2_stopped_scope import DESTINATION, SELECTOR
+
+PARENT = "860a367822ed263b520b78fd843b2de04e78de5ec70ac4fdd09a5ebb15092a90"
+LOOP = "scripts/tests/test_i07_native_bridge_review_loop3.py"
+SCOPES = {
+    SELECTOR: ("all", "s2-e9522-ch456-fresh-01"),
+    LOOP: ("vdd", "s2-e9522-loop3-fresh-01"),
+}
+
+
+def fresh_path(selector):
+    if selector in SCOPES:
+        return "logs/"+SCOPES[selector][1]+"/native/run.json"
+
+
+def check_group(api, root, base_ref, parent, group):
+    if (root != DESTINATION or base_ref["sha256"] != PARENT or group["selector"] not in SCOPES
+            or not group["input_contract"]["complete"] or not group["members"]):
+        api.fail("regression-released-native-scope")
+
+
+def guard_sources(api, root, parent, group):
+    import skill_regression_orchestrator as orch
+    for member in group["members"]:
+        obligation=parent["plan"]["obligations"][member]
+        orch.guard_reuse_history(api,root,obligation)
+        for source,_ in orch.readonly_evidence_roots(api,root,parent["plan"]["reuse_evidence_roots"]):
+            orch.guard_related_root(api,root,source,obligation)
+
+
+def retained_head(api, root, reference):
+    """Reopen content-addressed native references; the previous official count is preserved."""
+    from skill_baseline_continuation import _reference, _run_read
+    import skill_regression_orchestrator as orch
+    if _reference(api,root,api.path(root,reference["path"]))!=reference:
+        api.fail("regression-receipt-successor-binding")
+    record=(orch._successor_record(api,root,reference["path"]) if orch.is_receipt_successor(reference["path"])
+            else {"parent":reference,"sources":[]})
+    base=_run_read(api,root,reference=record["parent"])
+    paid={k:v for k,v in base["claims"].items() if v["evidence_state"]=="passed"}
+    for row in record["sources"]:
+        source,ref=orch.original_reference(api,root,row["source"])
+        old=_run_read(api,source,reference=ref)
+        item=old["claims"].get(row["obligation"])
+        if item is None and str(ref["path"])==fresh_path(LOOP) and len(old["claims"])==1:
+            item=next(iter(old["claims"].values()))
+        _,attempt=orch.original_reference(api,root,row["attempt"])
+        if item is None or item["evidence_state"]!="passed" or item["attempt"]!=attempt:
+            api.fail("regression-released-native-parent-claim")
+        paid[row["obligation"]]=item
+    # Refuse stale or divergent heads. Every sealed successor for this parent
+    # must be contained in the exact predecessor passed to this dispatch.
+    for file in (root/orch.RECEIPT_SUCCESSORS).glob("*/successor.json"):
+        other=orch._successor_record(api,root,file.relative_to(root).as_posix())
+        if other["parent"]==record["parent"] and any(r not in record["sources"] for r in other["sources"]):
+            api.fail("regression-released-native-stale-head")
+    return record["parent"],base,paid
+
+
+def select_one(api, root, reference, selector):
+    import skill_regression_orchestrator as orch
+    base,parent,paid=retained_head(api,root,reference)
+    groups=[g for g in parent["plan"]["physical_groups"].values() if g["selector"]==selector]
+    if len(groups)!=1:
+        api.fail("regression-released-native-scope")
+    group,=groups
+    check_group(api,root,base,parent,group)
+    if set(group["members"]) & paid.keys():
+        api.fail("regression-released-native-already-accepted")
+    _,gap=orch._admission_gap_selection(api,root,parent["plan"]["consumers"],parent,paid,preview=True)
+    if group["group_id"] not in gap["selected_groups"]:
+        api.fail(gap["blocked_groups"].get(group["group_id"],{}).get("reason","regression-released-native-scope"))
+    guard_sources(api,root,parent,group)
+    proposed=orch.plan(api,root,parent["plan"]["consumers"],[selector],mode="reuse",workers=1,batch=False,
+                       cycle=parent["verification_cycle"]["id"],evidence_roots=parent["plan"]["reuse_evidence_roots"])
+    if (set(proposed["actions"])!=set(group["members"])
+            or any(a["action"]!="execute" for a in proposed["actions"].values())):
+        api.fail("regression-released-native-not-dispatchable")
+    return group
+
+
+def dispatch(api, root, reference, selector):
+    from skill_regression_modes import git_state
+    group=select_one(api,root,reference,selector)
+    skill,cycle=SCOPES[selector]
+    out="logs/"+cycle
+    if (root/out).exists() or (root/"logs/skill-regression-cycles"/cycle).exists():
+        api.fail("regression-released-native-prior-dispatch")
+    command=[sys.executable,"-X","utf8","-B",str(root/"scripts/skill_baseline.py")]
+    flags=["--skill",skill,"--mode","clean","--workers","1","--no-batch","--target",selector]
+    proposed=json.loads(subprocess.check_output(command+["orchestrate-plan"]+flags,cwd=root))
+    coverage=proposed["coverage"]
+    if len(coverage["physical_groups"])!=1 or len(coverage["batches"])!=1:
+        api.fail("regression-released-native-dispatch-count")
+    child,=coverage["physical_groups"].values()
+    if (len(child["members"])!=1 or not set(child["members"])<=set(group["members"])
+            or list(proposed["actions"].values())[0]["action"]!="execute"
+            or child["selector"]!=selector or child["input_contract"]!=group["input_contract"]
+            or proposed["git"]!=git_state(api,root,require_clean=True)):
+        api.fail("regression-released-native-inputs")
+    args=command+["orchestrate-run"]+flags+["--new-cycle",cycle,"--out",out]
+    gate={"controller":git_state(api,Path(__file__).resolve().parents[1],require_clean=True),
+          "parent":reference,"selector":selector,"native_plan_id":proposed["plan_id"],"argv":args}
+    # An exclusive durable start marker makes a concurrent or interrupted call
+    # fail closed before a second entry into the real, unchanged launcher.
+    gate_file=root/(out+".launch.json")
+    with gate_file.open("xb") as stream:
+        stream.write(api.wire(gate))
+        stream.flush()
+        import os
+        os.fsync(stream.fileno())
+    return subprocess.run(args,cwd=root,check=False).returncode
+
+
+def project(api,root,base,parent,origin,group,oid,location):
+    import skill_regression_orchestrator as orch
+    import skill_baseline_evidence as evidence
+    from skill_baseline_continuation import _run_read,_read
+    check_group(api,root,base,parent,group)
+    state=_run_read(api,root,location)
+    selector=group["selector"]
+    skill,cycle=SCOPES[selector]
+    if location!=fresh_path(selector) or len(state["attempts"])!=1 or len(state["claims"])!=1:
+        api.fail("regression-released-native-scope")
+    actual,=state["claims"]
+    plan=state["plan"]
+    if (actual not in group["members"] or oid not in group["members"] or len(plan["physical_groups"])!=1
+            or set(plan["obligations"])!={actual} or state["verification_cycle"]["id"]!=cycle
+            or state["verification_cycle"]==parent["verification_cycle"]
+            or plan["execution_policy"]["mode"]!="clean" or plan.get("reuse_evidence_roots")
+            or plan.get("admission_supplement") or state.get("composition_start")):
+        api.fail("regression-released-native-scope")
+    child,=plan["physical_groups"].values()
+    output=Path(location).parents[1].as_posix()
+    gate=api.read_json(root/(output+".launch.json"))
+    produced=api.read_json(root/output/"orchestration-plan.json")
+    registered=(orch._successor_record(api,root,gate["parent"]["path"])["parent"]
+                if orch.is_receipt_successor(gate["parent"]["path"]) else gate["parent"])
+    from skill_baseline_continuation import _reference
+    if (registered!=base or _reference(api,root,api.path(root,gate["parent"]["path"]))!=gate["parent"]
+            or gate["selector"]!=selector or gate["native_plan_id"]!=produced["plan_id"]
+            or Path(gate["controller"]["root"])!=Path(__file__).resolve().parents[1]
+            or gate["controller"]!=orch.git_state(api,Path(gate["controller"]["root"]),require_clean=True)):
+        api.fail("regression-released-native-launch-binding")
+    if (child["members"]!=[actual] or child["input_contract"]!=group["input_contract"]
+            or child["row"]["actual_owner"]!=group["row"]["actual_owner"] or child["selector"]!=selector):
+        api.fail("regression-released-native-inputs")
+    source=orch._supplement_observation(api,root,location,actual,"passed")
+    if source["git"]!=orch.git_state(api,root,require_clean=True):
+        api.fail("regression-released-native-inputs")
+    enrolled=evidence.read_candidate(api,root,parent["candidate_ref"])
+    if enrolled!=api.candidate(root,list(enrolled["skills"])):
+        api.fail("regression-composition-candidate-drift")
+    native=evidence.verify_attempt(api,root,source["attempt"])
+    begin=_read(api,root,native["artifacts"]["budget-start.json"])
+    end=_read(api,root,native["artifacts"]["budget-end.json"])
+    if (begin["prior"]!={"spent":0,"failures":0} or end!={"spent":source["budget"]["spent"],"failures":0}
+            or not 0<end["spent"]<=begin["active_attempt"]["reserved_seconds"]<=1800):
+        api.fail("regression-released-native-budget")
+    guard_sources(api,root,parent,group)
+    ob=parent["plan"]["obligations"][oid]
+    item=evidence.claim(api,root,parent["plan"],ob,source["attempt"],current_run=origin,live=False)
+    if (item["evidence_state"]!="passed" or item["origin"]!="reused" or item["nodes"]!=state["claims"][actual]["nodes"]
+            or item["phase_count"]!=state["claims"][actual]["phase_count"]):
+        api.fail("regression-released-native-projection")
+    orch.validate_composition_retained(api,root,parent["plan"],{oid:item},origin)
+    return item
