@@ -4,13 +4,14 @@ from pathlib import Path
 import subprocess
 import sys
 
-from skill_regression_s2_stopped_scope import DESTINATION, SELECTOR
+from skill_regression_s2_stopped_scope import DESTINATION, SELECTOR, UNSTARTED
 
 PARENT = "860a367822ed263b520b78fd843b2de04e78de5ec70ac4fdd09a5ebb15092a90"
 LOOP = "scripts/tests/test_i07_native_bridge_review_loop3.py"
 SCOPES = {
     SELECTOR: ("all", "s2-e9522-ch456-fresh-01"),
     LOOP: ("vdd", "s2-e9522-loop3-fresh-01"),
+    **{selector:("all","s2-e9522-unused-"+oid[11:23]) for selector,oid in UNSTARTED.items()},
 }
 
 
@@ -143,9 +144,13 @@ def project(api,root,base,parent,origin,group,oid,location):
     registered=(orch._successor_record(api,root,gate["parent"]["path"])["parent"]
                 if orch.is_receipt_successor(gate["parent"]["path"]) else gate["parent"])
     from skill_baseline_continuation import _reference
+    controller_root=Path(gate["controller"]["root"])
+    first=Path("C:/Windows/Temp/s2fresh-scope007").resolve()
+    controller_valid=(controller_root==Path(__file__).resolve().parents[1]
+                      or (controller_root==first and gate["controller"]["head"]=="ff9264f0e1a71c54bbf9ee494802603e59253583"))
     if (registered!=base or _reference(api,root,api.path(root,gate["parent"]["path"]))!=gate["parent"]
             or gate["selector"]!=selector or gate["native_plan_id"]!=produced["plan_id"]
-            or Path(gate["controller"]["root"])!=Path(__file__).resolve().parents[1]
+            or not controller_valid
             or gate["controller"]!=orch.git_state(api,Path(gate["controller"]["root"]),require_clean=True)):
         api.fail("regression-released-native-launch-binding")
     if (child["members"]!=[actual] or child["input_contract"]!=group["input_contract"]

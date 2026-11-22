@@ -15,11 +15,32 @@ TARGET = "target-a4d736c3303c10a4c5bf6b48838cde454171a22139694f2f5a3116cc40215bd
 RELEASE = "b8be4021bb02e6f4482f8491f09f3b466c45b1a90eafbf5c121c5925ffcb38f8"
 
 
+COMPACT = Path("C:/Windows/Temp/jmy-s2-compact33-01").resolve()
+COMPACT_WRITER = Path("C:/Windows/Temp/s2compact-settlement").resolve()
+COMPACT_RELEASE = "ca5c89cdd9934bc801efb849f9829274e9233d20d323e299da4a58104a694618"
+UNSTARTED = {
+    ".agents/skills/vdd-execution-plan/scripts/tests/test_light_dependency_revision.py": "obligation-65fcca31c211853a2b546cdc7743f5a6d26ce0756c206a0d42fd351e6e95f50d",
+    ".agents/skills/vdd-execution-plan/scripts/tests/test_published_v1_source_bound_split.py": "obligation-6d4c9338cda9f0619add9d67248277f98d878930561f315ab1657670c16c4921",
+    ".agents/skills/vdd-execution-plan/scripts/tests/test_runtime_role_only_handoff.py": "obligation-5c74f650b7b5f021a7a906b0ba972b83e76c956a52d00e8719dbde0dee779385",
+    ".agents/skills/vdd-execution-plan/scripts/tests/test_vdd_delivered_inputs.py": "obligation-f1ed6efbb69500973690cd80a21498f0c060d39178a8e71e7436142d34520cf6"
+}
+
+
 def verify_unused(api, root, obligation, scope, release):
     from skill_baseline_continuation import _bank_path, _read, _reference, _run_read, _scope_overlaps
     from skill_baseline_recovery import _stopped
-    if (obligation["obligation_id"] != OID or obligation["selector"] != SELECTOR
-            or obligation["target_id"] != TARGET or release["release"]["sha256"] != RELEASE):
+    selector = obligation["selector"]
+    target = obligation["target_id"]
+    oid = obligation["obligation_id"]
+    if root == COMPACT:
+        expected = UNSTARTED.get(selector)
+        release_digest = COMPACT_RELEASE
+    elif root == OWNER and selector == SELECTOR and target == TARGET:
+        expected = OID
+        release_digest = RELEASE
+    else:
+        api.fail("regression-unused-004-scope-binding")
+    if not expected or oid != expected or release["release"]["sha256"] != release_digest:
         api.fail("regression-unused-004-scope-binding")
     settled = _read(api, root, release["reference"])
     stop = _read(api, root, release["release"])
@@ -31,17 +52,18 @@ def verify_unused(api, root, obligation, scope, release):
     state = _run_read(api, root, reference=quarantine["original_run"])
     run_file = api.path(root, quarantine["original_run"]["path"])
     cycle = state["verification_cycle"]
-    if (state["run_id"] != settled["run_id"] or cycle != settled["cycle"] or OID in state["claims"]
-            or state["plan"]["obligations"][OID]["target_id"] != TARGET):
+    if (state["run_id"] != settled["run_id"] or cycle != settled["cycle"] or oid in state["claims"]
+            or state["plan"]["obligations"][oid]["target_id"] != target
+            or state["plan"]["obligations"][oid]["selector"] != selector):
         api.fail("regression-unused-004-history")
-    linefile = api.path(root, f"logs/skill-regression-cycles/{cycle['id']}/lineages/{TARGET}.json")
+    linefile = api.path(root, f"logs/skill-regression-cycles/{cycle['id']}/lineages/{target}.json")
     history = api.read_json(linefile)
     key = history["primary_bank"]
     if (history["attempts"] or history["original_bank_links"] or history["banks"] != [key]
-            or history["target_id"] != TARGET or history["selectors"] != [SELECTOR]
+            or history["target_id"] != target or history["selectors"] != [selector]
             or _bank_path(api,root,key).exists() or (scope.parent/(key+".json")).exists()):
         api.fail("regression-unused-004-bank-or-attempt")
-    lineage_key = f"lineage-{cycle['id']}-{TARGET}"
+    lineage_key = f"lineage-{cycle['id']}-{target}"
     keys = {lineage_key, scope.stem}
     rows = [r for r in quarantine["leases_retained"] if r["acquisition"]["budget_key"] in keys]
     if len(rows) != 2 or {r["acquisition"]["budget_key"] for r in rows} != keys:
@@ -57,7 +79,7 @@ def verify_unused(api, root, obligation, scope, release):
         for ref in state["attempts"]:
             # Native attempts can be located in earlier generations.
             binding = _read(api,root,ref)["binding"]
-            if key in binding["budget_keys"] or any(_scope_overlaps(s,SELECTOR) for s in binding["selectors"]):
+            if key in binding["budget_keys"] or any(_scope_overlaps(s,selector) for s in binding["selectors"]):
                 api.fail("regression-unused-004-prior-attempt")
         for directory in run_file.parent.iterdir():
             if not directory.is_dir() or directory.name == "channels":
@@ -66,7 +88,7 @@ def verify_unused(api, root, obligation, scope, release):
                 api.fail("regression-unused-004-unknown-child")
             frozen = api.read_json(directory/"request.json")["frozen"]
             if (frozen["attempt_id"] != directory.name or frozen["run_id"] != state["run_id"]
-                    or key in frozen["budget_keys"] or any(_scope_overlaps(s,SELECTOR) for s in frozen["selectors"])):
+                    or key in frozen["budget_keys"] or any(_scope_overlaps(s,selector) for s in frozen["selectors"])):
                 api.fail("regression-unused-004-prior-attempt")
     return {"lineage":_reference(api,root,linefile),"cycle":cycle,"settlement":release["reference"],
             "scope":_reference(api,root,scope),"bank_key":key,"owner_pid":pid}
@@ -74,6 +96,13 @@ def verify_unused(api, root, obligation, scope, release):
 
 def disposition(api, root, obligation, scope):
     from skill_regression_orchestrator import git_state
+    if root == COMPACT and UNSTARTED.get(obligation["selector"]) == obligation["obligation_id"]:
+        if git_state(api,COMPACT_WRITER,require_clean=True)["head"] != "064260599b0e202225a58f1f801774817e07dc61":
+            api.fail("regression-compact33-settlement-writer-changed")
+        packet = json.loads(subprocess.check_output([sys.executable,"-X","utf8","-B",
+                    str(COMPACT_WRITER/"scripts/skill_regression_compact33_settlement.py"),"read"],
+                    cwd=COMPACT_WRITER,timeout=90))
+        return verify_unused(api,root,obligation,scope,{"reference":packet["settlement"],"release":packet["release"]})
     if root != OWNER or git_state(api, WRITER, require_clean=True)["head"] != WRITER_HEAD:
         api.fail("regression-unused-004-original-owner")
     # This writer's live read reopens the original seal, process and port evidence.

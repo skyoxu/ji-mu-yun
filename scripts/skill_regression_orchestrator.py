@@ -260,7 +260,7 @@ def guard_reuse_history(api,root,obligation,*,executing_cycle=False,independent_
         if stopped:
             retained.append({'path':stopped['prior_bank']['path'],'reason':'verified-interrupted-original-owner-settlement'})
         elif unused:
-            retained.append({'path':unused['scope']['path'],'reason':'stopped-004-unstarted-scope-verified'})
+            retained.append({'path':unused['scope']['path'],'reason':'stopped-owner-unstarted-scope-verified'})
         elif quarantine:
             retained.append(quarantine)
         elif not independent_owner:api.fail('regression-related-scope-owner-held')
@@ -364,9 +364,12 @@ def guard_related_root(api,target_root,producer,obligation,*,selected_source=Non
             and obligation['selector']=='scripts/tests/test_i07_native_bridge_review_loop3.py'
             and obligation['target_id']=='target-53081d01ad60f2f66e6cd55731f7e0ae3925459c80e6c44784d088309f4aa00d'):
         guards['compact33'] = True
-    from skill_regression_s2_stopped_scope import DESTINATION, OWNER, OID
+    from skill_regression_s2_stopped_scope import DESTINATION, OWNER, OID, COMPACT, UNSTARTED
     if (Path(target_root).resolve()==DESTINATION and Path(producer).resolve()==OWNER
             and obligation['obligation_id']==OID):
+        guards['unused004']=True
+    if (Path(target_root).resolve()==DESTINATION and Path(producer).resolve()==COMPACT
+            and UNSTARTED.get(obligation['selector'])==obligation['obligation_id']):
         guards['unused004']=True
     if owner_catalogs is not None:
         guards['owner_catalogs'] = owner_catalogs
