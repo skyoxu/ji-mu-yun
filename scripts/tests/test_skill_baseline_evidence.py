@@ -401,7 +401,10 @@ def test_unavailable_inputs_reject_broad_snapshot_fallbacks(monkeypatch, mode):
     obligation={'obligation_id':'o','target_id':'t','required_by':['quick-dev'],
         'input_contract':contract,'execution_context':{}}
     binding={'run_id':'r','candidate_sha256':'c','coverage_request_id':'p','attempt_id':'a'}
-    value={'schema':evidence.ATTEMPT,'binding':binding,'groups':{'g':{'members':['o'],'input_contract':contract}}}
+    row={'target_id':'t','required_by':['quick-dev'],
+         'consumers':[{'consumer':'quick-dev','obligation_id':'o','execution_context':{}}]}
+    value={'schema':evidence.ATTEMPT,'binding':binding,
+           'groups':{'g':{'members':['o'],'row':row,'input_contract':contract}}}
     if mode=='frozen':
         from skill_baseline_native_bridge import ATTEMPT,FROZEN
         value['schema']=ATTEMPT;binding['budget_owner']={'origin':{'current_mode':FROZEN}}
