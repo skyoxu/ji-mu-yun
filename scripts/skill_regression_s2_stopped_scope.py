@@ -19,6 +19,7 @@ COMPACT = Path("C:/Windows/Temp/jmy-s2-compact33-01").resolve()
 COMPACT_WRITER = Path("C:/Windows/Temp/s2compact-settlement").resolve()
 COMPACT_RELEASE = "ca5c89cdd9934bc801efb849f9829274e9233d20d323e299da4a58104a694618"
 UNSTARTED = {
+    ".agents/skills/vdd-execution-plan/scripts/tests/test_v3_test_path_input_repair.py": "obligation-43dfe8887cd2bfe485e7241297d8af8513d792a0f7809ec8c9d26d285e15f243",
     ".agents/skills/vdd-execution-plan/scripts/tests/test_light_dependency_revision.py": "obligation-65fcca31c211853a2b546cdc7743f5a6d26ce0756c206a0d42fd351e6e95f50d",
     ".agents/skills/vdd-execution-plan/scripts/tests/test_published_v1_source_bound_split.py": "obligation-6d4c9338cda9f0619add9d67248277f98d878930561f315ab1657670c16c4921",
     ".agents/skills/vdd-execution-plan/scripts/tests/test_runtime_role_only_handoff.py": "obligation-5c74f650b7b5f021a7a906b0ba972b83e76c956a52d00e8719dbde0dee779385",
