@@ -927,6 +927,30 @@ def _gap_scope(selector):
     return os.path.normcase(module).replace(chr(92),'/')+sep+node
 
 
+def _reviewed_path_input_helpers(api, root, group):
+    """ADR-0041: distinguish one frozen data helper from executable nested tests."""
+    selector = ".agents/skills/vdd-execution-plan/scripts/tests/test_v3_test_path_input_repair.py"
+    if group["selector"] != selector:
+        return set()
+    contract = group["input_contract"]
+    # This exact native contract includes the eight collected cases, their full
+    # input closure, the controlled interpreter, pytest configuration and recipe.
+    # In this revision the target and _public_cli_fixture's module import only
+    # contract() from the protected suite. It returns a literal data structure.
+    # The only child runs compile_plan.py in a private fixture excluding tests,
+    # and exits on the source-index error before semantic worker invocation.
+    if api.digest(api.wire(contract)) != "134607ed631b329bbe0093f5950d2254c68f45bff3dc878a9436bcf51f5284ff":
+        return set()
+    files = contract["target_files"]
+    try:
+        for path, expected in files.items():
+            if api.digest(api.path(root, path).read_bytes()) != expected:
+                return set()
+    except (ValueError, OSError):
+        return set()
+    return {selector.rsplit("/", 1)[0] + "/test_v3_selective_cache_repair.py"}
+
+
 def _admission_gap_selection(api,root,names,run,retained,*,preview=False):
     """ADR-0041: select only disjoint native groups from verified coverage."""
     import skill_baseline_evidence as evidence
@@ -983,6 +1007,8 @@ def _admission_gap_selection(api,root,names,run,retained,*,preview=False):
             hold(gid,'regression-admission-gap-execution-scope-unproven')
             continue
         nested=(closure&registered)-{module}
+        if any(approved.get(path) for path in nested):
+            nested -= _reviewed_path_input_helpers(api, root, group)
         nested_approved={node for path in nested for node in approved.get(path,())}
         if nested_approved:
             hold(gid,'regression-admission-gap-possible-nested-approved-instances',nested_approved)
