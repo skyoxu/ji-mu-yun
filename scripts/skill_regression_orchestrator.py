@@ -336,7 +336,8 @@ def guard_reuse_history(api,root,obligation,*,executing_cycle=False,independent_
                 # settled, independently owned sibling. Other failures block.
                 parent = {'root': str(root), 'cycle': cycle, 'target_id': row['target_id'],
                           'bank_key': row['bank_key'], 'lineage': row['lineage']}
-                if parent not in (settled_supplement_parent, settled_distinct_supplement_sibling):
+                from skill_regression_s2_frozen_dispatch import _STOPPED_SLOT
+                if parent not in (settled_supplement_parent, settled_distinct_supplement_sibling, _STOPPED_SLOT.get()):
                     api.fail('regression-related-history-failure-needs-original-owner')
             from skill_baseline_continuation import _bank_path
             bank=_bank_path(api,root,row['bank_key'])
@@ -2742,8 +2743,8 @@ def _project_receipt_inputs(api, root, checkout, parent, origin, inputs, *, succ
         groups = [g for g in plan['physical_groups'].values() if oid in g['members']]
         if len(groups) != 1:
             api.fail('regression-composition-independent-scope')
-        from skill_regression_s2_frozen_dispatch import fresh_path, project
-        if location == fresh_path(obligation["selector"]) and successor_record is not None:
+        from skill_regression_s2_frozen_dispatch import matches_path, project
+        if matches_path(obligation["selector"],location) and successor_record is not None:
             group, = groups
             submitted = sorted(i for i,p in inputs if p==location)
             if sorted(group["members"]) != submitted or oid in claims:
@@ -3154,8 +3155,10 @@ def main():
         parser.add_argument("--released-parent",required=True)
         parser.add_argument("--parent-sha256",required=True)
         parser.add_argument("--target",required=True)
+        parser.add_argument("--restart-failed",action="store_true")
         opts=parser.parse_args(argv[1:])
-        return dispatch(api,Path.cwd().resolve(),{"path":opts.released_parent,"sha256":opts.parent_sha256},opts.target)
+        return dispatch(api,Path.cwd().resolve(),{"path":opts.released_parent,"sha256":opts.parent_sha256},opts.target,
+                        restart_failed=opts.restart_failed)
     if argv and argv[0]=='compose-receipt':return _compose_receipt_command(argv[1:])
     if argv and argv[0]=='verify-supplement':return _supplement_command(argv[1:])
     if not argv or argv[0] not in {'plan','run','review'}:raise SystemExit('Use plan, run, review or verify-supplement')

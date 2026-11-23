@@ -1,5 +1,6 @@
 """Single fresh native dispatch for the two stopped-owner scopes on the original checkout."""
 import json
+from contextvars import ContextVar
 from pathlib import Path
 import subprocess
 import sys
@@ -22,13 +23,59 @@ def fresh_path(selector):
         return "logs/"+SCOPES[selector][1]+"/native/run.json"
 
 
+_STOPPED_SLOT = ContextVar('settled-failed-single-slot',default=None)
+
+
+def _retry_path(selector):
+    if selector in SCOPES:
+        return "logs/"+SCOPES[selector][1]+"-retry/native/run.json"
+
+
+def matches_path(selector,path):
+    return selector in SCOPES and path in (fresh_path(selector),_retry_path(selector))
+
+
+def _settled_failure(api,root,selector):
+    """Account for the previous execution. It supplies no inputs, budget or claims to the new one."""
+    import skill_baseline_evidence as evidence
+    import skill_regression_orchestrator as orch
+    from skill_baseline_continuation import _bank_path,_lineage_path,_owned_terminal_facts,_read,_reference,_run_read
+    location=fresh_path(selector)
+    file=api.path(root,location)
+    state=_run_read(api,root,location)
+    cycle=state['verification_cycle']
+    if (root!=DESTINATION or state['state']!='terminal' or state['terminal_reason']!='partial'
+            or len(state['claims'])!=1 or len(state['attempts'])!=1
+            or cycle['id']!=SCOPES[selector][1] or orch.current_cycle(api,root,cycle['id'])!=cycle
+            or _owned_terminal_facts(api,root,file.parent)!={'state':'cleanup-confirmed','raw_requests':1,'processes_started':1}):
+        api.fail('regression-released-native-prior-not-settled-failure')
+    oid,item=next(iter(state['claims'].items()))
+    group,=state['plan']['physical_groups'].values()
+    ref,=state['attempts']
+    if (group['selector']!=selector or group['members']!=[oid] or item['evidence_state']=='passed'
+            or item['attempt']!=ref):
+        api.fail('regression-released-native-prior-not-settled-failure')
+    attempt=evidence.verify_attempt(api,root,ref)
+    key,=attempt['budget_keys'].values()
+    end=_read(api,root,attempt['artifacts']['budget-end.json'])
+    exit_record=_read(api,root,attempt['artifacts']['exit.json'])
+    tid=group['row']['target_id']
+    lineage=_reference(api,root,_lineage_path(api,root,tid,cycle))
+    history=_read(api,root,lineage)
+    if (exit_record.get('cleanup')!='confirmed' or exit_record.get('reader_complete') is not True
+            or set(end)!={'spent','failures'} or api.read_json(_bank_path(api,root,key))!=end
+            or history['banks']!=[key] or [a['reference'] for a in history['attempts']]!=[ref]):
+        api.fail('regression-released-native-prior-not-settled-failure')
+    return {'root':str(root),'cycle':cycle,'target_id':tid,'bank_key':key,'lineage':lineage}
+
+
 def shared_claim(path, state, member):
     for selector, members in SETTLED.items():
-        if len(members)==2 and member in members and path==fresh_path(selector) and len(state["claims"])==1:
+        if len(members)==2 and member in members and matches_path(selector,path) and len(state["claims"])==1:
             actual, item = next(iter(state["claims"].items()))
             if actual in members and state["plan"]["obligations"][actual]["selector"]==selector:
                 return item
-    if path==fresh_path(LOOP) and len(state["claims"])==1:
+    if matches_path(LOOP,path) and len(state["claims"])==1:
         return next(iter(state["claims"].values()))
 
 
@@ -98,10 +145,17 @@ def select_one(api, root, reference, selector):
     return group
 
 
-def dispatch(api, root, reference, selector):
+def dispatch(api, root, reference, selector, *, restart_failed=False):
     from skill_regression_modes import git_state
-    group=select_one(api,root,reference,selector)
+    stopped=_settled_failure(api,root,selector) if restart_failed else None
+    token=_STOPPED_SLOT.set(stopped)
+    try:
+        group=select_one(api,root,reference,selector)
+    finally:
+        _STOPPED_SLOT.reset(token)
     skill,cycle=SCOPES[selector]
+    if restart_failed:
+        cycle+='-retry'
     out="logs/"+cycle
     if (root/out).exists() or (root/"logs/skill-regression-cycles"/cycle).exists():
         api.fail("regression-released-native-prior-dispatch")
@@ -178,6 +232,17 @@ def _current_observation(api, root, state, location, actual, previous, inputs):
 
 
 def project(api,root,base,parent,origin,group,oid,location,*,owner_catalogs=None,prior=None,entry=None,collected=None):
+    selector=group['selector']
+    stopped=_settled_failure(api,root,selector) if location==_retry_path(selector) else None
+    token=_STOPPED_SLOT.set(stopped)
+    try:
+        return _project_one(api,root,base,parent,origin,group,oid,location,owner_catalogs=owner_catalogs,
+                            prior=prior,entry=entry,collected=collected)
+    finally:
+        _STOPPED_SLOT.reset(token)
+
+
+def _project_one(api,root,base,parent,origin,group,oid,location,*,owner_catalogs=None,prior=None,entry=None,collected=None):
     import skill_regression_orchestrator as orch
     import skill_baseline_evidence as evidence
     from skill_baseline_continuation import _run_read,_read
@@ -188,7 +253,9 @@ def project(api,root,base,parent,origin,group,oid,location,*,owner_catalogs=None
     state=_run_read(api,root,location,reference=reference)
     selector=group["selector"]
     skill,cycle=SCOPES[selector]
-    if location!=fresh_path(selector) or len(state["attempts"])!=1 or len(state["claims"])!=1:
+    if location==_retry_path(selector):
+        cycle+='-retry'
+    if not matches_path(selector,location) or len(state["attempts"])!=1 or len(state["claims"])!=1:
         api.fail("regression-released-native-scope")
     actual,=state["claims"]
     plan=state["plan"]
