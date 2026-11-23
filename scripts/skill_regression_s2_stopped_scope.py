@@ -18,7 +18,14 @@ RELEASE = "b8be4021bb02e6f4482f8491f09f3b466c45b1a90eafbf5c121c5925ffcb38f8"
 COMPACT = Path("C:/Windows/Temp/jmy-s2-compact33-01").resolve()
 COMPACT_WRITER = Path("C:/Windows/Temp/s2compact-settlement").resolve()
 COMPACT_RELEASE = "ca5c89cdd9934bc801efb849f9829274e9233d20d323e299da4a58104a694618"
+VALIDATOR = '.agents/skills/vdd-execution-plan/scripts/tests/test_validate_skill_contract.py'
+VALIDATOR_OID = 'obligation-a187fc769a34f306aec87129375115f519bd6514bed6a1d783baa2d10acd1b2b'
+VALIDATOR_TARGET = 'target-83674b52f45c60c3247050d54afa67164d3ca400d9a63dea53f72472632fac8e'
+CONTINUATION = 'scripts/tests/test_skill_baseline_continuation.py'
+CONTINUATION_ROOT = Path('C:/Windows/Temp/jmy-agap-d139-01').resolve()
+CONTINUATION_CYCLE = 's2-14d947693-independent-152-package-01'
 SETTLED = {
+    CONTINUATION: ['obligation-c4b6d71446592a747a1b5cf636d5933f354e0d2c72892d35d17598c4c8011c5a', 'obligation-f81e5773c17061de427e747ccdd7310ad08577e23de3bb3a992e94c5a5ef7e36'],
     ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_ch456_public_repeat_guard.py": [
         "obligation-fca0cd3cc85697dd225b6f1df721840166d8250077858ee5d61fcfaafc252a51"
     ],
@@ -81,8 +88,8 @@ def verify_unused(api, root, obligation, scope, release):
     if root == COMPACT:
         expected = UNSTARTED.get(selector)
         release_digest = COMPACT_RELEASE
-    elif root == OWNER and selector == SELECTOR and target == TARGET:
-        expected = OID
+    elif root == OWNER and (selector,target) in {(SELECTOR,TARGET),(VALIDATOR,VALIDATOR_TARGET)}:
+        expected = VALIDATOR_OID if selector == VALIDATOR else OID
         release_digest = RELEASE
     else:
         api.fail("regression-unused-004-scope-binding")
@@ -150,10 +157,12 @@ def settled_scope(api, root, obligation, scope):
     from skill_baseline_evidence import verify_attempt
     selector = obligation["selector"]
     target = obligation["target_id"]
-    if (root != COMPACT or obligation["obligation_id"] not in SETTLED.get(selector, ())
+    expected_root = CONTINUATION_ROOT if selector == CONTINUATION else COMPACT
+    expected_cycle = CONTINUATION_CYCLE if selector == CONTINUATION else "s2-a13052c3-compact33-01"
+    if (root != expected_root or obligation["obligation_id"] not in SETTLED.get(selector, ())
             or scope.stem != _scope_lease_key(api, selector)):
         api.fail("regression-settled-scope-binding")
-    cycles = [cycle for cycle in registered_cycles(api, root) if cycle["id"] == "s2-a13052c3-compact33-01"]
+    cycles = [cycle for cycle in registered_cycles(api, root) if cycle["id"] == expected_cycle]
     if len(cycles) != 1:
         api.fail("regression-settled-scope-cycle")
     cycle, = cycles

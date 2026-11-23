@@ -375,14 +375,16 @@ def guard_related_root(api,target_root,producer,obligation,*,selected_source=Non
             and obligation['selector']=='scripts/tests/test_i07_native_bridge_review_loop3.py'
             and obligation['target_id']=='target-53081d01ad60f2f66e6cd55731f7e0ae3925459c80e6c44784d088309f4aa00d'):
         guards['compact33'] = True
-    from skill_regression_s2_stopped_scope import DESTINATION, OWNER, OID, COMPACT, UNSTARTED, SETTLED
+    from skill_regression_s2_stopped_scope import (DESTINATION, OWNER, OID, COMPACT, UNSTARTED, SETTLED,
+        VALIDATOR_OID, CONTINUATION, CONTINUATION_ROOT)
     if (Path(target_root).resolve()==DESTINATION and Path(producer).resolve()==OWNER
-            and obligation['obligation_id']==OID):
+            and obligation['obligation_id'] in {OID,VALIDATOR_OID}):
         guards['unused004']=True
     if (Path(target_root).resolve()==DESTINATION and Path(producer).resolve()==COMPACT
             and UNSTARTED.get(obligation['selector'])==obligation['obligation_id']):
         guards['unused004']=True
-    if (Path(target_root).resolve()==DESTINATION and Path(producer).resolve()==COMPACT
+    closed_root = CONTINUATION_ROOT if obligation['selector']==CONTINUATION else COMPACT
+    if (Path(target_root).resolve()==DESTINATION and Path(producer).resolve()==closed_root
             and obligation['obligation_id'] in SETTLED.get(obligation['selector'], ())):
         guards['settled_compact']=True
     if owner_catalogs is not None:
@@ -1000,6 +1002,17 @@ def _gap_scope(selector):
 
 
 _REVIEWED_FIXTURE_IMPORTS = {
+    "scripts/tests/test_skill_baseline_continuation.py": [
+        "ab658e022104bd27bd2b4e5812f0e25f287d27a7172d10c3f8fd3fd0cd51cf7e",
+        [
+            "scripts/tests/test_skill_baseline.py",
+            "scripts/toolchain/knowledge_query/tests/test_planning_query.py"
+        ]
+    ],
+    ".agents/skills/vdd-execution-plan/scripts/tests/test_validate_skill_contract.py": [
+        "b11fb4305fbc1e4e52c6732026aa5ca67244834fb1dceddab4dbd8193608aa07",
+        []
+    ],
     ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_light_consumer_admission.py": [
         "b100889955259f51d3bc5546c2df15c1e5d16485d15398a50d35f62431203a84",
         [
@@ -1120,6 +1133,10 @@ def _reviewed_path_input_helpers(api, root, group):
             return set()
         if any(api.digest(api.path(root,p).read_bytes())!=sha for p,sha in contract["target_files"].items()):
             return set()
+        if group["selector"] == '.agents/skills/vdd-execution-plan/scripts/tests/test_validate_skill_contract.py':
+            # The pinned test imports only its validator. That validator opens
+            # the other files as package data and never loads their Python code.
+            return set(contract["target_files"])-{group["selector"]}
         return set(helpers)
     selector = ".agents/skills/vdd-execution-plan/scripts/tests/test_v3_test_path_input_repair.py"
     if group["selector"] == "scripts/tests/test_i07_native_bridge_review_loop3.py":

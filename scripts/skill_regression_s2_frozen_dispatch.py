@@ -4,12 +4,13 @@ from pathlib import Path
 import subprocess
 import sys
 
-from skill_regression_s2_stopped_scope import DESTINATION, SELECTOR, UNSTARTED, SETTLED
+from skill_regression_s2_stopped_scope import DESTINATION, SELECTOR, UNSTARTED, SETTLED, VALIDATOR
 
 PARENT = "860a367822ed263b520b78fd843b2de04e78de5ec70ac4fdd09a5ebb15092a90"
 LOOP = "scripts/tests/test_i07_native_bridge_review_loop3.py"
 SCOPES = {
     SELECTOR: ("all", "s2-e9522-ch456-fresh-01"),
+    VALIDATOR: ("all","s2-e9522-validator-fresh-01"),
     LOOP: ("vdd", "s2-e9522-loop3-fresh-01"),
     **{s:("vdd" if len(m)>1 else "all","s2-e9522-closed-"+m[0][11:23]) for s,m in SETTLED.items()},
     **{selector:("all","s2-e9522-unused-"+oid[11:23]) for selector,oid in UNSTARTED.items()},
@@ -159,7 +160,9 @@ def project(api,root,base,parent,origin,group,oid,location):
     first=Path("C:/Windows/Temp/s2fresh-scope007").resolve()
     previous=Path("C:/Windows/Temp/s2-scope-unused008").resolve()
     nested=Path("C:/Windows/Temp/s2-scope-nested009").resolve()
+    closed=Path("C:/Windows/Temp/s2-scope-closed010").resolve()
     controller_valid=(controller_root==Path(__file__).resolve().parents[1]
+                      or (controller_root==closed and gate["controller"]["head"]=="41f93ed1eb87f3743e2f0a50969d3d17c4ee3c94")
                       or (controller_root==nested and gate["controller"]["head"]=="2c6e19a93ff7ee3d6bd505050c710699ed792779")
                       or (controller_root==previous and gate["controller"]["head"]=="527e5eadc0e95af82778456abe821fe5bda75ece")
                       or (controller_root==first and gate["controller"]["head"]=="ff9264f0e1a71c54bbf9ee494802603e59253583"))
