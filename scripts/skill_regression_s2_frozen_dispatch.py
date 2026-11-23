@@ -6,10 +6,12 @@ import subprocess
 import sys
 
 from skill_regression_s2_stopped_scope import CONTINUATION, DESTINATION, SELECTOR, UNSTARTED, SETTLED, VALIDATOR
+from skill_regression_scheduler_017 import SELECTOR as SCHEDULER, MEMBERS as SCHEDULER_MEMBERS
 
 PARENT = "860a367822ed263b520b78fd843b2de04e78de5ec70ac4fdd09a5ebb15092a90"
 LOOP = "scripts/tests/test_i07_native_bridge_review_loop3.py"
 SCOPES = {
+    SCHEDULER: ("vdd", "s2-e9522-scheduler-017-fresh-01"),
     SELECTOR: ("all", "s2-e9522-ch456-fresh-01"),
     VALIDATOR: ("all","s2-e9522-validator-fresh-01"),
     LOOP: ("vdd", "s2-e9522-loop3-fresh-01"),
@@ -70,7 +72,7 @@ def _settled_failure(api,root,selector):
 
 
 def shared_claim(path, state, member):
-    for selector, members in SETTLED.items():
+    for selector, members in (*SETTLED.items(), (SCHEDULER, SCHEDULER_MEMBERS)):
         if len(members)==2 and member in members and matches_path(selector,path) and len(state["claims"])==1:
             actual, item = next(iter(state["claims"].items()))
             if actual in members and state["plan"]["obligations"][actual]["selector"]==selector:
@@ -83,6 +85,13 @@ def check_group(api, root, base_ref, parent, group):
     if (root != DESTINATION or base_ref["sha256"] != PARENT or group["selector"] not in SCOPES
             or not group["input_contract"]["complete"] or not group["members"]):
         api.fail("regression-released-native-scope")
+    if group["selector"] == SCHEDULER:
+        from skill_regression_scheduler_017 import OWNER, require_archive
+        if (group["members"] != SCHEDULER_MEMBERS
+                or api.digest(api.wire(group["input_contract"])) !=
+                "4c019d7e81c99b7df2aa32542717a401b85e21c18fcce97b68e1a99684aebd4c"):
+            api.fail("regression-released-native-scope")
+        require_archive(api, OWNER)
 
 
 def guard_sources(api, root, parent, group, *, owner_catalogs=None, discovery_view=None):
@@ -300,6 +309,9 @@ def _check_static_projection(api, root, base, parent, group, oid, location, stat
     if (registered!=base
             or gate["selector"]!=selector or gate["native_plan_id"]!=produced["plan_id"]
             or not controller_valid):
+        api.fail("regression-released-native-launch-binding")
+    if selector == SCHEDULER and (controller_root != Path(__file__).resolve().parents[1]
+            or gate["controller"] != orch.git_state(api, controller_root, require_clean=True)):
         api.fail("regression-released-native-launch-binding")
     if (child["members"]!=[actual] or child["input_contract"]!=group["input_contract"]
             or child["row"]["actual_owner"]!=group["row"]["actual_owner"] or child["selector"]!=selector):

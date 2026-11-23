@@ -1068,6 +1068,11 @@ def _gap_scope(selector):
 
 
 _REVIEWED_FIXTURE_IMPORTS = {
+    # ADR-0041: the 19 scheduler nodes only launch generated fixture suites.
+    "scripts/tests/test_skill_baseline_scheduler.py": [
+        "4c019d7e81c99b7df2aa32542717a401b85e21c18fcce97b68e1a99684aebd4c",
+        ["scripts/tests/test_skill_baseline.py", "scripts/toolchain/knowledge_query/tests/test_planning_query.py"]
+    ],
     "scripts/tests/test_skill_baseline_continuation.py": [
         "ab658e022104bd27bd2b4e5812f0e25f287d27a7172d10c3f8fd3fd0cd51cf7e",
         [
