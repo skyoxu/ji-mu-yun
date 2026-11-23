@@ -985,8 +985,75 @@ def _gap_scope(selector):
     return os.path.normcase(module).replace(chr(92),'/')+sep+node
 
 
+_REVIEWED_FIXTURE_IMPORTS = {
+    ".agents/skills/vdd-execution-plan/scripts/tests/test_ch456_compiler_closure.py": [
+        "7ee2e4a2e755f03293db890c5c8508b1a4def10bf75a227a507209fc58a9f97c",
+        [
+            ".agents/skills/vdd-execution-plan/scripts/tests/test_v3_selective_cache_repair.py"
+        ]
+    ],
+    ".agents/skills/vdd-execution-plan/scripts/tests/test_light_admission.py": [
+        "efdee205ecad2b76b24563fd6314a75a469e98efbc95c4dd504b25fe7ef9dfb0",
+        [
+            ".agents/skills/vdd-execution-plan/scripts/tests/test_light_delivery_boundaries.py",
+            ".agents/skills/vdd-execution-plan/scripts/tests/test_light_dependency_revision.py",
+            ".agents/skills/vdd-execution-plan/scripts/tests/test_v3_selective_cache_repair.py"
+        ]
+    ],
+    ".agents/skills/vdd-execution-plan/scripts/tests/test_phase_source_scope.py": [
+        "a74160fada8b8312c880b691ad3a238b1e8bda358577c2e414acd5447bc87d0c",
+        [
+            ".agents/skills/vdd-execution-plan/scripts/tests/test_ch456_v3_execution_contract.py"
+        ]
+    ],
+    ".agents/skills/vdd-execution-plan/scripts/tests/test_planned_test_declaration_handoff.py": [
+        "7b130efdda9ecd5de2ad25c13ba94c345748d6d363cd4e5cb4efc2332b31ce67",
+        [
+            ".agents/skills/vdd-execution-plan/scripts/tests/test_v3_selective_cache_repair.py",
+            "scripts/quick_dev/tests/test_ch456_critical_mutation_thresholds.py"
+        ]
+    ],
+    ".agents/skills/vdd-execution-plan/scripts/tests/test_public_source_cache_resume.py": [
+        "336ab8487a7d6b6073b0613f3b8def58a732b9d099021c05e34ee0fe9e78ad41",
+        [
+            ".agents/skills/vdd-execution-plan/scripts/tests/test_v3_selective_cache_repair.py",
+            "scripts/quick_dev/tests/test_ch456_critical_mutation_thresholds.py"
+        ]
+    ],
+    ".agents/skills/vdd-execution-plan/scripts/tests/test_public_v3_pause.py": [
+        "34c4dcf9cffb4fd652951813711b5cce62b24cbc1d425a809def37cd8140f0a3",
+        [
+            ".agents/skills/vdd-execution-plan/scripts/tests/test_v3_selective_cache_repair.py",
+            "scripts/quick_dev/tests/test_ch456_critical_mutation_thresholds.py"
+        ]
+    ],
+    ".agents/skills/vdd-execution-plan/scripts/tests/test_static_primary_handoff.py": [
+        "d37cd85d0e69e2a94e7bb45754830707cdcfbafb2caf1ba251bad64f8b341fad",
+        [
+            ".agents/skills/vdd-execution-plan/scripts/tests/test_v3_selective_cache_repair.py",
+            "scripts/quick_dev/tests/test_ch456_critical_mutation_thresholds.py"
+        ]
+    ],
+    ".agents/skills/vdd-execution-plan/scripts/tests/test_v3_candidate_contract_repair.py": [
+        "c327a4bda95dcdc588cd0bc6c380e583d8712ee4d416efc91f3628c6b5dfb94b",
+        [
+            ".agents/skills/vdd-execution-plan/scripts/tests/test_v3_selective_cache_repair.py"
+        ]
+    ]
+}
+
+
 def _reviewed_path_input_helpers(api, root, group):
     """ADR-0041: distinguish one frozen data helper from executable nested tests."""
+    reviewed = _REVIEWED_FIXTURE_IMPORTS.get(group["selector"])
+    if reviewed:
+        expected, helpers = reviewed
+        contract = group["input_contract"]
+        if not contract["complete"] or api.digest(api.wire(contract)) != expected:
+            return set()
+        if any(api.digest(api.path(root,p).read_bytes())!=sha for p,sha in contract["target_files"].items()):
+            return set()
+        return set(helpers)
     selector = ".agents/skills/vdd-execution-plan/scripts/tests/test_v3_test_path_input_repair.py"
     if group["selector"] == "scripts/tests/test_i07_native_bridge_review_loop3.py":
         # The planning-query module is imported locally by unrelated fixture

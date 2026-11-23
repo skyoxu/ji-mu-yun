@@ -146,7 +146,9 @@ def project(api,root,base,parent,origin,group,oid,location):
     from skill_baseline_continuation import _reference
     controller_root=Path(gate["controller"]["root"])
     first=Path("C:/Windows/Temp/s2fresh-scope007").resolve()
+    previous=Path("C:/Windows/Temp/s2-scope-unused008").resolve()
     controller_valid=(controller_root==Path(__file__).resolve().parents[1]
+                      or (controller_root==previous and gate["controller"]["head"]=="527e5eadc0e95af82778456abe821fe5bda75ece")
                       or (controller_root==first and gate["controller"]["head"]=="ff9264f0e1a71c54bbf9ee494802603e59253583"))
     if (registered!=base or _reference(api,root,api.path(root,gate["parent"]["path"]))!=gate["parent"]
             or gate["selector"]!=selector or gate["native_plan_id"]!=produced["plan_id"]

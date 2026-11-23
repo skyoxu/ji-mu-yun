@@ -19,6 +19,14 @@ COMPACT = Path("C:/Windows/Temp/jmy-s2-compact33-01").resolve()
 COMPACT_WRITER = Path("C:/Windows/Temp/s2compact-settlement").resolve()
 COMPACT_RELEASE = "ca5c89cdd9934bc801efb849f9829274e9233d20d323e299da4a58104a694618"
 UNSTARTED = {
+    ".agents/skills/vdd-execution-plan/scripts/tests/test_ch456_compiler_closure.py": "obligation-68cea7cabe6533138d89fa8fa780a4c966763b028518aba0ded96c0c5108ad3d",
+    ".agents/skills/vdd-execution-plan/scripts/tests/test_light_admission.py": "obligation-dc4232a69fcff1258807ef31cb2690415ba30d0f9199b924ccd5151954e4eef2",
+    ".agents/skills/vdd-execution-plan/scripts/tests/test_phase_source_scope.py": "obligation-53ea8181726c5e445eee2356ed47639407f5e5c82338e340ac4714ad57c10c98",
+    ".agents/skills/vdd-execution-plan/scripts/tests/test_planned_test_declaration_handoff.py": "obligation-c15eb18c187497a76eff68c37269f41925368a6d1dec7fd398027892b60cbeee",
+    ".agents/skills/vdd-execution-plan/scripts/tests/test_public_source_cache_resume.py": "obligation-575dbab29bf9f45b33d286206d5a4316dcbc94fc7e3ee9ae468845b9307940ba",
+    ".agents/skills/vdd-execution-plan/scripts/tests/test_public_v3_pause.py": "obligation-27378f19e9bbb14f122770c5a7e3a601e20d439e715fb9df96b197d1ac9bee66",
+    ".agents/skills/vdd-execution-plan/scripts/tests/test_static_primary_handoff.py": "obligation-2570a9cbe67bf634f3aea34b69b87b116159937758ecfb12b77dcd6924dec5d9",
+    ".agents/skills/vdd-execution-plan/scripts/tests/test_v3_candidate_contract_repair.py": "obligation-bae5036ab9c10e990fea86b0feeafa1d070669631a42deca72f51abc9a592b66",
     ".agents/skills/vdd-execution-plan/scripts/tests/test_v3_test_path_input_repair.py": "obligation-43dfe8887cd2bfe485e7241297d8af8513d792a0f7809ec8c9d26d285e15f243",
     ".agents/skills/vdd-execution-plan/scripts/tests/test_light_dependency_revision.py": "obligation-65fcca31c211853a2b546cdc7743f5a6d26ce0756c206a0d42fd351e6e95f50d",
     ".agents/skills/vdd-execution-plan/scripts/tests/test_published_v1_source_bound_split.py": "obligation-6d4c9338cda9f0619add9d67248277f98d878930561f315ab1657670c16c4921",
