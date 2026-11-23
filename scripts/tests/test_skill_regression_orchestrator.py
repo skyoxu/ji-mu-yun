@@ -18,6 +18,107 @@ from scripts.tests.test_skill_baseline_physical_native import orchestration_root
 TARGETS=['tests/test_feature.py::test_alpha','tests/test_feature.py::test_beta']
 
 
+def test_hit_discovery_view_reads_clean_roots_again_at_publication(tmp_path, monkeypatch):
+    roots = [tmp_path / name for name in ('first', 'second')]
+    for root in roots:
+        root.mkdir()
+        git(root, 'init', '-q')
+        git(root, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+            'commit', '-qm', 'Initial discovery root', '--allow-empty')
+
+    calls = []
+    read = orchestrator.git_state
+
+    def observed(api, source):
+        calls.append(source)
+        return read(api, source)
+
+    monkeypatch.setattr(orchestrator, 'git_state', observed)
+    view = orchestrator._HitDiscoveryView()
+    for _ in range(3):
+        for root in roots:
+            assert view.read(api, root) == read(api, root)
+    assert calls == roots
+    assert view.current(api, tmp_path)
+    assert calls == roots * 2
+    (roots[0] / 'untracked').write_bytes(b'changed before publication')
+    assert not view.current(api, tmp_path)
+    fresh = orchestrator._HitDiscoveryView()
+    for _ in range(2):
+        assert not fresh.read(api, roots[0])['clean']
+    assert calls[-2:] == [roots[0], roots[0]]
+    assert not fresh.clean
+
+
+def test_same_porcelain_does_not_authenticate_untracked_evidence(tmp_path):
+    from skill_baseline_continuation import _reference
+
+    source = tmp_path / 'external'
+    source.mkdir()
+    git(source, 'init', '-q')
+    git(source, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+        'commit', '-qm', 'Initial checkout', '--allow-empty')
+    artifact = put(source, 'logs/evidence.xml', 'passed')
+    ref = _reference(api, source, artifact)
+    status = git(source, 'status', '--porcelain', '--untracked-files=all')
+    assert '?? logs/evidence.xml' in status
+    head = git(source, 'rev-parse', 'HEAD')
+    for view in (None, orchestrator._HitDiscoveryView()):
+        artifact.write_bytes(b'passed')
+        before = orchestrator.readonly_evidence_roots(api, tmp_path, [str(source)], discovery_view=view)
+        orchestrator._verify_retained_file(api, source, ref)
+        artifact.write_bytes(b'failed')
+        assert git(source, 'status', '--porcelain', '--untracked-files=all') == status
+        assert git(source, 'rev-parse', 'HEAD') == head
+        assert orchestrator.readonly_evidence_roots(api, tmp_path, [str(source)], discovery_view=view) == before
+        with pytest.raises(ValueError, match='regression-retained-original-changed'):
+            orchestrator._verify_retained_file(api, source, ref)
+
+
+def test_changed_discovery_view_rechecks_before_sealing(tmp_path, monkeypatch):
+    """Exercise the publisher boundary independently of the source evidence fixture."""
+    from types import SimpleNamespace
+    import skill_baseline_continuation as native
+
+    source = tmp_path / 'discovery'
+    source.mkdir()
+    git(source, 'init', '-q')
+    git(source, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+        'commit', '-qm', 'Discovery checkout', '--allow-empty')
+    root = tmp_path / 'publication'
+    parent = put(root, 'logs/prior/native/run.json', '{}')
+    reference = native._reference(api, root, parent)
+    put(root, 'logs/prior/orchestration-result.json', '{"git":{},"plan_id":"test"}')
+    put(root, 'logs/fresh/native/run.json', '{}')
+    monkeypatch.setattr(native, '_run_read', lambda *a, **kw: {'claims':{'new':{'attempt':reference}}})
+    retention = SimpleNamespace(read=lambda *a: {'old':{}}, base_proof=None)
+    passes = []
+
+    def evaluate(module, directory, record, **kwargs):
+        view = kwargs['collected'].discovery_view
+        passes.append(view is not None)
+        if view is None:
+            assert not orchestrator.git_state(api, source)['clean']
+            raise ValueError('strict reader refused the changed fixture')
+        assert view.read(api, source)['clean']
+        return {'missing':['pending']}
+
+    sync = orchestrator.os.fsync
+
+    def change_while_staged(fd):
+        sync(fd)
+        (source / 'untracked').write_bytes(b'changed')
+
+    monkeypatch.setattr(orchestrator, '_evaluate_successor', evaluate)
+    monkeypatch.setattr(orchestrator.os, 'fsync', change_while_staged)
+    with pytest.raises(ValueError, match='strict reader refused'):
+        orchestrator.save_receipt_successor(api, root, reference, 'new', ['logs/fresh/native/run.json'],
+                                             retention=retention)
+    assert passes == [True, False]
+    assert native._reference(api, root, parent) == reference
+    assert not list((root / orchestrator.RECEIPT_SUCCESSORS).glob('*/successor.json'))
+
+
 def git(root,*args):
     result=subprocess.run(['git','-c','safe.directory='+str(root),'-C',str(root),*args],capture_output=True,text=True)
     assert result.returncode==0,result.stderr
@@ -26,8 +127,9 @@ def git(root,*args):
 
 def fixture(directory):
     root=orchestration_root(directory,bootstrap=False)
-    source=Path(__file__).resolve().parents[1]/'skill_regression_orchestrator.py'
-    put(root,'scripts/skill_regression_orchestrator.py',source.read_text())
+    for name in ('skill_regression_orchestrator.py', 'skill_regression_s2_stopped_scope.py'):
+        source = Path(__file__).resolve().parents[1] / name
+        put(root, 'scripts/' + name, source.read_text(encoding='utf-8'))
     put(root,'.gitignore','logs/\n__pycache__/\n.pytest_cache/\n')
     git(root,'init');git(root,'add','.')
     git(root,'-c','user.name=Regression Fixture','-c','user.email=fixture@example.invalid','commit','-m','fixture baseline')

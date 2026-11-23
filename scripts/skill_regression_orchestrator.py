@@ -504,12 +504,31 @@ def _evidence_root_path(api,root,location):
     return source.resolve()
 
 
-def readonly_evidence_roots(api,root,locations):
+class _HitDiscoveryView:
+    """ADR-0041: clean discovery checkout facts for one receipt publication only."""
+
+    def __init__(self):
+        self.clean = {}
+
+    def read(self, api, source):
+        if source not in self.clean:
+            state = git_state(api, source)
+            if not state['clean']:
+                return state
+            self.clean[source] = state
+        return self.clean[source]
+
+    def current(self, api, root):
+        return all(_evidence_root_path(api, root, str(source)) == source
+                   and git_state(api, source) == state for source, state in self.clean.items())
+
+
+def readonly_evidence_roots(api,root,locations,*,discovery_view=None):
     """Explicit original repositories; source dirt never grants target authority."""
     roots={}
     for location in locations or ():
         source=_evidence_root_path(api,root,location)
-        state=git_state(api,source)
+        state=git_state(api,source) if discovery_view is None else discovery_view.read(api,source)
         if source!=root:roots[str(source)]=(source,state)
     return [roots[name] for name in sorted(roots)]
 
@@ -1557,7 +1576,7 @@ def _retained_claim_current(api,root,plan_,obligation,item,source,original,*,own
 
 
 def validate_composition_retained(api,root,plan_,claims,origin,*,coalesce_external_checks=False,
-                                  ledger_entries=None,source_facts=None,scoped_parent_reader=None):
+                                  ledger_entries=None,source_facts=None,scoped_parent_reader=None,discovery_view=None):
     options = dict(coalesce_external_checks=coalesce_external_checks,
                    ledger_entries=ledger_entries, source_facts=source_facts)
     started = perf_counter()
@@ -1572,7 +1591,8 @@ def validate_composition_retained(api,root,plan_,claims,origin,*,coalesce_extern
             current_reader = (evidence.retained_attempt_reader(partial(scoped_parent_reader,files=catalogs))
                               if scoped_parent_reader is not None else nullcontext())
             with current_reader:
-                result = _validate_retained(api,root,plan_,claims,origin,owner_catalogs=catalogs,**options)
+                result = _validate_retained(api,root,plan_,claims,origin,owner_catalogs=catalogs,
+                                            discovery_view=discovery_view,**options)
             if scopes is not None:
                 scopes.verify(registered_cycles)
             catalogs.verify()
@@ -1586,12 +1606,12 @@ def validate_composition_retained(api,root,plan_,claims,origin,*,coalesce_extern
 
 
 def _validate_retained(api,root,plan_,claims,origin,*,coalesce_external_checks,
-                       ledger_entries,source_facts,owner_catalogs):
+                       ledger_entries,source_facts,owner_catalogs,discovery_view=None):
     verified=[]; reused=[]
     import skill_baseline_evidence as evidence
     from skill_baseline_continuation import verify_lineage_claim
     from skill_baseline_scheduler import ADMISSION_SUPPLEMENT
-    roots=readonly_evidence_roots(api,root,plan_.get('reuse_evidence_roots',[]))
+    roots=readonly_evidence_roots(api,root,plan_.get('reuse_evidence_roots',[]),discovery_view=discovery_view)
     supplement=plan_.get('admission_supplement')
     coalesce=(coalesce_external_checks and plan_.get('execution_policy',{}).get('mode')=='reuse'
               and not supplement and ADMISSION_SUPPLEMENT.get() is None)
@@ -3077,33 +3097,42 @@ def save_receipt_successor(api, root, parent_ref, oid, source_runs, *, scoped_pa
     record = {'schema':RECEIPT_SUCCESSOR, 'parent':original,
               'sources':[sources[key] for key in sorted(sources)]}
     prior_proofs = retention.read(api,root,parent_ref) if retention is not None else {}
-    collected = None
-    if retention is not None:
-        from skill_regression_receipt_retention import CollectedSources
-        collected = CollectedSources()
-    state = _evaluate_successor(api, root, record, scoped_parent=scoped_parent, retained_sources=retained_sources,
-                                retained=prior_proofs, collected=collected, base_proof=retention.base_proof if retention is not None else None)
-    location = RECEIPT_SUCCESSORS + '/' + api.digest(api.wire(record)) + '/successor.json'
-    destination = api.path(root, location, exists=False).parent
-    result = api.read_json(api.path(root, original['path']).parent.parent / 'orchestration-result.json')
-    descriptor = {'schema':RESULT, 'mode':'reuse', 'git':result['git'], 'plan_id':result['plan_id'],
-                  'run':location, 'status':'partial' if state['missing'] else 'review-required', 'authorizes':[]}
-    files = {'successor.json':api.wire(record), 'orchestration-result.json':api.wire(descriptor)}
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    if not destination.exists():
-        with tempfile.TemporaryDirectory(dir=destination.parent) as temp:
-            staged = Path(temp) / 'sealed'
-            staged.mkdir()
-            for name, raw in files.items():
-                with (staged / name).open('xb') as stream:
-                    stream.write(raw)
-                    stream.flush()
-                    os.fsync(stream.fileno())
-            try:
-                staged.rename(destination)
-            except OSError:
-                if not destination.is_dir():
-                    raise
+    # A changed discovery checkout discards this evaluation and its unpublished proofs.
+    views = (_HitDiscoveryView(), None) if prior_proofs else (None,)
+    for view in views:
+        collected = None
+        if retention is not None:
+            from skill_regression_receipt_retention import CollectedSources
+            collected = CollectedSources()
+            collected.discovery_view = view
+        state = _evaluate_successor(api, root, record, scoped_parent=scoped_parent, retained_sources=retained_sources,
+                                    retained=prior_proofs, collected=collected, base_proof=retention.base_proof if retention is not None else None)
+        location = RECEIPT_SUCCESSORS + '/' + api.digest(api.wire(record)) + '/successor.json'
+        destination = api.path(root, location, exists=False).parent
+        result = api.read_json(api.path(root, original['path']).parent.parent / 'orchestration-result.json')
+        descriptor = {'schema':RESULT, 'mode':'reuse', 'git':result['git'], 'plan_id':result['plan_id'],
+                      'run':location, 'status':'partial' if state['missing'] else 'review-required', 'authorizes':[]}
+        files = {'successor.json':api.wire(record), 'orchestration-result.json':api.wire(descriptor)}
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        if not destination.exists():
+            with tempfile.TemporaryDirectory(dir=destination.parent) as temp:
+                staged = Path(temp) / 'sealed'
+                staged.mkdir()
+                for name, raw in files.items():
+                    with (staged / name).open('xb') as stream:
+                        stream.write(raw)
+                        stream.flush()
+                        os.fsync(stream.fileno())
+                if view is not None and not view.current(api, root):
+                    continue
+                try:
+                    staged.rename(destination)
+                except OSError:
+                    if not destination.is_dir():
+                        raise
+        elif view is not None and not view.current(api, root):
+            continue
+        break
     for name, raw in files.items():
         file = api.path(root, (destination / name).relative_to(root).as_posix())
         if file.read_bytes() != raw:

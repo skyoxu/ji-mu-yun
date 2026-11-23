@@ -85,12 +85,13 @@ def check_group(api, root, base_ref, parent, group):
         api.fail("regression-released-native-scope")
 
 
-def guard_sources(api, root, parent, group, *, owner_catalogs=None):
+def guard_sources(api, root, parent, group, *, owner_catalogs=None, discovery_view=None):
     import skill_regression_orchestrator as orch
     for member in group["members"]:
         obligation=parent["plan"]["obligations"][member]
         orch.guard_reuse_history(api,root,obligation,owner_catalogs=owner_catalogs)
-        for source,_ in orch.readonly_evidence_roots(api,root,parent["plan"].get("reuse_evidence_roots",[])):
+        for source,_ in orch.readonly_evidence_roots(api,root,parent["plan"].get("reuse_evidence_roots",[]),
+                                                     discovery_view=discovery_view):
             orch.guard_related_root(api,root,source,obligation,owner_catalogs=owner_catalogs)
 
 
@@ -307,7 +308,8 @@ def _project_one(api,root,base,parent,origin,group,oid,location,*,owner_catalogs
     if (begin["prior"]!={"spent":0,"failures":0} or end!={"spent":source["budget"]["spent"],"failures":0}
             or not 0<end["spent"]<=begin["active_attempt"]["reserved_seconds"]<=1800):
         api.fail("regression-released-native-budget")
-    guard_sources(api,root,parent,group,owner_catalogs=owner_catalogs)
+    discovery_view = getattr(collected, 'discovery_view', None) if matched else None
+    guard_sources(api,root,parent,group,owner_catalogs=owner_catalogs,discovery_view=discovery_view)
     ob=parent["plan"]["obligations"][oid]
     item = prior['claim'] if matched else evidence.claim(api,root,parent["plan"],ob,source["attempt"],current_run=origin,live=False)
     if (item["evidence_state"]!="passed" or item["origin"]!="reused" or item["nodes"]!=state["claims"][actual]["nodes"]
@@ -315,7 +317,8 @@ def _project_one(api,root,base,parent,origin,group,oid,location,*,owner_catalogs
         api.fail("regression-released-native-projection")
     if matched:
         checked = orch.validate_composition_retained(api,root,parent["plan"],{oid:item},origin,
-                     coalesce_external_checks=True,ledger_entries={oid:prior['ledger']},source_facts={})
+                     coalesce_external_checks=True,ledger_entries={oid:prior['ledger']},source_facts={},
+                     discovery_view=discovery_view)
         matched = checked['reused'] == [oid]
     elif owner_catalogs is None:
         orch.validate_composition_retained(api,root,parent["plan"],{oid:item},origin)
