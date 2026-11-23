@@ -430,14 +430,63 @@ def unavailable_claim(api, obligation, *, reference=None, attempt=None, fresh=Fa
     return result
 
 
-def input_contract(api, root, row, *, policy_reader=None):
+def current_distributions(api,requested,controlled,applicability):
+    import importlib.metadata
+    unavailable=[]
+    plugins = {}
+    plugin_names=set() if controlled else {d.metadata['Name'] for d in importlib.metadata.distributions()
+        if any(ep.group=='pytest11' for ep in d.entry_points)}
+    required_distributions=set(CONTROLLED_DISTRIBUTIONS) if controlled else set()
+    selected_distributions=set(requested)|plugin_names|required_distributions
+    if applicability:
+        from skill_regression_applicability import distribution_closure
+        selected_distributions=distribution_closure(selected_distributions)
+    for name in sorted(selected_distributions):
+        try:distribution = importlib.metadata.distribution(name)
+        except importlib.metadata.PackageNotFoundError:
+            # The exception belongs to this one named distribution lookup only.
+            unavailable.append({'kind':'distribution','name':name,'cause':'environment'})
+            continue
+        current = {}
+        for item in distribution.files or []:
+            if str(item).endswith(('.pyc','.pyo')): continue
+            file = Path(distribution.locate_file(item)).resolve()
+            if file.is_file(): current[str(item)] = api.digest(file.read_bytes())
+        plugins[name] = {'version':distribution.version,'files':current}
+    return plugins,unavailable
+
+
+def resolution_namespace(api,root,specification,missing):
+    recursive=True;kind='all'
+    if isinstance(specification,dict):
+        if set(specification)!={'path','recursive','kind'} or type(specification['recursive']) is not bool or specification['kind'] not in {'all','python'}:
+            api.fail('regression-namespace-declaration')
+        relative=specification['path'];recursive=specification['recursive'];kind=specification['kind']
+    else:relative=specification
+    base = api.path(root,relative,exists=False)
+    # Exact declared absence remains diagnostic; never invent an empty namespace.
+    if relative in missing:return None
+    base = api.path(root,relative)
+    names = []
+    entries=base.rglob('*') if recursive else base.iterdir()
+    for entry in sorted(entries):
+        if set(entry.relative_to(base).parts) & api.SKIP_PARTS: continue
+        if entry.suffix in {'.pyc','.pyo'}: continue
+        if kind=='python' and not entry.is_dir() and entry.suffix.casefold() not in {'.py','.pyd','.dll'}:continue
+        # Reparse points in a declared resolution namespace fail closed.
+        api.path(root,entry.relative_to(root).as_posix())
+        names.append([entry.relative_to(base).as_posix(), 'dir' if entry.is_dir() else 'file'])
+    return {'declaration':specification,'entries':names}
+
+
+def input_contract(api, root, row, *, policy_reader=None, namespace_reader=None, distribution_reader=None):
     """Conservative file closure plus explicit dynamic/config/data declarations.
 
     Completeness is an explicit source declaration. Static imports alone never
     promote an unknown cohort. Namespace listings bind negative import inputs.
     Interpreter/distribution bytes and requested environment are freshly read.
     """
-    import os, platform, sys, importlib.metadata
+    import os, platform, sys
     declaration = row.get('dependency_contract', {})
     profile = row.get('environment_profile', {})
     if isinstance(declaration.get('applicability'),str):
@@ -483,47 +532,14 @@ def input_contract(api, root, row, *, policy_reader=None):
     inventory = api.dependency_closure(root, api.files(root, sorted(sources-missing)))
     namespaces = {}
     for specification in roots or []:
-        recursive=True;kind='all'
-        if isinstance(specification,dict):
-            if set(specification)!={'path','recursive','kind'} or type(specification['recursive']) is not bool or specification['kind'] not in {'all','python'}:
-                api.fail('regression-namespace-declaration')
-            relative=specification['path'];recursive=specification['recursive'];kind=specification['kind']
-        else:relative=specification
-        base = api.path(root,relative,exists=False)
-        # Exact declared absence remains diagnostic; never invent an empty namespace.
-        if relative in missing:continue
-        base = api.path(root,relative)
-        names = []
-        entries=base.rglob('*') if recursive else base.iterdir()
-        for entry in sorted(entries):
-            if set(entry.relative_to(base).parts) & api.SKIP_PARTS: continue
-            if entry.suffix in {'.pyc','.pyo'}: continue
-            if kind=='python' and not entry.is_dir() and entry.suffix.casefold() not in {'.py','.pyd','.dll'}:continue
-            # Reparse points in a declared resolution namespace fail closed.
-            api.path(root,entry.relative_to(root).as_posix())
-            names.append([entry.relative_to(base).as_posix(), 'dir' if entry.is_dir() else 'file'])
-        namespaces[_id(api,specification)] = {'declaration':specification,'entries':names}
-    plugins = {}
+        value = (namespace_reader or resolution_namespace)(api,root,specification,missing)
+        if value is not None:
+            namespaces[_id(api,specification)] = value
     controlled=profile.get('execution_mode') in {CONTROLLED_PYTEST,LEGACY_CONTROLLED_PYTEST}
-    plugin_names=set() if controlled else {d.metadata['Name'] for d in importlib.metadata.distributions()
-        if any(ep.group=='pytest11' for ep in d.entry_points)}
-    required_distributions=set(CONTROLLED_DISTRIBUTIONS) if controlled else set()
-    selected_distributions=set(profile.get('distributions',['pytest','pluggy']))|plugin_names|required_distributions
-    if declaration.get('applicability'):
-        from skill_regression_applicability import distribution_closure
-        selected_distributions=distribution_closure(selected_distributions)
-    for name in sorted(selected_distributions):
-        try:distribution = importlib.metadata.distribution(name)
-        except importlib.metadata.PackageNotFoundError:
-            # The exception belongs to this one named distribution lookup only.
-            unavailable.append({'kind':'distribution','name':name,'cause':'environment'})
-            continue
-        current = {}
-        for item in distribution.files or []:
-            if str(item).endswith(('.pyc','.pyo')): continue
-            file = Path(distribution.locate_file(item)).resolve()
-            if file.is_file(): current[str(item)] = api.digest(file.read_bytes())
-        plugins[name] = {'version':distribution.version,'files':current}
+    requested=profile.get('distributions',['pytest','pluggy'])
+    plugins,missing_distributions=(distribution_reader or current_distributions)(
+        api,requested,controlled,bool(declaration.get('applicability')))
+    unavailable.extend(missing_distributions)
     if profile.get('execution_mode') not in {None,CONTROLLED_PYTEST,LEGACY_CONTROLLED_PYTEST}:
         api.fail('regression-unknown-execution-profile')
     executable_sha256=api.digest(Path(sys.executable).read_bytes())

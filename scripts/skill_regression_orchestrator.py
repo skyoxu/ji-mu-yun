@@ -158,11 +158,19 @@ class _CatalogView(NamedTuple):
 
 
 class _PreflightCatalogs:
-    """One validated policy and selector index per source root, for this call only."""
+    """One validated policy per root, with optional current facts for the sealed parent.
 
-    def __init__(self, api):
+    The parent reader verifies shared source bytes, namespaces and package contents
+    again before returning. Other readers use the existing policy-only path.
+    """
+
+    def __init__(self, api, *, current_scopes=None):
         self.api = api
         self.views = {}
+        self.current_scopes = current_scopes
+        self.proven_files = {}
+        self.namespaces = {}
+        self.python_distributions = {}
 
     def _get(self, root):
         import skill_baseline_evidence as evidence
@@ -208,7 +216,43 @@ class _PreflightCatalogs:
     def selectors(self, root):
         return self._get(root).selectors
 
+    def namespace(self, api, root, specification, missing):
+        import skill_baseline_evidence as evidence
+        relative = specification.get('path') if isinstance(specification, dict) else specification
+        if not isinstance(relative,str) or relative in missing:
+            return evidence.resolution_namespace(api,root,specification,missing)
+        key = (root, api.wire(specification))
+        if key not in self.namespaces:
+            self.namespaces[key] = evidence.resolution_namespace(api,root,specification,missing)
+        return self.namespaces[key]
+
+    def distributions(self, api, requested, controlled, applicability):
+        import skill_baseline_evidence as evidence
+        key = tuple(sorted(set(requested))), controlled, applicability
+        if key not in self.python_distributions:
+            self.python_distributions[key] = evidence.current_distributions(api,*key)
+        return self.python_distributions[key]
+
+    def check_artifact(self, source, ref):
+        key = (source, ref['path'])
+        if self.proven_files.get(key) != ref['sha256']:
+            _verify_retained_file(self.api, source, ref)
+            self.record_artifact(source, ref)
+
+    def record_artifact(self, source, ref):
+        if self.proven_files.setdefault((source, ref['path']), ref['sha256']) != ref['sha256']:
+            raise _CatalogViewChanged()
+
     def verify(self):
+        import skill_baseline_evidence as evidence
+        for key,value in self.python_distributions.items():
+            if evidence.current_distributions(self.api,*key) != value:
+                raise _CatalogViewChanged()
+        for (root,_), value in self.namespaces.items():
+            if evidence.resolution_namespace(self.api,root,value['declaration'],()) != value:
+                raise _CatalogViewChanged()
+        for (source,path), digest in self.proven_files.items():
+            _verify_retained_file(self.api,source,{'path':path,'sha256':digest})
         for root in self.views:
             self._get(root)
 
@@ -272,7 +316,8 @@ def guard_reuse_history(api,root,obligation,*,executing_cycle=False,independent_
             retained.append(quarantine)
         elif not independent_owner:api.fail('regression-related-scope-owner-held')
         else:retained.append({'path':scope.relative_to(root).as_posix(),'reason':'independent-unselected-owner-lease-retained'})
-    cycles=[None,*registered_cycles(api,root)]
+    scopes=owner_catalogs.current_scopes if owner_catalogs is not None else None
+    cycles=[None,*(scopes.registered(root, registered_cycles) if scopes is not None else registered_cycles(api,root))]
     import skill_baseline_evidence as evidence
     if owner_catalogs is None:
         known_selectors={r['target_id']:r['selector']
@@ -283,7 +328,8 @@ def guard_reuse_history(api,root,obligation,*,executing_cycle=False,independent_
         # This exact retained cycle's overlapping lineage and all of its related
         # banks have already been checked by the live quarantine verifier.
         if quarantine and cycle==quarantine['cycle']:continue
-        rows=_related_v3_banks(api,root,selector,tid,cycle=cycle,include_target=True,allow_owned=True,known_selectors=known_selectors)
+        query_options = {'current_scopes':scopes} if scopes is not None else {}
+        rows=_related_v3_banks(api,root,selector,tid,cycle=cycle,include_target=True,allow_owned=True,known_selectors=known_selectors,**query_options)
         for row in rows:
             if row.get('applicable_failure') and (executing_cycle is False or cycle!=executing_cycle):
                 # A scoped supplement can identify a sealed parent and a
@@ -1436,15 +1482,24 @@ def _retained_preflight_inputs(api,root,run,origin,result):
         native=ref.get('reference',ref)
         if set(native)=={'path','sha256'}:
             originals.add((source,native['path'],native['sha256']))
-    def read_parent_attempt(api,producer,ref):
+    def read_parent_attempt(api,producer,ref,*,files=None):
         if (str(producer),ref.get('path'),ref.get('sha256')) in originals and set(ref)=={'path','sha256'}:
-            value=_retained_native(api,producer,ref)
+            value=_retained_native(api,producer,ref,files=files)
             if value is not None:return value
         return evidence.verify_attempt(api,producer,ref)
     return entries,source_facts,read_parent_attempt
 
 
-def _retained_native(api,source,original):
+def _verify_retained_file(api,source,ref):
+    path=api.path(source,ref['path'])
+    if not path.is_relative_to(source/'logs'):
+        api.fail('regression-retained-original-outside-logs')
+    with api._cleanup_io_path(path,force=True).open('rb') as stream:
+        if hashlib.file_digest(stream,'sha256').hexdigest()!=ref['sha256']:
+            api.fail('regression-retained-original-changed:'+ref['path'])
+
+
+def _retained_native(api,source,original,*,files=None):
     import skill_baseline_evidence as evidence
     # The terminal owner already authenticated this exact native attempt. Recheck
     # the bytes that its verifier consumed before reusing its immutable verdict.
@@ -1458,12 +1513,13 @@ def _retained_native(api,source,original):
     cycle=native['binding'].get('verification_cycle')
     if cycle:receipt_files.append(cycle['manifest'])
     for ref in receipt_files:
-        path=api.path(source,ref['path'])
-        if not path.is_relative_to(source/'logs'):
-            api.fail('regression-retained-original-outside-logs')
-        with api._cleanup_io_path(path,force=True).open('rb') as stream:
-            if hashlib.file_digest(stream,'sha256').hexdigest()!=ref['sha256']:
-                api.fail('regression-retained-original-changed:'+ref['path'])
+        if files is None:
+            _verify_retained_file(api,source,ref)
+        else:
+            files.check_artifact(source,ref)
+    if files is not None:
+        # _read just authenticated the exact bytes of this attempt itself.
+        files.record_artifact(source,original)
     return native
 
 
@@ -1472,10 +1528,13 @@ def _retained_claim_current(api,root,plan_,obligation,item,source,original,*,own
     import skill_baseline_evidence as evidence
     from skill_baseline_continuation import verify_lineage_claim
     if set(original)!={'path','sha256'}:return False
-    native=_retained_native(api,source,original)
+    files = owner_catalogs if owner_catalogs is not None and owner_catalogs.current_scopes is not None else None
+    native=_retained_native(api,source,original,files=files)
     if native is None:return False
     group=next(g for g in plan_['physical_groups'].values() if obligation['obligation_id'] in g['members'])
-    current=evidence.input_contract(api,root,group['row'],policy_reader=owner_catalogs.policy if owner_catalogs else None)
+    input_readers = {'namespace_reader':files.namespace,'distribution_reader':files.distributions} if files is not None else {}
+    current=evidence.input_contract(api,root,group['row'],policy_reader=owner_catalogs.policy if owner_catalogs else None,
+                                    **input_readers)
     if api.digest(api.wire(current))!=item['input_contract_sha256']:return False
     if source!=root:
         if not current['complete']:return False
@@ -1497,18 +1556,28 @@ def _retained_claim_current(api,root,plan_,obligation,item,source,original,*,own
 
 
 def validate_composition_retained(api,root,plan_,claims,origin,*,coalesce_external_checks=False,
-                                  ledger_entries=None,source_facts=None):
+                                  ledger_entries=None,source_facts=None,scoped_parent_reader=None):
     options = dict(coalesce_external_checks=coalesce_external_checks,
                    ledger_entries=ledger_entries, source_facts=source_facts)
     started = perf_counter()
     if coalesce_external_checks and ledger_entries is not None:
-        catalogs = _PreflightCatalogs(api)
+        from skill_regression_current_scopes import AuthorityViewChanged, CurrentScopes
+        from contextlib import nullcontext
+        from functools import partial
+        import skill_baseline_evidence as evidence
+        scopes = CurrentScopes(api) if scoped_parent_reader is not None else None
+        catalogs = _PreflightCatalogs(api, current_scopes=scopes)
         try:
-            result = _validate_retained(api,root,plan_,claims,origin,owner_catalogs=catalogs,**options)
+            current_reader = (evidence.retained_attempt_reader(partial(scoped_parent_reader,files=catalogs))
+                              if scoped_parent_reader is not None else nullcontext())
+            with current_reader:
+                result = _validate_retained(api,root,plan_,claims,origin,owner_catalogs=catalogs,**options)
+            if scopes is not None:
+                scopes.verify(registered_cycles)
             catalogs.verify()
             result['seconds'] = round(perf_counter()-started, 4)
             return result
-        except _CatalogViewChanged:
+        except (_CatalogViewChanged, AuthorityViewChanged):
             pass
     result = _validate_retained(api,root,plan_,claims,origin,owner_catalogs=None,**options)
     result['seconds'] = round(perf_counter()-started, 4)
@@ -2530,7 +2599,7 @@ FRESH_VDD_OID = 'obligation-29eaade0724e800d51e722fba7a38c587034dc05ac64c3b78dc7
 FRESH_VDD_SELECTOR = '.agents/skills/vdd-execution-plan/scripts/tests/test_v1_classification_repair.py'
 
 
-def _sealed_composition_parent(api, root, reference, checkout, *, independent=False):
+def _sealed_composition_parent(api, root, reference, checkout, *, independent=False, scoped_parent=False):
     """Read a pinned batch-end result without allocating its next generation."""
     from skill_baseline_continuation import _run_read
     parent = _run_read(api, root, reference=reference)
@@ -2554,8 +2623,14 @@ def _sealed_composition_parent(api, root, reference, checkout, *, independent=Fa
         if reference['sha256'] != FRESH_VDD_PARENT:
             api.fail('regression-independent-parent-scope')
         accepted = {key: item for key, item in parent['claims'].items() if item['evidence_state'] == 'passed'}
-        validate_composition_retained(api, root, plan, accepted, origin, coalesce_external_checks=True,
-                                      ledger_entries=entries, source_facts=facts)
+        if scoped_parent:
+            import skill_baseline_evidence as evidence
+            with evidence.retained_candidate_views(), evidence.retained_attempt_reader(reader):
+                validate_composition_retained(api, root, plan, accepted, origin,
+                    coalesce_external_checks=True, ledger_entries=entries, source_facts=facts, scoped_parent_reader=reader)
+        else:
+            validate_composition_retained(api, root, plan, accepted, origin, coalesce_external_checks=True,
+                                          ledger_entries=entries, source_facts=facts)
     else:
         verify_composition_generation(api, root, location, parent, read_attempt=reader)
         _composition_attempts(api, root, parent, location, read_attempt=reader)
@@ -2856,7 +2931,7 @@ def independent_materialized_claim(api, root, value, current_run, oid, item):
     return _independent_vdd_claim(api, root, result['git'], parent, entries[0])
 
 
-def _evaluate_successor(api, root, record):
+def _evaluate_successor(api, root, record, *, scoped_parent=False):
     from skill_baseline_continuation import _reference
     checkout = git_state(api, root, require_clean=True)
     base = record['parent']
@@ -2865,7 +2940,7 @@ def _evaluate_successor(api, root, record):
     order = [entry['obligation'] for entry in record['sources']]
     if len(independent) > 1 or order != sorted(set(order)) or not order:
         api.fail('regression-receipt-successor-duplicate')
-    parent, origin = _sealed_composition_parent(api, root, base, checkout, independent=bool(independent))
+    parent, origin = _sealed_composition_parent(api, root, base, checkout, independent=bool(independent), scoped_parent=scoped_parent)
     inputs = []
     for entry in local:
         run = entry['source']
@@ -2910,7 +2985,7 @@ def read_receipt_successor(api, root, location):
     return _evaluate_successor(api, root, _successor_record(api, root, location))
 
 
-def save_receipt_successor(api, root, parent_ref, oid, source_runs):
+def save_receipt_successor(api, root, parent_ref, oid, source_runs, *, scoped_parent=False):
     """Seal references only. Reopening the record repeats the native proof checks."""
     import tempfile
     from skill_baseline_continuation import _reference
@@ -2942,7 +3017,7 @@ def save_receipt_successor(api, root, parent_ref, oid, source_runs):
         sources[member] = entry
     record = {'schema':RECEIPT_SUCCESSOR, 'parent':original,
               'sources':[sources[key] for key in sorted(sources)]}
-    state = _evaluate_successor(api, root, record)
+    state = _evaluate_successor(api, root, record, scoped_parent=scoped_parent)
     location = RECEIPT_SUCCESSORS + '/' + api.digest(api.wire(record)) + '/successor.json'
     destination = api.path(root, location, exists=False).parent
     result = api.read_json(api.path(root, original['path']).parent.parent / 'orchestration-result.json')

@@ -1925,35 +1925,37 @@ def _active_v3_bank_scopes(api,root,banks,*,known_only=False):
     return scopes
 
 
-def _related_v3_banks(api,root,selector,target_id,*,cycle=None,include_target=False,allow_owned=False,known_selectors=None):
-    """Read owner-indexed original scopes; ordinary sibling assertions stay local."""
-    if known_selectors is None:
-        catalog_rows=evidence.catalog_rows(api,root,list(api.registered_skills(root)))
-        known={r['target_id']:r['selector'] for r in catalog_rows}
-    else:
-        known=known_selectors
+def _lineage_hints(raw, catalog_selector):
+    hints=[catalog_selector]
+    malformed=not isinstance(raw,dict)
+    if isinstance(raw,dict):
+        selectors=raw.get('selectors',[]);legacy=raw.get('legacy_origin',{})
+        if isinstance(selectors,list):hints.extend(s for s in selectors if isinstance(s,str) and s)
+        if isinstance(legacy,dict) and isinstance(legacy.get('target'),str):hints.append(legacy['target'])
+        attempts=raw.get('attempts');banks=raw.get('banks')
+        malformed=(not isinstance(attempts,list) or any(not isinstance(a,dict) or not isinstance(a.get('attempt_id'),str) or not isinstance(a.get('reference'),dict) or set(a['reference'])!={'path','sha256'} for a in attempts)
+            or not isinstance(banks,list) or any(not isinstance(key,str) for key in banks)
+            or not isinstance(selectors,list) or any(not isinstance(s,str) for s in selectors)
+            or not isinstance(legacy,dict) or not isinstance(raw.get('schema'),str)
+            or raw.get('schema') not in {'toolchain.skill-regression-lineage.v1','toolchain.skill-regression-lineage.v2'})
+    return hints, malformed
+
+
+def _scoped_lineages(api,root,selector,target_id,cycle,known,*,include_target,allow_owned,current_scopes=None):
+    """Route lineage files only. The owner verifier handles each possible overlap."""
     folder=root/('logs/skill-regression-cycles/'+cycle['id']+'/lineages' if cycle else 'logs/skill-regression-lineages')
-    if not folder.exists():return []
-    results=[]
-    for file in sorted(folder.glob('*.json')):
+    if current_scopes is not None and cycle is not None and allow_owned:
+        files=current_scopes.candidates(root,folder,selector,known)
+    else:
+        files=sorted(folder.glob('*.json')) if folder.exists() else []
+    for file in files:
         tid=file.stem
         if tid==target_id and not include_target:continue
         try:raw=api.read_json(file)
         except (OSError,ValueError):
             if tid in known and not _scope_overlaps(known[tid],selector):continue
             raise
-        hints=[known.get(tid,'')]
-        malformed=not isinstance(raw,dict)
-        if isinstance(raw,dict):
-            selectors=raw.get('selectors',[]);legacy=raw.get('legacy_origin',{})
-            if isinstance(selectors,list):hints.extend(s for s in selectors if isinstance(s,str) and s)
-            if isinstance(legacy,dict) and isinstance(legacy.get('target'),str):hints.append(legacy['target'])
-            attempts=raw.get('attempts');banks=raw.get('banks')
-            malformed=(not isinstance(attempts,list) or any(not isinstance(a,dict) or not isinstance(a.get('attempt_id'),str) or not isinstance(a.get('reference'),dict) or set(a['reference'])!={'path','sha256'} for a in attempts)
-                or not isinstance(banks,list) or any(not isinstance(key,str) for key in banks)
-                or not isinstance(selectors,list) or any(not isinstance(s,str) for s in selectors)
-                or not isinstance(legacy,dict) or not isinstance(raw.get('schema'),str)
-                or raw.get('schema') not in {'toolchain.skill-regression-lineage.v1','toolchain.skill-regression-lineage.v2'})
+        hints,malformed=_lineage_hints(raw,known.get(tid,''))
         if malformed or raw.get('schema')=='toolchain.skill-regression-lineage.v2':
             if any(hints) and not any(_scope_overlaps(s,selector) for s in hints if s):
                 banks=raw.get('banks',[]) if isinstance(raw,dict) else []
@@ -1965,6 +1967,20 @@ def _related_v3_banks(api,root,selector,target_id,*,cycle=None,include_target=Fa
             # Retained selectors survive relocation; active reservations remain live.
             active=_active_v3_bank_scopes(api,root,raw['banks'],known_only=True)
             if active is not None and not any(_scope_overlaps(scope,selector) for scope in active):continue
+        yield file
+
+
+def _related_v3_banks(api,root,selector,target_id,*,cycle=None,include_target=False,allow_owned=False,known_selectors=None,current_scopes=None):
+    """Read owner-indexed original scopes; ordinary sibling assertions stay local."""
+    if known_selectors is None:
+        catalog_rows=evidence.catalog_rows(api,root,list(api.registered_skills(root)))
+        known={r['target_id']:r['selector'] for r in catalog_rows}
+    else:
+        known=known_selectors
+    results=[]
+    for file in _scoped_lineages(api,root,selector,target_id,cycle,known,include_target=include_target,
+                                  allow_owned=allow_owned,current_scopes=current_scopes):
+        tid=file.stem
         history=_lineage(api,root,tid,cycle)
         originals=[];states=[];banks=set()
         scopes=[known.get(tid,''),*history.get('selectors',[])]
