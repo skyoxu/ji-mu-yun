@@ -38,13 +38,13 @@ def check_group(api, root, base_ref, parent, group):
         api.fail("regression-released-native-scope")
 
 
-def guard_sources(api, root, parent, group):
+def guard_sources(api, root, parent, group, *, owner_catalogs=None):
     import skill_regression_orchestrator as orch
     for member in group["members"]:
         obligation=parent["plan"]["obligations"][member]
-        orch.guard_reuse_history(api,root,obligation)
+        orch.guard_reuse_history(api,root,obligation,owner_catalogs=owner_catalogs)
         for source,_ in orch.readonly_evidence_roots(api,root,parent["plan"].get("reuse_evidence_roots",[])):
-            orch.guard_related_root(api,root,source,obligation)
+            orch.guard_related_root(api,root,source,obligation,owner_catalogs=owner_catalogs)
 
 
 def retained_head(api, root, reference):
@@ -131,12 +131,61 @@ def dispatch(api, root, reference, selector):
     return subprocess.run(args,cwd=root,check=False).returncode
 
 
-def project(api,root,base,parent,origin,group,oid,location):
+def _current_observation(api, root, state, location, actual, previous, inputs):
+    """Refresh a previously authenticated one-attempt result against live state."""
+    import skill_baseline_evidence as evidence
+    import skill_regression_orchestrator as orch
+    from skill_baseline_continuation import _lineage_path, _read, _reference, verify_lineage_claim
+
+    source = previous['observation']
+    item = state['claims'][actual]
+    ref = item['attempt']
+    if ref != source['attempt'] or ref != previous['entry']['attempt']:
+        return None
+    native = orch._retained_native(api,root,ref)
+    if native is None:
+        return None
+    cycle = orch.current_cycle(api,root,state['verification_cycle']['id'])
+    if cycle != state['verification_cycle'] or cycle != source['cycle']:
+        return None
+    ob = state['plan']['obligations'][actual]
+    lineage = _reference(api,root,_lineage_path(api,root,ob['target_id'],cycle))
+    if lineage != source['lineage']:
+        return None
+    history = _read(api,root,lineage)
+    if history.get('legacy_origin') or len(history['attempts']) != 1 or history['attempts'][0]['reference'] != ref:
+        return None
+    file = api.path(root,location)
+    if inputs is None or inputs != previous.get('run_inputs'):
+        return None
+    result = _read(api,root,inputs['result'])
+    origin = _read(api,root,inputs['origin'])
+    if (result['git'] != source['git'] or origin['run_id'] != state['run_id']
+            or origin['candidate_sha256'] != state['candidate_ref']['candidate_sha256']
+            or origin['coverage_request_id'] != state['plan']['coverage_request_id'] or origin['verification_cycle'] != cycle):
+        return None
+    enrolled = evidence.read_candidate(api,root,state['candidate_ref'])
+    if enrolled != api.candidate(root,list(enrolled['skills'])):
+        api.fail('regression-supplement-current-candidate')
+    if evidence.claim(api,root,state['plan'],ob,ref,current_run=origin,live=True) != item:
+        return None
+    verify_lineage_claim(api,root,ob,item,verified_attempt=(ref,native))
+    key = source['budget']['key']
+    settled = orch._observation_bank(api,root,ob,cycle,key)
+    if {'key':key,**settled} != source['budget'] or _reference(api,root,_lineage_path(api,root,ob['target_id'],cycle)) != lineage:
+        return None
+    return source
+
+
+def project(api,root,base,parent,origin,group,oid,location,*,owner_catalogs=None,prior=None,entry=None,collected=None):
     import skill_regression_orchestrator as orch
     import skill_baseline_evidence as evidence
     from skill_baseline_continuation import _run_read,_read
     check_group(api,root,base,parent,group)
-    state=_run_read(api,root,location)
+    reference = entry['source'] if entry is not None else None
+    if reference is not None and reference.get('path') != location:
+        api.fail('regression-receipt-source-changed')
+    state=_run_read(api,root,location,reference=reference)
     selector=group["selector"]
     skill,cycle=SCOPES[selector]
     if location!=fresh_path(selector) or len(state["attempts"])!=1 or len(state["claims"])!=1:
@@ -174,7 +223,12 @@ def project(api,root,base,parent,origin,group,oid,location):
     if (child["members"]!=[actual] or child["input_contract"]!=group["input_contract"]
             or child["row"]["actual_owner"]!=group["row"]["actual_owner"] or child["selector"]!=selector):
         api.fail("regression-released-native-inputs")
-    source=orch._supplement_observation(api,root,location,actual,"passed")
+    inputs = (orch._sealed_run_inputs(api,root,reference,api.path(root,location))
+              if collected is not None else None)
+    source = _current_observation(api,root,state,location,actual,prior,inputs) if prior is not None else None
+    matched = source is not None
+    if not matched:
+        source = orch._supplement_observation(api,root,location,actual,"passed",run_reference=reference)
     if source["git"]!=orch.git_state(api,root,require_clean=True):
         api.fail("regression-released-native-inputs")
     enrolled=evidence.read_candidate(api,root,parent["candidate_ref"])
@@ -186,11 +240,26 @@ def project(api,root,base,parent,origin,group,oid,location):
     if (begin["prior"]!={"spent":0,"failures":0} or end!={"spent":source["budget"]["spent"],"failures":0}
             or not 0<end["spent"]<=begin["active_attempt"]["reserved_seconds"]<=1800):
         api.fail("regression-released-native-budget")
-    guard_sources(api,root,parent,group)
+    guard_sources(api,root,parent,group,owner_catalogs=owner_catalogs)
     ob=parent["plan"]["obligations"][oid]
-    item=evidence.claim(api,root,parent["plan"],ob,source["attempt"],current_run=origin,live=False)
+    item = prior['claim'] if matched else evidence.claim(api,root,parent["plan"],ob,source["attempt"],current_run=origin,live=False)
     if (item["evidence_state"]!="passed" or item["origin"]!="reused" or item["nodes"]!=state["claims"][actual]["nodes"]
             or item["phase_count"]!=state["claims"][actual]["phase_count"]):
         api.fail("regression-released-native-projection")
-    orch.validate_composition_retained(api,root,parent["plan"],{oid:item},origin)
+    if matched:
+        checked = orch.validate_composition_retained(api,root,parent["plan"],{oid:item},origin,
+                     coalesce_external_checks=True,ledger_entries={oid:prior['ledger']},source_facts={})
+        matched = checked['reused'] == [oid]
+    elif owner_catalogs is None:
+        orch.validate_composition_retained(api,root,parent["plan"],{oid:item},origin)
+    else:
+        # The policy index may be shared. Every history, budget and lineage is read live.
+        orch._validate_retained(api,root,parent["plan"],{oid:item},origin,owner_catalogs=owner_catalogs,
+                                coalesce_external_checks=True,ledger_entries={},source_facts={})
+    if collected is not None:
+        if inputs != orch._sealed_run_inputs(api,root,reference,api.path(root,location)):
+            api.fail('regression-receipt-source-changed')
+        collected[oid] = {'entry':entry,'observation':source,'claim':item,'run_inputs':inputs,
+                          'ledger':{'claim_sha256':api.digest(api.wire(item)),'reference':item['attempt']}}
+        collected.reused += int(matched)
     return item

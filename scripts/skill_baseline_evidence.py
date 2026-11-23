@@ -890,7 +890,41 @@ def project(api, report, exit_, selector, expected_cases):
         'reasons':sorted(set(reasons)),'batch_exit_code':exit_.get('exit_code')}
 
 
+_INTAKE_ORIGINALS = ContextVar('regression_intake_originals', default=None)
+
+
+@contextmanager
+def intake_originals(root, references, *, authenticated=()):
+    """One intake call only. A reference alone never seeds an authenticated verdict."""
+    eligible = {(root, ref['path'], ref['sha256']) for ref in references
+                if set(ref) == {'path', 'sha256'}}
+    checked = {(root, ref['path'], ref['sha256']) for ref in authenticated
+               if set(ref) == {'path', 'sha256'}}
+    token = _INTAKE_ORIGINALS.set((eligible, checked & eligible))
+    try:
+        yield
+    finally:
+        _INTAKE_ORIGINALS.reset(token)
+
+
 def verify_attempt(api, root, reference):
+    current = _INTAKE_ORIGINALS.get()
+    if current is None or set(reference) != {'path', 'sha256'}:
+        return _verify_original_attempt(api, root, reference)
+    eligible, authenticated = current
+    key = (root, reference['path'], reference['sha256'])
+    if key in authenticated:
+        from skill_regression_orchestrator import _retained_native
+        native = _retained_native(api, root, reference)
+        if native is not None:
+            return native
+    native = _verify_original_attempt(api, root, reference)
+    if key in eligible:
+        authenticated.add(key)
+    return native
+
+
+def _verify_original_attempt(api, root, reference):
     if reference.get('schema')=='toolchain.regression-external-attempt-reference.v1':
         from skill_regression_orchestrator import original_reference
         producer,original=original_reference(api,root,reference)
