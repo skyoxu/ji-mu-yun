@@ -36,12 +36,55 @@ class ReceiptTransaction:
         self.candidates = {}
         self.contracts = {}
         self.attempts = {}
+        self.runs = {}
+        self.files = {}
+        self.run_inputs = {}
+        self.records = {}
+        self.base = None
+        self.active_attempt = None
         self.obligation = None
         self.consumers = {}
         self.recheck = {}
 
     def _observe(self, kind, key):
         self.consumers.setdefault((kind, key), set()).add(self.obligation)
+
+    def run(self, reference):
+        self.track(reference)
+        return self.load_run(reference)
+
+    def load_run(self, reference):
+        from skill_baseline_continuation import _run_read
+        key = (reference['path'], reference['sha256'])
+        if key not in self.runs:
+            self.runs[key] = _run_read(self.api, self.root, reference=reference)
+        return self.runs[key]
+
+    def inputs(self, reference):
+        from skill_regression_orchestrator import _sealed_run_inputs
+        from skill_baseline_continuation import _reference
+        key = (reference['path'], reference['sha256'])
+        if key not in self.run_inputs:
+            run_file = self.api.path(self.root, reference['path'])
+            inputs = _sealed_run_inputs(self.api, self.root, reference, run_file)
+            gate = run_file.parents[1].relative_to(self.root).as_posix() + '.launch.json'
+            inputs['launch'] = _reference(self.api, self.root, self.api.path(self.root, gate))
+            self.run_inputs[key] = inputs
+        for dependency in self.run_inputs[key].values():
+            self.track(dependency)
+        return self.run_inputs[key]
+
+    def record(self, reference):
+        key = (reference['path'], reference['sha256'])
+        self.track(reference)
+        if key not in self.records:
+            self.records[key] = read_proof(self.api, self.root, reference)
+        return self.records[key]
+
+    def track(self, reference):
+        key = (reference['path'], reference['sha256'])
+        self._observe('file', key)
+        self.files[key] = reference
 
     def candidate(self, names):
         key = tuple(names)
@@ -58,6 +101,13 @@ class ReceiptTransaction:
             self.contracts[key] = (row, evidence.input_contract(self.api, self.root, row))
         return self.contracts[key][1]
 
+    def remember_native(self, ref, native):
+        # Called only after the ordinary original verifier authenticated this
+        # exact attempt, its candidate, cycle and artifact closure.
+        key = (ref['path'], ref['sha256'])
+        self._observe('attempt', key)
+        self.attempts[key] = native
+
     def native(self, ref):
         from skill_regression_orchestrator import _retained_native
         key = (ref['path'], ref['sha256'])
@@ -70,6 +120,19 @@ class ReceiptTransaction:
         import skill_baseline_evidence as evidence
         from skill_regression_orchestrator import _retained_native
         affected = set()
+        from skill_regression_orchestrator import _verify_retained_file
+        # Every static projection depends on the same base snapshot. A changed
+        # base needs a new parent evaluation, not a recheck using the old plan.
+        for ref in (self.base or {}).values():
+            try:
+                _verify_retained_file(self.api, self.root, ref)
+            except (ValueError, OSError):
+                return False
+        for key, reference in self.files.items():
+            try:
+                _verify_retained_file(self.api, self.root, reference)
+            except (ValueError, OSError):
+                affected.update(self.consumers['file', key])
         for names, value in self.candidates.items():
             if self.api.candidate(self.root, list(names)) != value:
                 affected.update(self.consumers['candidate', names])
@@ -77,7 +140,11 @@ class ReceiptTransaction:
             if evidence.input_contract(self.api, self.root, row) != value:
                 affected.update(self.consumers['contract', key])
         for (path, digest), value in self.attempts.items():
-            if _retained_native(self.api, self.root, {'path': path, 'sha256': digest}, read_original=read_proof) != value:
+            try:
+                unchanged = _retained_native(self.api, self.root, {'path': path, 'sha256': digest}, read_original=read_proof) == value
+            except (ValueError, OSError):
+                unchanged = False
+            if not unchanged:
                 affected.update(self.consumers['attempt', (path, digest)])
         # A changed input between collection and sealing gets the untouched
         # projection for just the obligations that consumed it.

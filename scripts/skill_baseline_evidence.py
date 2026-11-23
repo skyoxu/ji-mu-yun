@@ -894,13 +894,13 @@ _INTAKE_ORIGINALS = ContextVar('regression_intake_originals', default=None)
 
 
 @contextmanager
-def intake_originals(root, references, *, authenticated=()):
+def intake_originals(root, references, *, authenticated=(), transaction=None):
     """One intake call only. A reference alone never seeds an authenticated verdict."""
     eligible = {(root, ref['path'], ref['sha256']) for ref in references
                 if set(ref) == {'path', 'sha256'}}
     checked = {(root, ref['path'], ref['sha256']) for ref in authenticated
                if set(ref) == {'path', 'sha256'}}
-    token = _INTAKE_ORIGINALS.set((eligible, checked & eligible))
+    token = _INTAKE_ORIGINALS.set((eligible, checked & eligible, transaction))
     try:
         yield
     finally:
@@ -911,17 +911,28 @@ def verify_attempt(api, root, reference):
     current = _INTAKE_ORIGINALS.get()
     if current is None or set(reference) != {'path', 'sha256'}:
         return _verify_original_attempt(api, root, reference)
-    eligible, authenticated = current
+    eligible, authenticated, transaction = current
     key = (root, reference['path'], reference['sha256'])
+    shared = transaction is not None and root == transaction.root and reference == transaction.active_attempt
     if key in authenticated:
         from skill_regression_orchestrator import _retained_native
-        native = _retained_native(api, root, reference)
+        if shared:
+            native = transaction.native(reference)
+        else:
+            native = _retained_native(api, root, reference)
         if native is not None:
             return native
     native = _verify_original_attempt(api, root, reference)
     if key in eligible:
         authenticated.add(key)
+        if shared and retainable_native(native):
+            transaction.remember_native(reference, native)
     return native
+
+
+def retainable_native(native):
+    return (native.get('schema') == ATTEMPT and 'execution_stability' not in native
+            and 'budget_owner' not in native['binding'] and 'admission_supplement' not in native['binding'])
 
 
 def _verify_original_attempt(api, root, reference):

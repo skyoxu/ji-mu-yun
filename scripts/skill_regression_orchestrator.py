@@ -1526,8 +1526,7 @@ def _retained_native(api,source,original,*,files=None,read_original=None):
     # Bridge, stability and supplemental formats can depend on additional files.
     from skill_baseline_continuation import _read
     native=(read_original or _read)(api,source,original)
-    if (native.get('schema')!=evidence.ATTEMPT or 'execution_stability' in native
-            or 'budget_owner' in native['binding'] or 'admission_supplement' in native['binding']):
+    if not evidence.retainable_native(native):
         return None
     receipt_files=[*native['artifacts'].values(),native['origin_candidate']]
     cycle=native['binding'].get('verification_cycle')
@@ -2101,7 +2100,6 @@ def case_impact(api,root,plan,location):
 
 
 def _verify_supplement_run_result(api, root, file, state):
-    plan = state['plan']
     result_file = api.path(root, (file.parent.parent/'orchestration-result.json').relative_to(root).as_posix())
     result = api.read_json(result_file)
     plan_file = api.path(root, (result_file.parent/'orchestration-plan.json').relative_to(root).as_posix())
@@ -2109,7 +2107,11 @@ def _verify_supplement_run_result(api, root, file, state):
         raw = stream.read(64*1024*1024 + 1)
     if len(raw) > 64*1024*1024:
         api.fail('regression-orchestration-plan-oversized')
-    proposed = json.loads(raw)
+    return _check_supplement_result(api, root, file, state, result, json.loads(raw))
+
+
+def _check_supplement_result(api, root, file, state, result, proposed):
+    plan = state['plan']
     plan_id = api.digest(api.wire({k: v for k, v in proposed.items() if k != 'plan_id'}))
     if (result.get('schema') != RESULT or result.get('run') != file.relative_to(root).as_posix()
             or result.get('native_state') != state['state']
@@ -2142,7 +2144,7 @@ def _observation_bank(api, root, obligation, cycle, key):
     return settled
 
 
-def _supplement_observation(api, root, location, oid, expected, *, shared_group=None, run_reference=None, candidate_reader=None):
+def _supplement_observation(api, root, location, oid, expected, *, shared_group=None, run_reference=None, candidate_reader=None, physical=None):
     """Read one native, owner-indexed observation without closing its lineage."""
     import skill_baseline_evidence as evidence
     from skill_baseline_continuation import (_bank_path, _cycle_resource_guard, _lineage, _lineage_path,
@@ -2155,7 +2157,7 @@ def _supplement_observation(api, root, location, oid, expected, *, shared_group=
         from skill_baseline_continuation import _run_read
         if run_reference.get('path') != location:
             api.fail('regression-receipt-source-changed')
-        state = _run_read(api, root, location, reference=run_reference)
+        state = physical.run(run_reference) if physical else _run_read(api, root, location, reference=run_reference)
     plan = state['plan']
     if (state['state'] != 'terminal'
             or (expected == 'passed' and state['terminal_reason'] != 'completed')):
@@ -2180,7 +2182,9 @@ def _supplement_observation(api, root, location, oid, expected, *, shared_group=
     cycle = current_cycle(api, root, state['verification_cycle']['id'])
     if state['verification_cycle'] != cycle or cycle.get('budget_unit') != 'obligation-group.v1':
         api.fail('regression-supplement-cycle-binding')
-    origin = api.read_json(api.path(root, (file.parent/'run-origin.json').relative_to(root).as_posix()))
+    inputs = physical.inputs(run_reference) if physical else None
+    origin = (physical.record(inputs['origin']) if physical else
+              api.read_json(api.path(root, (file.parent/'run-origin.json').relative_to(root).as_posix())))
     coverage_id = api.digest(api.wire({k: v for k, v in plan.items() if k != 'coverage_request_id'}))
     if (plan['coverage_request_id'] != coverage_id
             or origin['coverage_request_id'] != coverage_id or origin['run_id'] != state['run_id']
@@ -2217,7 +2221,8 @@ def _supplement_observation(api, root, location, oid, expected, *, shared_group=
         api.fail('regression-supplement-obligation-mismatch')
     actual = evidence.claim(api, root, plan, obligation, reference, current_run=origin,
                             live=expected == 'passed')
-    native_exit = _read(api, root, native['artifacts']['exit.json'])
+    exit_ref = native['artifacts']['exit.json']
+    native_exit = physical.record(exit_ref) if physical else _read(api, root, exit_ref)
     if (actual != item or native_exit.get('cleanup') != 'confirmed'
             or native_exit.get('reader_complete') is not True or native_exit.get('timeout') is not None
             or native_exit.get('exit_code') != (0 if expected == 'passed' else 1)):
@@ -2233,7 +2238,11 @@ def _supplement_observation(api, root, location, oid, expected, *, shared_group=
     if not scoped or (scoped[-1]['reference'], scoped[-1]['state']) != (reference, expected):
         api.fail('regression-supplement-later-or-unindexed-receipt')
     settled = _observation_bank(api,root,obligation,cycle,key)
-    result = _verify_supplement_run_result(api, root, file, state)
+    if physical is not None:
+        result = _check_supplement_result(api, root, file, state, physical.record(inputs['result']),
+                                          physical.record(inputs['plan']))
+    else:
+        result = _verify_supplement_run_result(api, root, file, state)
     if expected == 'passed':
         enrolled = evidence.read_candidate(api, root, state['candidate_ref'])
         names = list(enrolled['skills'])
@@ -3005,7 +3014,7 @@ def _evaluate_successor(api, root, record, *, scoped_parent=False, retained_sour
         import skill_baseline_evidence as evidence
         originals = [row['attempt'] for row in (record['sources'] if collected is not None else retained_sources)]
         trusted = [v['entry']['attempt'] for v in (retained or {}).values()]
-        with evidence.retained_candidate_views(), evidence.intake_originals(root, originals, authenticated=trusted):
+        with evidence.retained_candidate_views(), evidence.intake_originals(root, originals, authenticated=trusted, transaction=getattr(collected, 'transaction', None)):
             return _evaluate_successor_record(api, root, record, scoped_parent=scoped_parent, retained_ids={row['obligation'] for row in retained_sources}, retained=retained, collected=collected, base_proof=base_proof)
     return _evaluate_successor_record(api, root, record, scoped_parent=scoped_parent, collected=collected, base_proof=base_proof)
 
@@ -3021,10 +3030,25 @@ def _evaluate_successor_record(api, root, record, *, scoped_parent=False, retain
         api.fail('regression-receipt-successor-duplicate')
     parent, origin = _sealed_composition_parent(api, root, base, checkout, independent=bool(independent), scoped_parent=scoped_parent,
                                                base_proof=base_proof, collected=collected)
+    from skill_regression_s2_frozen_dispatch import fresh_path
     inputs = []
+    physical = getattr(collected, 'transaction', None)
+    shared = {g['selector'] for g in parent['plan']['physical_groups'].values() if len(g['members']) > 1} if physical else set()
     for entry in local:
         run = entry['source']
-        if run != _reference(api, root, api.path(root, run['path'])):
+        obligation = parent['plan']['obligations'].get(entry['obligation'], {})
+        selector = obligation.get('selector')
+        share_run = selector in shared and fresh_path(selector) == run['path']
+        # A pinned RUN read authenticates the very bytes that are parsed.
+        # Reuse it in projection, including for a second physical-group member.
+        if share_run and set(run) == {'path','sha256'}:
+            try:
+                physical.load_run(run)
+            except ValueError as error:
+                if str(error) == 'SKILL_ADMISSION:frozen-reference-changed':
+                    api.fail('regression-receipt-source-changed')
+                raise
+        elif run != _reference(api, root, api.path(root, run['path'])):
             api.fail('regression-receipt-source-changed')
         inputs.append((entry['obligation'], run['path']))
     claims = dict(parent['claims'])
@@ -3082,12 +3106,15 @@ def save_receipt_successor(api, root, parent_ref, oid, source_runs, *, scoped_pa
             retained_sources = prior['sources']
         sources = {entry['obligation']:entry for entry in prior['sources']}
     from skill_baseline_continuation import _run_read
+    submitted_runs = {}
     for member, path in _receipt_inputs(api, oid, source_runs):
         if Path(path).is_absolute():
             entry = _independent_source_entry(api, original, member, Path(path))
         else:
-            run = _reference(api, root, api.path(root, path))
-            state = _run_read(api, root, reference=run)
+            if path not in submitted_runs:
+                run = _reference(api, root, api.path(root, path))
+                submitted_runs[path] = run, _run_read(api, root, reference=run)
+            run, state = submitted_runs[path]
             from skill_regression_s2_frozen_dispatch import shared_claim
             source = state["claims"].get(member)
             if source is None:
@@ -3109,18 +3136,21 @@ def save_receipt_successor(api, root, parent_ref, oid, source_runs, *, scoped_pa
     check_committed_head()
     prior_proofs = retention.read(api,root,parent_ref) if retention is not None else {}
     # A changed discovery checkout discards this evaluation and its unpublished proofs.
-    views = (_HitDiscoveryView(), None) if prior_proofs else (None,)
-    for view in views:
+    local = journal is not None and retention.local_checkpoint()
+    if prior_proofs:
+        reads = [(_HitDiscoveryView(), local), (None, False)]
+    elif journal is not None:
+        reads = [(None, True), (None, False)]
+    else:
+        reads = [(None, False)]
+    for view, share_physical in reads:
         collected = None
         if retention is not None:
-            from skill_regression_receipt_retention import CollectedSources
+            from skill_regression_receipt_retention import CollectedSources, ReceiptTransaction
             collected = CollectedSources()
             collected.discovery_view = view
-            collected.transaction = None
-            if view is not None and journal is not None and retention.local_checkpoint():
-                from skill_regression_receipt_retention import ReceiptTransaction
-                collected.transaction = ReceiptTransaction(api, root)
-                collected.previous_base = retention.base_proof
+            collected.transaction = ReceiptTransaction(api, root) if share_physical else None
+            collected.previous_base = retention.base_proof if local and prior_proofs else None
         state = _evaluate_successor(api, root, record, scoped_parent=scoped_parent, retained_sources=retained_sources,
                                     retained=prior_proofs, collected=collected, base_proof=retention.base_proof if retention is not None else None)
         location = RECEIPT_SUCCESSORS + '/' + api.digest(api.wire(record)) + '/successor.json'

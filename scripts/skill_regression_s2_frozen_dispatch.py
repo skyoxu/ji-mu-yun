@@ -186,7 +186,7 @@ def dispatch(api, root, reference, selector, *, restart_failed=False):
     return subprocess.run(args,cwd=root,check=False).returncode
 
 
-def _current_observation(api, root, state, location, actual, previous, inputs, transaction=None):
+def _current_observation(api, root, state, location, actual, previous, inputs, transaction=None, *, physical=None):
     """Refresh a previously authenticated one-attempt result against live state."""
     import skill_baseline_evidence as evidence
     import skill_regression_orchestrator as orch
@@ -197,7 +197,7 @@ def _current_observation(api, root, state, location, actual, previous, inputs, t
     ref = item['attempt']
     if ref != source['attempt'] or ref != previous['entry']['attempt']:
         return None
-    native = transaction.native(ref) if transaction else orch._retained_native(api,root,ref)
+    native = physical.native(ref) if physical else orch._retained_native(api,root,ref)
     if native is None:
         return None
     cycle = orch.current_cycle(api,root,state['verification_cycle']['id'])
@@ -213,14 +213,14 @@ def _current_observation(api, root, state, location, actual, previous, inputs, t
     file = api.path(root,location)
     if inputs is None or inputs != previous.get('run_inputs'):
         return None
-    result = _read(api,root,inputs['result'])
-    origin = _read(api,root,inputs['origin'])
+    result = physical.record(inputs['result']) if physical else _read(api,root,inputs['result'])
+    origin = physical.record(inputs['origin']) if physical else _read(api,root,inputs['origin'])
     if (result['git'] != source['git'] or origin['run_id'] != state['run_id']
             or origin['candidate_sha256'] != state['candidate_ref']['candidate_sha256']
             or origin['coverage_request_id'] != state['plan']['coverage_request_id'] or origin['verification_cycle'] != cycle):
         return None
     enrolled = evidence.read_candidate(api,root,state['candidate_ref'])
-    candidate = transaction.candidate(enrolled['skills']) if transaction else api.candidate(root,list(enrolled['skills']))
+    candidate = physical.candidate(enrolled['skills']) if physical else api.candidate(root,list(enrolled['skills']))
     if enrolled != candidate:
         api.fail('regression-supplement-current-candidate')
     # This exact run, native artifact closure, origin, and single-member
@@ -248,29 +248,32 @@ def project(api,root,base,parent,origin,group,oid,location,*,owner_catalogs=None
     selector=group['selector']
     stopped=_settled_failure(api,root,selector) if location==_retry_path(selector) else None
     token=_STOPPED_SLOT.set(stopped)
+    physical = getattr(collected, 'transaction', None)
+    if (not entry or location != fresh_path(selector)
+            or (len(group['members']) == 1 and not getattr(collected, 'previous_base', None))):
+        physical = None
+    if physical is not None:
+        physical.obligation = oid
+        physical.active_attempt = entry['attempt']
     try:
         return _project_one(api,root,base,parent,origin,group,oid,location,owner_catalogs=owner_catalogs,
-                            prior=prior,entry=entry,collected=collected)
+                            prior=prior,entry=entry,collected=collected,physical=physical)
     finally:
+        if physical is not None:
+            physical.obligation = None
+            physical.active_attempt = None
+            if len(group['members']) == 1:
+                ref = entry['source']
+                physical.runs.pop((ref['path'],ref['sha256']), None)
         _STOPPED_SLOT.reset(token)
 
 
-def _project_one(api,root,base,parent,origin,group,oid,location,*,owner_catalogs=None,prior=None,entry=None,collected=None):
+def _check_static_projection(api, root, base, parent, group, oid, location, state, actual, gate, produced, cycle):
+    """ADR-0041. Validate static bindings against the authenticated RUN, plan and launch."""
     import skill_regression_orchestrator as orch
-    import skill_baseline_evidence as evidence
-    from skill_baseline_continuation import _run_read,_read
-    check_group(api,root,base,parent,group)
-    reference = entry['source'] if entry is not None else None
-    if reference is not None and reference.get('path') != location:
-        api.fail('regression-receipt-source-changed')
-    state=_run_read(api,root,location,reference=reference)
-    selector=group["selector"]
-    skill,cycle=SCOPES[selector]
-    if location==_retry_path(selector):
-        cycle+='-retry'
+    selector = group['selector']
     if not matches_path(selector,location) or len(state["attempts"])!=1 or len(state["claims"])!=1:
         api.fail("regression-released-native-scope")
-    actual,=state["claims"]
     plan=state["plan"]
     if (actual not in group["members"] or oid not in group["members"] or len(plan["physical_groups"])!=1
             or set(plan["obligations"])!={actual} or state["verification_cycle"]["id"]!=cycle
@@ -279,12 +282,8 @@ def _project_one(api,root,base,parent,origin,group,oid,location,*,owner_catalogs
             or plan.get("admission_supplement") or state.get("composition_start")):
         api.fail("regression-released-native-scope")
     child,=plan["physical_groups"].values()
-    output=Path(location).parents[1].as_posix()
-    gate=api.read_json(root/(output+".launch.json"))
-    produced=api.read_json(root/output/"orchestration-plan.json")
     registered=(orch._successor_record(api,root,gate["parent"]["path"])["parent"]
                 if orch.is_receipt_successor(gate["parent"]["path"]) else gate["parent"])
-    from skill_baseline_continuation import _reference
     controller_root=Path(gate["controller"]["root"])
     first=Path("C:/Windows/Temp/s2fresh-scope007").resolve()
     previous=Path("C:/Windows/Temp/s2-scope-unused008").resolve()
@@ -298,40 +297,96 @@ def _project_one(api,root,base,parent,origin,group,oid,location,*,owner_catalogs
                       or (controller_root==nested and gate["controller"]["head"]=="2c6e19a93ff7ee3d6bd505050c710699ed792779")
                       or (controller_root==previous and gate["controller"]["head"]=="527e5eadc0e95af82778456abe821fe5bda75ece")
                       or (controller_root==first and gate["controller"]["head"]=="ff9264f0e1a71c54bbf9ee494802603e59253583"))
-    if (registered!=base or _reference(api,root,api.path(root,gate["parent"]["path"]))!=gate["parent"]
+    if (registered!=base
             or gate["selector"]!=selector or gate["native_plan_id"]!=produced["plan_id"]
-            or not controller_valid
-            or gate["controller"]!=orch.git_state(api,Path(gate["controller"]["root"]),require_clean=True)):
+            or not controller_valid):
         api.fail("regression-released-native-launch-binding")
     if (child["members"]!=[actual] or child["input_contract"]!=group["input_contract"]
             or child["row"]["actual_owner"]!=group["row"]["actual_owner"] or child["selector"]!=selector):
         api.fail("regression-released-native-inputs")
-    inputs = (orch._sealed_run_inputs(api,root,reference,api.path(root,location))
-              if collected is not None else None)
-    transaction = getattr(collected, 'transaction', None)
-    if not (transaction and group['members'] == [actual] and location == fresh_path(selector)
-            and collected.previous_base and collected.base_proof == collected.previous_base
-            and child['input_contract']['complete'] and not child['input_contract']['declaration'].get('applicability')
-            and 'prospective_declaration' not in child['row'] and 'prospective_declaration' not in group['row']):
-        transaction = None
-    if transaction is not None:
-        transaction.obligation = oid
-    source = _current_observation(api,root,state,location,actual,prior,inputs,transaction) if prior is not None else None
+
+
+def _project_one(api,root,base,parent,origin,group,oid,location,*,owner_catalogs=None,prior=None,entry=None,collected=None,physical=None):
+    import skill_regression_orchestrator as orch
+    import skill_baseline_evidence as evidence
+    from skill_baseline_continuation import _run_read,_read
+    from skill_baseline_continuation import _reference
+    from skill_regression_receipt_retention import read_proof
+    check_group(api,root,base,parent,group)
+    reference = entry['source'] if entry is not None else None
+    if reference is not None and reference.get('path') != location:
+        api.fail('regression-receipt-source-changed')
+    state = physical.run(reference) if physical else _run_read(api,root,location,reference=reference)
+    selector = group['selector']
+    _, cycle = SCOPES[selector]
+    if location == _retry_path(selector):
+        cycle += '-retry'
+    if len(state['claims']) != 1:
+        api.fail("regression-released-native-scope")
+    actual, = state['claims']
+    output = Path(location).parents[1].as_posix()
+    gate_file = api.path(root, output + '.launch.json')
+    inputs = None
+    if physical is not None:
+        inputs = physical.inputs(reference)
+        gate = physical.record(inputs['launch'])
+    elif collected is not None:
+        inputs = orch._sealed_run_inputs(api,root,reference,api.path(root,location))
+        inputs['launch'] = _reference(api, root, gate_file)
+        gate = read_proof(api, root, inputs['launch'])
+    else:
+        gate = api.read_json(gate_file)
+    launch_parent = gate['parent']
+    if (_reference(api,root,api.path(root,launch_parent['path'])) != launch_parent
+            or gate['controller'] != orch.git_state(api,Path(gate['controller']['root']),require_clean=True)):
+        api.fail("regression-released-native-launch-binding")
+    if physical is not None:
+        physical.track(launch_parent)
+    # Membership, the selected cycle, and the live authorities are checked on every
+    # call. Only reuse the static verdict from this exact committed local session.
+    ordinary = (physical is not None and collected.previous_base and collected.base_proof == collected.previous_base
+                and group['members'] == [actual] and oid == actual and state['verification_cycle']['id'] == cycle)
+    same_binding = (ordinary and prior is not None and prior['entry'] == entry
+                    and prior.get('run_inputs') == inputs and prior.get('static_projection') is True)
+    def verify_static():
+        if physical is not None:
+            produced = physical.record(inputs['plan'])
+        elif inputs is not None:
+            produced = read_proof(api, root, inputs['plan'])
+        else:
+            produced = api.read_json(root/output/'orchestration-plan.json')
+        _check_static_projection(api,root,base,parent,group,oid,location,state,actual,gate,produced,cycle)
+
+    if not same_binding:
+        verify_static()
+    child, = state['plan']['physical_groups'].values()
+    plain = (group['members'] == [actual] and location == fresh_path(selector)
+             and child['input_contract']['complete'] and not child['input_contract']['declaration'].get('applicability')
+             and 'prospective_declaration' not in child['row'] and 'prospective_declaration' not in group['row'])
+    transaction = physical if ordinary and plain else None
+    source = (_current_observation(api,root,state,location,actual,prior,inputs,transaction,physical=physical)
+              if prior is not None else None)
     matched = source is not None
+    if same_binding:
+        if matched:
+            physical.base = collected.base_proof
+        else:
+            verify_static()
     if not matched:
         source = orch._supplement_observation(api,root,location,actual,"passed",run_reference=reference,
-                                              candidate_reader=transaction.candidate if transaction else None)
+                                              candidate_reader=physical.candidate if physical else None,
+                                              physical=physical)
     if source["git"]!=orch.git_state(api,root,require_clean=True):
         api.fail("regression-released-native-inputs")
     enrolled=evidence.read_candidate(api,root,parent["candidate_ref"])
-    candidate = transaction.candidate(enrolled['skills']) if transaction else api.candidate(root,list(enrolled['skills']))
+    candidate = physical.candidate(enrolled['skills']) if physical else api.candidate(root,list(enrolled['skills']))
     if enrolled!=candidate:
         api.fail("regression-composition-candidate-drift")
-    native = transaction.native(source['attempt']) if transaction and matched else None
+    native = physical.native(source['attempt']) if physical and matched else None
     if native is None:
         native = evidence.verify_attempt(api,root,source["attempt"])
-    begin=_read(api,root,native["artifacts"]["budget-start.json"])
-    end=_read(api,root,native["artifacts"]["budget-end.json"])
+    begin=physical.record(native['artifacts']['budget-start.json']) if physical else _read(api,root,native["artifacts"]["budget-start.json"])
+    end=physical.record(native['artifacts']['budget-end.json']) if physical else _read(api,root,native["artifacts"]["budget-end.json"])
     if (begin["prior"]!={"spent":0,"failures":0} or end!={"spent":source["budget"]["spent"],"failures":0}
             or not 0<end["spent"]<=begin["active_attempt"]["reserved_seconds"]<=1800):
         api.fail("regression-released-native-budget")
@@ -345,7 +400,7 @@ def _project_one(api,root,base,parent,origin,group,oid,location,*,owner_catalogs
     if matched:
         checked = orch.validate_composition_retained(api,root,parent["plan"],{oid:item},origin,
                      coalesce_external_checks=True,ledger_entries={oid:prior['ledger']},source_facts={},
-                     discovery_view=discovery_view,transaction=transaction)
+                     discovery_view=discovery_view,transaction=physical)
         matched = checked['reused'] == [oid]
     elif owner_catalogs is None:
         orch.validate_composition_retained(api,root,parent["plan"],{oid:item},origin)
@@ -354,12 +409,17 @@ def _project_one(api,root,base,parent,origin,group,oid,location,*,owner_catalogs
         orch._validate_retained(api,root,parent["plan"],{oid:item},origin,owner_catalogs=owner_catalogs,
                                 coalesce_external_checks=True,ledger_entries={},source_facts={})
     if collected is not None:
-        if inputs != orch._sealed_run_inputs(api,root,reference,api.path(root,location)):
-            api.fail('regression-receipt-source-changed')
+        if physical is None:
+            closing = orch._sealed_run_inputs(api,root,reference,api.path(root,location))
+            closing['launch'] = _reference(api, root, gate_file)
+            if inputs != closing:
+                api.fail('regression-receipt-source-changed')
         collected[oid] = {'entry':entry,'observation':source,'claim':item,'run_inputs':inputs,
                           'ledger':{'claim_sha256':api.digest(api.wire(item)),'reference':item['attempt']}}
+        if plain:
+            collected[oid]['static_projection'] = True
         collected.reused += int(matched)
-        if transaction is not None:
+        if physical is not None:
             def recheck(entries):
                 from skill_regression_receipt_retention import CollectedSources
                 current = CollectedSources()
@@ -370,5 +430,5 @@ def _project_one(api,root,base,parent,origin,group,oid,location,*,owner_catalogs
                 entries[oid] = current[oid]
                 entries.reused -= int(matched)
                 return True
-            transaction.recheck[oid] = recheck
+            physical.recheck[oid] = recheck
     return item
