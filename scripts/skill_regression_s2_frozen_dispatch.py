@@ -280,6 +280,7 @@ def project(api,root,base,parent,origin,group,oid,location,*,owner_catalogs=None
 def _check_static_projection(api, root, base, parent, group, oid, location, state, actual, gate, produced, cycle):
     """ADR-0041. Validate static bindings against the authenticated RUN, plan and launch."""
     import skill_regression_orchestrator as orch
+    from skill_regression_original_reader import verify_issuer
     selector = group['selector']
     if not matches_path(selector,location) or len(state["attempts"])!=1 or len(state["claims"])!=1:
         api.fail("regression-released-native-scope")
@@ -299,7 +300,8 @@ def _check_static_projection(api, root, base, parent, group, oid, location, stat
     nested=Path("C:/Windows/Temp/s2-scope-nested009").resolve()
     closed=Path("C:/Windows/Temp/s2-scope-closed010").resolve()
     registered011=Path("C:/Windows/Temp/s2-scope-remain011").resolve()
-    controller_valid=(controller_root==Path(__file__).resolve().parents[1]
+    verified_original=verify_issuer(api,root,oid,location,state["attempts"][0],gate)
+    controller_valid=(verified_original or controller_root==Path(__file__).resolve().parents[1]
                       or (controller_root==registered011 and selector in (CONTINUATION, VALIDATOR)
                           and gate["controller"]["head"]=="dd2d1ed6d1878bdca285633e2a26dc008b1c4daa")
                       or (controller_root==closed and gate["controller"]["head"]=="41f93ed1eb87f3743e2f0a50969d3d17c4ee3c94")
@@ -310,7 +312,7 @@ def _check_static_projection(api, root, base, parent, group, oid, location, stat
             or gate["selector"]!=selector or gate["native_plan_id"]!=produced["plan_id"]
             or not controller_valid):
         api.fail("regression-released-native-launch-binding")
-    if selector == SCHEDULER and (controller_root != Path(__file__).resolve().parents[1]
+    if selector == SCHEDULER and not verified_original and (controller_root != Path(__file__).resolve().parents[1]
             or gate["controller"] != orch.git_state(api, controller_root, require_clean=True)):
         api.fail("regression-released-native-launch-binding")
     if (child["members"]!=[actual] or child["input_contract"]!=group["input_contract"]

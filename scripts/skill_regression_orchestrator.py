@@ -1116,6 +1116,8 @@ _REVIEWED_FIXTURE_IMPORTS = {
         "8119db4ead191f29906c6fc920ef105005dad9424319e7cb76c858165bc6fc92",
         [
             "scripts/tests/test_i07_native_bridge_review_loop3.py",
+            "scripts/tests/test_skill_baseline.py",
+            "scripts/tests/test_skill_baseline_continuation.py",
             "scripts/toolchain/knowledge_query/tests/test_planning_query.py"
         ]
     ],
@@ -3015,6 +3017,15 @@ def independent_materialized_claim(api, root, value, current_run, oid, item):
 
 
 def _evaluate_successor(api, root, record, *, scoped_parent=False, retained_sources=(), retained=None, collected=None, base_proof=None):
+    from skill_regression_original_reader import needs_original_reader, original_reader_session
+    with original_reader_session() as session:
+        if needs_original_reader(api,root,record):
+            session.load(api,root)
+        return _evaluate_verified_successor(api,root,record,scoped_parent=scoped_parent,retained_sources=retained_sources,
+                                            retained=retained,collected=collected,base_proof=base_proof)
+
+
+def _evaluate_verified_successor(api, root, record, *, scoped_parent, retained_sources, retained, collected, base_proof):
     if retained_sources or collected is not None:
         import skill_baseline_evidence as evidence
         originals = [row['attempt'] for row in (record['sources'] if collected is not None else retained_sources)]
