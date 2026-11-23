@@ -4,13 +4,14 @@ from pathlib import Path
 import subprocess
 import sys
 
-from skill_regression_s2_stopped_scope import DESTINATION, SELECTOR, UNSTARTED
+from skill_regression_s2_stopped_scope import DESTINATION, SELECTOR, UNSTARTED, SETTLED
 
 PARENT = "860a367822ed263b520b78fd843b2de04e78de5ec70ac4fdd09a5ebb15092a90"
 LOOP = "scripts/tests/test_i07_native_bridge_review_loop3.py"
 SCOPES = {
     SELECTOR: ("all", "s2-e9522-ch456-fresh-01"),
     LOOP: ("vdd", "s2-e9522-loop3-fresh-01"),
+    **{s:("vdd" if len(m)>1 else "all","s2-e9522-closed-"+m[0][11:23]) for s,m in SETTLED.items()},
     **{selector:("all","s2-e9522-unused-"+oid[11:23]) for selector,oid in UNSTARTED.items()},
 }
 
@@ -18,6 +19,16 @@ SCOPES = {
 def fresh_path(selector):
     if selector in SCOPES:
         return "logs/"+SCOPES[selector][1]+"/native/run.json"
+
+
+def shared_claim(path, state, member):
+    for selector, members in SETTLED.items():
+        if len(members)==2 and member in members and path==fresh_path(selector) and len(state["claims"])==1:
+            actual, item = next(iter(state["claims"].items()))
+            if actual in members and state["plan"]["obligations"][actual]["selector"]==selector:
+                return item
+    if path==fresh_path(LOOP) and len(state["claims"])==1:
+        return next(iter(state["claims"].values()))
 
 
 def check_group(api, root, base_ref, parent, group):
@@ -49,8 +60,8 @@ def retained_head(api, root, reference):
         source,ref=orch.original_reference(api,root,row["source"])
         old=_run_read(api,source,reference=ref)
         item=old["claims"].get(row["obligation"])
-        if item is None and str(ref["path"])==fresh_path(LOOP) and len(old["claims"])==1:
-            item=next(iter(old["claims"].values()))
+        if item is None:
+            item=shared_claim(str(ref["path"]),old,row["obligation"])
         _,attempt=orch.original_reference(api,root,row["attempt"])
         if item is None or item["evidence_state"]!="passed" or item["attempt"]!=attempt:
             api.fail("regression-released-native-parent-claim")
@@ -147,7 +158,9 @@ def project(api,root,base,parent,origin,group,oid,location):
     controller_root=Path(gate["controller"]["root"])
     first=Path("C:/Windows/Temp/s2fresh-scope007").resolve()
     previous=Path("C:/Windows/Temp/s2-scope-unused008").resolve()
+    nested=Path("C:/Windows/Temp/s2-scope-nested009").resolve()
     controller_valid=(controller_root==Path(__file__).resolve().parents[1]
+                      or (controller_root==nested and gate["controller"]["head"]=="2c6e19a93ff7ee3d6bd505050c710699ed792779")
                       or (controller_root==previous and gate["controller"]["head"]=="527e5eadc0e95af82778456abe821fe5bda75ece")
                       or (controller_root==first and gate["controller"]["head"]=="ff9264f0e1a71c54bbf9ee494802603e59253583"))
     if (registered!=base or _reference(api,root,api.path(root,gate["parent"]["path"]))!=gate["parent"]

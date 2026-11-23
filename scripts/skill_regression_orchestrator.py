@@ -238,7 +238,7 @@ def _compact33_disposition(api, root, obligation, scope):
 
 
 def guard_reuse_history(api,root,obligation,*,executing_cycle=False,independent_owner=False,
-                        verify_retained_scope=False,verify_quarantined_scope=False,compact33=False,unused004=False,
+                        verify_retained_scope=False,verify_quarantined_scope=False,compact33=False,unused004=False,settled_compact=False,
                         settled_supplement_parent=None, settled_distinct_supplement_sibling=None, owner_catalogs=None):
     """All related original owners remain authoritative across source cycles."""
     from skill_baseline_continuation import _related_v3_banks,known_banks,_scope_lease_key
@@ -247,6 +247,7 @@ def guard_reuse_history(api,root,obligation,*,executing_cycle=False,independent_
     quarantine=None
     stopped=None
     unused=None
+    closed=None
     scope=api.path(root,'logs/workflow-unit-budgets/skill-baseline/.leases/'+_scope_lease_key(api,selector)+'.json',exists=False)
     if scope.exists() and api.read_json(scope) not in LEASES.get():
         if compact33:
@@ -254,11 +255,17 @@ def guard_reuse_history(api,root,obligation,*,executing_cycle=False,independent_
         if unused004:
             from skill_regression_s2_stopped_scope import disposition
             unused=disposition(api,root,obligation,scope)
-        if not stopped and not unused and verify_quarantined_scope:
+        if settled_compact:
+            from skill_regression_s2_stopped_scope import settled_scope
+            closed=settled_scope(api,root,obligation,scope)
+        if not stopped and not unused and not closed and verify_quarantined_scope:
             from skill_baseline_recovery import quarantined_discovery_scope
             quarantine=quarantined_discovery_scope(api,root,selector,tid,scope)
         if stopped:
             retained.append({'path':stopped['prior_bank']['path'],'reason':'verified-interrupted-original-owner-settlement'})
+        elif closed:
+            retained.append(closed)
+            closed_scope=True
         elif unused:
             retained.append({'path':unused['scope']['path'],'reason':'stopped-owner-unstarted-scope-verified'})
         elif quarantine:
@@ -299,6 +306,10 @@ def guard_reuse_history(api,root,obligation,*,executing_cycle=False,independent_
                     and not _bank_path(api,root,unused['bank_key']).exists()):
                 continue
             if bank.exists() and 'active_attempt' in api.read_json(bank):api.fail('regression-related-history-unsettled')
+            if (closed and cycle==closed['cycle'] and tid==row['target_id']
+                    and row['lineage']==closed['lineage'] and row['bank_key']==closed['bank_key']
+                    and not row.get('applicable_failure') and api.read_json(bank)==closed['end']):
+                continue
             if row.get('owner_held'):
                 if independent_owner:
                     retained.append({'bank_key':row['bank_key'],'reason':'independent-unselected-owner-lease-retained'})
@@ -364,13 +375,16 @@ def guard_related_root(api,target_root,producer,obligation,*,selected_source=Non
             and obligation['selector']=='scripts/tests/test_i07_native_bridge_review_loop3.py'
             and obligation['target_id']=='target-53081d01ad60f2f66e6cd55731f7e0ae3925459c80e6c44784d088309f4aa00d'):
         guards['compact33'] = True
-    from skill_regression_s2_stopped_scope import DESTINATION, OWNER, OID, COMPACT, UNSTARTED
+    from skill_regression_s2_stopped_scope import DESTINATION, OWNER, OID, COMPACT, UNSTARTED, SETTLED
     if (Path(target_root).resolve()==DESTINATION and Path(producer).resolve()==OWNER
             and obligation['obligation_id']==OID):
         guards['unused004']=True
     if (Path(target_root).resolve()==DESTINATION and Path(producer).resolve()==COMPACT
             and UNSTARTED.get(obligation['selector'])==obligation['obligation_id']):
         guards['unused004']=True
+    if (Path(target_root).resolve()==DESTINATION and Path(producer).resolve()==COMPACT
+            and obligation['obligation_id'] in SETTLED.get(obligation['selector'], ())):
+        guards['settled_compact']=True
     if owner_catalogs is not None:
         guards['owner_catalogs'] = owner_catalogs
     if self_contained and disjoint and Path(selected_source).resolve()==Path(target_root).resolve():
@@ -986,6 +1000,59 @@ def _gap_scope(selector):
 
 
 _REVIEWED_FIXTURE_IMPORTS = {
+    ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_light_consumer_admission.py": [
+        "b100889955259f51d3bc5546c2df15c1e5d16485d15398a50d35f62431203a84",
+        [
+            ".agents/skills/vdd-execution-plan/scripts/tests/test_light_admission.py",
+            ".agents/skills/vdd-execution-plan/scripts/tests/test_light_delivery_boundaries.py",
+            ".agents/skills/vdd-execution-plan/scripts/tests/test_light_dependency_revision.py"
+        ]
+    ],
+    ".agents/skills/vdd-execution-plan/scripts/tests/test_baseline_result_output.py": [
+        "43f098df979f3f3d61baa8a464501ef9e2581c8e692205ef612627538a46c45e",
+        [
+            ".agents/skills/vdd-execution-plan/scripts/tests/test_v3_candidate_contract_repair.py",
+            ".agents/skills/vdd-execution-plan/scripts/tests/test_v3_selective_cache_repair.py",
+            ".agents/skills/vdd-execution-plan/scripts/tests/test_v3_test_path_input_repair.py"
+        ]
+    ],
+    "scripts/tests/test_i07_native_bridge_review_loop1.py": [
+        "aa22c3d75de31dafc7f688141b2c664fdd938e561882970912ca52cbd63c09b2",
+        [
+            "scripts/toolchain/knowledge_query/tests/test_planning_query.py"
+        ]
+    ],
+    "scripts/tests/test_i07_native_bridge_review_loop2.py": [
+        "3c9c6822b719ee4ece0732c777d0dfa3eff3895057720615be6f7e8e4c0d1731",
+        [
+            "scripts/toolchain/knowledge_query/tests/test_planning_query.py"
+        ]
+    ],
+    "scripts/tests/test_i07_native_bridge_review_loop4.py": [
+        "8119db4ead191f29906c6fc920ef105005dad9424319e7cb76c858165bc6fc92",
+        [
+            "scripts/tests/test_i07_native_bridge_review_loop3.py",
+            "scripts/toolchain/knowledge_query/tests/test_planning_query.py"
+        ]
+    ],
+    "scripts/tests/test_skill_baseline.py::test_actual_public_entries_reject_before_native_import_or_launch": [
+        "63f34ed5cf8b5d9ac1eddc9db77fb4f2eddbece8545459914dca0f8cc18fdc8f",
+        [
+            "scripts/toolchain/knowledge_query/tests/test_planning_query.py"
+        ]
+    ],
+    "scripts/tests/test_skill_baseline.py::test_arbitrary_environment_channel_cannot_bypass_entry": [
+        "63bb2f6cb16e95318b53995b8aa8f57fadb3f633415f3d7cda0022d401ac690f",
+        [
+            "scripts/toolchain/knowledge_query/tests/test_planning_query.py"
+        ]
+    ],
+    "scripts/tests/test_skill_identity.py": [
+        "e459b66c0131c9e76e0568f04ba045a7cab53a64d073ee9ee9a37db15c988193",
+        [
+            "scripts/toolchain/knowledge_query/tests/test_planning_query.py"
+        ]
+    ],
     ".agents/skills/vdd-execution-plan/scripts/tests/test_ch456_compiler_closure.py": [
         "7ee2e4a2e755f03293db890c5c8508b1a4def10bf75a227a507209fc58a9f97c",
         [
@@ -2846,10 +2913,10 @@ def save_receipt_successor(api, root, parent_ref, oid, source_runs):
         else:
             run = _reference(api, root, api.path(root, path))
             state = _run_read(api, root, reference=run)
-            from skill_regression_s2_frozen_dispatch import LOOP, fresh_path
+            from skill_regression_s2_frozen_dispatch import shared_claim
             source = state["claims"].get(member)
-            if source is None and path == fresh_path(LOOP) and len(state["claims"])==1:
-                source = next(iter(state["claims"].values()))
+            if source is None:
+                source = shared_claim(path,state,member)
             if source is None:
                 api.fail("regression-composition-independent-scope")
             entry = {'obligation':member, 'source':run, 'attempt':source['attempt']}

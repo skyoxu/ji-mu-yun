@@ -18,7 +18,44 @@ RELEASE = "b8be4021bb02e6f4482f8491f09f3b466c45b1a90eafbf5c121c5925ffcb38f8"
 COMPACT = Path("C:/Windows/Temp/jmy-s2-compact33-01").resolve()
 COMPACT_WRITER = Path("C:/Windows/Temp/s2compact-settlement").resolve()
 COMPACT_RELEASE = "ca5c89cdd9934bc801efb849f9829274e9233d20d323e299da4a58104a694618"
+SETTLED = {
+    ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_ch456_public_repeat_guard.py": [
+        "obligation-fca0cd3cc85697dd225b6f1df721840166d8250077858ee5d61fcfaafc252a51"
+    ],
+    ".agents/skills/quick-dev-tdd-adapter/tools/tests/test_light_consumer_admission.py": [
+        "obligation-07deb1c5f543642ae5faee7ae4f0a8a3ab400239e60bc6b8ecc564ff26a78aa3"
+    ],
+    "scripts/sc/tests/test_host_session.py": [
+        "obligation-8a0034b8e7e770ef772883e56bc8724cf8a3649a056c53196b2579e77905bff1",
+        "obligation-ae88de584429d2a0b7fe9a680f7cfe3b590cdca9a0ba8fc6540fc9aae201729e"
+    ],
+    "scripts/tests/test_i07_native_bridge_review_loop1.py": [
+        "obligation-1f58f4ad6193ed8649765c1cad80765fcbb35c739041fe1047426ec6e929d78b",
+        "obligation-67c6b90d4761fa9d7db0b7ec4fa8cfda198b96b39830f50e5e12b92c8e9785d3"
+    ],
+    "scripts/tests/test_i07_native_bridge_review_loop2.py": [
+        "obligation-1032412778ae28a12bf5a40839798d1ab0030751f1a0d253d65d89fec89d1ad8",
+        "obligation-b34a89cfacc380171a9d3255aff4d075f6b6735946bc0a9de323b2c0f509c3f5"
+    ],
+    "scripts/tests/test_i07_native_bridge_review_loop4.py": [
+        "obligation-5fa1f9e094c730e665c68d4a2c01cdc174c9b83047cc41fb39a7c16b5bd9d9da",
+        "obligation-c679ae6cb99510099323a8d502e54463c8b739f672f94bea189528b7f29edbe4"
+    ],
+    "scripts/tests/test_skill_baseline.py::test_actual_public_entries_reject_before_native_import_or_launch": [
+        "obligation-12de59bceef15f9354d0deb2e0033308b9fb78a09723993725003ff3869f3e15",
+        "obligation-5dd38988d2b64226666fbcb47895cd7111ec9e44880f9254dfed073797af4853"
+    ],
+    "scripts/tests/test_skill_baseline.py::test_arbitrary_environment_channel_cannot_bypass_entry": [
+        "obligation-aa09c06a895d5ea5c8b280cac5ab9bf2f02a11cace3b98ee5824a0b370fe5a9a",
+        "obligation-b15d4515d9d40b09a81ba067f46b2b4974fcee4de87b5e5f496de255c28545fa"
+    ],
+    "scripts/tests/test_skill_identity.py": [
+        "obligation-6bc2e968cede28d484445e6e6173ec2a6265ccfac126b88bcdd02bbbff0d2de4",
+        "obligation-a5a223b3850cc6e9f11b069027ec150992063fc2ff3cd7e5069696826e11dea7"
+    ]
+}
 UNSTARTED = {
+    ".agents/skills/vdd-execution-plan/scripts/tests/test_baseline_result_output.py": "obligation-b9135f389d219e416f57026a31716a0a0a8ee203c2a4fd95add203f441bd0c01",
     ".agents/skills/vdd-execution-plan/scripts/tests/test_ch456_compiler_closure.py": "obligation-68cea7cabe6533138d89fa8fa780a4c966763b028518aba0ded96c0c5108ad3d",
     ".agents/skills/vdd-execution-plan/scripts/tests/test_light_admission.py": "obligation-dc4232a69fcff1258807ef31cb2690415ba30d0f9199b924ccd5151954e4eef2",
     ".agents/skills/vdd-execution-plan/scripts/tests/test_phase_source_scope.py": "obligation-53ea8181726c5e445eee2356ed47639407f5e5c82338e340ac4714ad57c10c98",
@@ -101,6 +138,51 @@ def verify_unused(api, root, obligation, scope, release):
                 api.fail("regression-unused-004-prior-attempt")
     return {"lineage":_reference(api,root,linefile),"cycle":cycle,"settlement":release["reference"],
             "scope":_reference(api,root,scope),"bank_key":key,"owner_pid":pid}
+
+
+def settled_scope(api, root, obligation, scope):
+    """Reopen the exact closed original and both leases without changing its bank."""
+    from skill_baseline_continuation import (
+        _bank_path, _lineage, _read, _related_v3_banks, _reference,
+        _scope_lease_key, _verify_lineage_budgets)
+    from skill_regression_orchestrator import registered_cycles
+    from skill_baseline_recovery import settled_discovery_lineage
+    from skill_baseline_evidence import verify_attempt
+    selector = obligation["selector"]
+    target = obligation["target_id"]
+    if (root != COMPACT or obligation["obligation_id"] not in SETTLED.get(selector, ())
+            or scope.stem != _scope_lease_key(api, selector)):
+        api.fail("regression-settled-scope-binding")
+    cycles = [cycle for cycle in registered_cycles(api, root) if cycle["id"] == "s2-a13052c3-compact33-01"]
+    if len(cycles) != 1:
+        api.fail("regression-settled-scope-cycle")
+    cycle, = cycles
+    related = _related_v3_banks(api, root, selector, target, cycle=cycle, include_target=True, allow_owned=True)
+    matches = [row for row in related if row["target_id"] == target]
+    if len(matches) != 1 or matches[0].get("applicable_failure") or not matches[0].get("owner_held"):
+        api.fail("regression-settled-scope-lineage")
+    row, = matches
+    line = scope.parent / ("lineage-" + cycle["id"] + "-" + target + ".json")
+    physical = settled_discovery_lineage(api, root, selector, cycle, row, scope)
+    lineage = settled_discovery_lineage(api, root, selector, cycle, row, line)
+    if (physical["originals"] != lineage["originals"] or len(lineage["originals"]) != 1
+            or physical["owner_run"] != lineage["owner_run"]):
+        api.fail("regression-settled-scope-receipts")
+    ref, = physical["originals"]
+    original = verify_attempt(api, root, ref)
+    request = _read(api, root, original["artifacts"]["request.json"])
+    acquired = request["lease_acquisitions"]["leases"]
+    history = _lineage(api, root, target, cycle)
+    _verify_lineage_budgets(api, root, history, target, live=True, required_cycle=cycle)
+    end = _read(api, root, original["artifacts"]["budget-end.json"])
+    bank = _bank_path(api, root, row["bank_key"])
+    if (request["frozen"]["selectors"] != [selector] or history["selectors"] != [selector]
+            or history["banks"] != [row["bank_key"]] or history["original_bank_links"]
+            or api.read_json(scope) not in acquired or api.read_json(line) not in acquired
+            or api.read_json(bank) != end or end["failures"] or not 0 < end["spent"] <= 1800):
+        api.fail("regression-settled-scope-bank-or-lease")
+    return {**physical, "scope":_reference(api,root,scope), "cycle":cycle, "bank_key":row["bank_key"],
+            "lineage":row["lineage"], "end":end, "attempt":ref}
 
 
 def disposition(api, root, obligation, scope):
