@@ -1519,13 +1519,13 @@ def _verify_retained_file(api,source,ref):
             api.fail('regression-retained-original-changed:'+ref['path'])
 
 
-def _retained_native(api,source,original,*,files=None):
+def _retained_native(api,source,original,*,files=None,read_original=None):
     import skill_baseline_evidence as evidence
     # The terminal owner already authenticated this exact native attempt. Recheck
     # the bytes that its verifier consumed before reusing its immutable verdict.
     # Bridge, stability and supplemental formats can depend on additional files.
     from skill_baseline_continuation import _read
-    native=_read(api,source,original)
+    native=(read_original or _read)(api,source,original)
     if (native.get('schema')!=evidence.ATTEMPT or 'execution_stability' in native
             or 'budget_owner' in native['binding'] or 'admission_supplement' in native['binding']):
         return None
@@ -1543,18 +1543,19 @@ def _retained_native(api,source,original,*,files=None):
     return native
 
 
-def _retained_claim_current(api,root,plan_,obligation,item,source,original,*,owner_catalogs=None):
+def _retained_claim_current(api,root,plan_,obligation,item,source,original,*,owner_catalogs=None,transaction=None):
     """Recheck changeable inputs and ownership of an already accepted claim."""
     import skill_baseline_evidence as evidence
     from skill_baseline_continuation import verify_lineage_claim
     if set(original)!={'path','sha256'}:return False
     files = owner_catalogs if owner_catalogs is not None and owner_catalogs.current_scopes is not None else None
-    native=_retained_native(api,source,original,files=files)
+    native=(transaction.native(original) if transaction is not None else _retained_native(api,source,original,files=files))
     if native is None:return False
     group=next(g for g in plan_['physical_groups'].values() if obligation['obligation_id'] in g['members'])
     input_readers = {'namespace_reader':files.namespace,'distribution_reader':files.distributions} if files is not None else {}
-    current=evidence.input_contract(api,root,group['row'],policy_reader=owner_catalogs.policy if owner_catalogs else None,
-                                    **input_readers)
+    current=(transaction.contract(group['row']) if transaction is not None else
+             evidence.input_contract(api,root,group['row'],policy_reader=owner_catalogs.policy if owner_catalogs else None,
+                                    **input_readers))
     if api.digest(api.wire(current))!=item['input_contract_sha256']:return False
     if source!=root:
         if not current['complete']:return False
@@ -1576,7 +1577,7 @@ def _retained_claim_current(api,root,plan_,obligation,item,source,original,*,own
 
 
 def validate_composition_retained(api,root,plan_,claims,origin,*,coalesce_external_checks=False,
-                                  ledger_entries=None,source_facts=None,scoped_parent_reader=None,discovery_view=None):
+                                  ledger_entries=None,source_facts=None,scoped_parent_reader=None,discovery_view=None,transaction=None):
     options = dict(coalesce_external_checks=coalesce_external_checks,
                    ledger_entries=ledger_entries, source_facts=source_facts)
     started = perf_counter()
@@ -1592,7 +1593,7 @@ def validate_composition_retained(api,root,plan_,claims,origin,*,coalesce_extern
                               if scoped_parent_reader is not None else nullcontext())
             with current_reader:
                 result = _validate_retained(api,root,plan_,claims,origin,owner_catalogs=catalogs,
-                                            discovery_view=discovery_view,**options)
+                                            discovery_view=discovery_view,transaction=transaction,**options)
             if scopes is not None:
                 scopes.verify(registered_cycles)
             catalogs.verify()
@@ -1606,7 +1607,7 @@ def validate_composition_retained(api,root,plan_,claims,origin,*,coalesce_extern
 
 
 def _validate_retained(api,root,plan_,claims,origin,*,coalesce_external_checks,
-                       ledger_entries,source_facts,owner_catalogs,discovery_view=None):
+                       ledger_entries,source_facts,owner_catalogs,discovery_view=None,transaction=None):
     verified=[]; reused=[]
     import skill_baseline_evidence as evidence
     from skill_baseline_continuation import verify_lineage_claim
@@ -1638,7 +1639,8 @@ def _validate_retained(api,root,plan_,claims,origin,*,coalesce_external_checks,
             if external and producer==source:continue
             guard_related_root(api,root,producer,obligation,selected_source=source,
                 admission_supplement=supplement,owner_catalogs=owner_catalogs)
-        if cached and _retained_claim_current(api,root,plan_,obligation,item,*original,owner_catalogs=owner_catalogs):
+        if cached and _retained_claim_current(api,root,plan_,obligation,item,*original,owner_catalogs=owner_catalogs,
+                                              transaction=transaction if source==root else None):
             reused.append(oid)
             continue
         verified.append(oid)
@@ -2140,7 +2142,7 @@ def _observation_bank(api, root, obligation, cycle, key):
     return settled
 
 
-def _supplement_observation(api, root, location, oid, expected, *, shared_group=None, run_reference=None):
+def _supplement_observation(api, root, location, oid, expected, *, shared_group=None, run_reference=None, candidate_reader=None):
     """Read one native, owner-indexed observation without closing its lineage."""
     import skill_baseline_evidence as evidence
     from skill_baseline_continuation import (_bank_path, _cycle_resource_guard, _lineage, _lineage_path,
@@ -2234,7 +2236,9 @@ def _supplement_observation(api, root, location, oid, expected, *, shared_group=
     result = _verify_supplement_run_result(api, root, file, state)
     if expected == 'passed':
         enrolled = evidence.read_candidate(api, root, state['candidate_ref'])
-        if enrolled != api.candidate(root, list(enrolled['skills'])):
+        names = list(enrolled['skills'])
+        current_candidate = candidate_reader(names) if candidate_reader else api.candidate(root, names)
+        if enrolled != current_candidate:
             api.fail('regression-supplement-current-candidate')
     lineage = _reference(api, root, _lineage_path(api, root, target, cycle))
     if _read(api, root, lineage) != history:
@@ -3096,6 +3100,13 @@ def save_receipt_successor(api, root, parent_ref, oid, source_runs, *, scoped_pa
         sources[member] = entry
     record = {'schema':RECEIPT_SUCCESSOR, 'parent':original,
               'sources':[sources[key] for key in sorted(sources)]}
+    journal = getattr(retention, 'admission_journal', None)
+
+    def check_committed_head():
+        if journal is not None and api.read_json(journal)['head'] != parent_ref:
+            api.fail('regression-released-native-stale-head')
+
+    check_committed_head()
     prior_proofs = retention.read(api,root,parent_ref) if retention is not None else {}
     # A changed discovery checkout discards this evaluation and its unpublished proofs.
     views = (_HitDiscoveryView(), None) if prior_proofs else (None,)
@@ -3105,6 +3116,11 @@ def save_receipt_successor(api, root, parent_ref, oid, source_runs, *, scoped_pa
             from skill_regression_receipt_retention import CollectedSources
             collected = CollectedSources()
             collected.discovery_view = view
+            collected.transaction = None
+            if view is not None and journal is not None and retention.local_checkpoint():
+                from skill_regression_receipt_retention import ReceiptTransaction
+                collected.transaction = ReceiptTransaction(api, root)
+                collected.previous_base = retention.base_proof
         state = _evaluate_successor(api, root, record, scoped_parent=scoped_parent, retained_sources=retained_sources,
                                     retained=prior_proofs, collected=collected, base_proof=retention.base_proof if retention is not None else None)
         location = RECEIPT_SUCCESSORS + '/' + api.digest(api.wire(record)) + '/successor.json'
@@ -3114,6 +3130,13 @@ def save_receipt_successor(api, root, parent_ref, oid, source_runs, *, scoped_pa
                       'run':location, 'status':'partial' if state['missing'] else 'review-required', 'authorizes':[]}
         files = {'successor.json':api.wire(record), 'orchestration-result.json':api.wire(descriptor)}
         destination.parent.mkdir(parents=True, exist_ok=True)
+        def current_inputs():
+            transaction = getattr(collected, 'transaction', None)
+            valid = ((view is None or view.current(api, root))
+                     and (transaction is None or transaction.current(collected)))
+            check_committed_head()
+            return valid
+
         if not destination.exists():
             with tempfile.TemporaryDirectory(dir=destination.parent) as temp:
                 staged = Path(temp) / 'sealed'
@@ -3123,14 +3146,14 @@ def save_receipt_successor(api, root, parent_ref, oid, source_runs, *, scoped_pa
                         stream.write(raw)
                         stream.flush()
                         os.fsync(stream.fileno())
-                if view is not None and not view.current(api, root):
+                if not current_inputs():
                     continue
                 try:
                     staged.rename(destination)
                 except OSError:
                     if not destination.is_dir():
                         raise
-        elif view is not None and not view.current(api, root):
+        elif not current_inputs():
             continue
         break
     for name, raw in files.items():

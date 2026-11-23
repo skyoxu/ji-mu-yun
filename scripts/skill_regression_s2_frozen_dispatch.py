@@ -186,7 +186,7 @@ def dispatch(api, root, reference, selector, *, restart_failed=False):
     return subprocess.run(args,cwd=root,check=False).returncode
 
 
-def _current_observation(api, root, state, location, actual, previous, inputs):
+def _current_observation(api, root, state, location, actual, previous, inputs, transaction=None):
     """Refresh a previously authenticated one-attempt result against live state."""
     import skill_baseline_evidence as evidence
     import skill_regression_orchestrator as orch
@@ -197,7 +197,7 @@ def _current_observation(api, root, state, location, actual, previous, inputs):
     ref = item['attempt']
     if ref != source['attempt'] or ref != previous['entry']['attempt']:
         return None
-    native = orch._retained_native(api,root,ref)
+    native = transaction.native(ref) if transaction else orch._retained_native(api,root,ref)
     if native is None:
         return None
     cycle = orch.current_cycle(api,root,state['verification_cycle']['id'])
@@ -220,9 +220,21 @@ def _current_observation(api, root, state, location, actual, previous, inputs):
             or origin['coverage_request_id'] != state['plan']['coverage_request_id'] or origin['verification_cycle'] != cycle):
         return None
     enrolled = evidence.read_candidate(api,root,state['candidate_ref'])
-    if enrolled != api.candidate(root,list(enrolled['skills'])):
+    candidate = transaction.candidate(enrolled['skills']) if transaction else api.candidate(root,list(enrolled['skills']))
+    if enrolled != candidate:
         api.fail('regression-supplement-current-candidate')
-    if evidence.claim(api,root,state['plan'],ob,ref,current_run=origin,live=True) != item:
+    # This exact run, native artifact closure, origin, and single-member
+    # plan were authenticated at the committed predecessor. For a plain
+    # complete equal contract the original comparator is pure equality.
+    exact = False
+    if transaction is not None and len(native['groups']) == 1:
+        row = next(iter(state['plan']['physical_groups'].values()))['row']
+        native_group, = native['groups'].values()
+        expected = ob['input_contract']
+        exact = (native_group['members'] == [actual] and native_group['input_contract'] == expected
+                 and item['input_contract_sha256'] == api.digest(api.wire(expected))
+                 and transaction.contract(row) == expected)
+    if not exact and evidence.claim(api,root,state['plan'],ob,ref,current_run=origin,live=True) != item:
         return None
     verify_lineage_claim(api,root,ob,item,verified_attempt=(ref,native))
     key = source['budget']['key']
@@ -293,16 +305,28 @@ def _project_one(api,root,base,parent,origin,group,oid,location,*,owner_catalogs
         api.fail("regression-released-native-inputs")
     inputs = (orch._sealed_run_inputs(api,root,reference,api.path(root,location))
               if collected is not None else None)
-    source = _current_observation(api,root,state,location,actual,prior,inputs) if prior is not None else None
+    transaction = getattr(collected, 'transaction', None)
+    if not (transaction and group['members'] == [actual] and location == fresh_path(selector)
+            and collected.previous_base and collected.base_proof == collected.previous_base
+            and child['input_contract']['complete'] and not child['input_contract']['declaration'].get('applicability')
+            and 'prospective_declaration' not in child['row'] and 'prospective_declaration' not in group['row']):
+        transaction = None
+    if transaction is not None:
+        transaction.obligation = oid
+    source = _current_observation(api,root,state,location,actual,prior,inputs,transaction) if prior is not None else None
     matched = source is not None
     if not matched:
-        source = orch._supplement_observation(api,root,location,actual,"passed",run_reference=reference)
+        source = orch._supplement_observation(api,root,location,actual,"passed",run_reference=reference,
+                                              candidate_reader=transaction.candidate if transaction else None)
     if source["git"]!=orch.git_state(api,root,require_clean=True):
         api.fail("regression-released-native-inputs")
     enrolled=evidence.read_candidate(api,root,parent["candidate_ref"])
-    if enrolled!=api.candidate(root,list(enrolled["skills"])):
+    candidate = transaction.candidate(enrolled['skills']) if transaction else api.candidate(root,list(enrolled['skills']))
+    if enrolled!=candidate:
         api.fail("regression-composition-candidate-drift")
-    native=evidence.verify_attempt(api,root,source["attempt"])
+    native = transaction.native(source['attempt']) if transaction and matched else None
+    if native is None:
+        native = evidence.verify_attempt(api,root,source["attempt"])
     begin=_read(api,root,native["artifacts"]["budget-start.json"])
     end=_read(api,root,native["artifacts"]["budget-end.json"])
     if (begin["prior"]!={"spent":0,"failures":0} or end!={"spent":source["budget"]["spent"],"failures":0}
@@ -318,7 +342,7 @@ def _project_one(api,root,base,parent,origin,group,oid,location,*,owner_catalogs
     if matched:
         checked = orch.validate_composition_retained(api,root,parent["plan"],{oid:item},origin,
                      coalesce_external_checks=True,ledger_entries={oid:prior['ledger']},source_facts={},
-                     discovery_view=discovery_view)
+                     discovery_view=discovery_view,transaction=transaction)
         matched = checked['reused'] == [oid]
     elif owner_catalogs is None:
         orch.validate_composition_retained(api,root,parent["plan"],{oid:item},origin)
@@ -332,4 +356,16 @@ def _project_one(api,root,base,parent,origin,group,oid,location,*,owner_catalogs
         collected[oid] = {'entry':entry,'observation':source,'claim':item,'run_inputs':inputs,
                           'ledger':{'claim_sha256':api.digest(api.wire(item)),'reference':item['attempt']}}
         collected.reused += int(matched)
+        if transaction is not None:
+            def recheck(entries):
+                from skill_regression_receipt_retention import CollectedSources
+                current = CollectedSources()
+                proof = project(api, root, base, parent, origin, group, oid, location,
+                                entry=entry, collected=current)
+                if proof != item:
+                    return False
+                entries[oid] = current[oid]
+                entries.reused -= int(matched)
+                return True
+            transaction.recheck[oid] = recheck
     return item

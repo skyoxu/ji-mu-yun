@@ -1,12 +1,87 @@
 """Optional cross-process receipt retention for a trusted serial publisher."""
 import hashlib
 import hmac
+import json
+import os
 from pathlib import Path
 import tempfile
 
 
+def read_proof(api, root, reference):
+    """Authenticate and parse the same bounded bytes for a retained decision."""
+    if not isinstance(reference, dict) or set(reference) != {'path', 'sha256'}:
+        api.fail('frozen-reference-shape')
+    path = api.path(root, reference['path'])
+    if not path.is_relative_to(root / 'logs'):
+        api.fail('frozen-reference-changed')
+    with api._cleanup_io_path(path, force=True).open('rb') as stream:
+        raw = stream.read(api.JSON_RECORD_BYTES + 1)
+    if len(raw) > api.JSON_RECORD_BYTES:
+        api.fail('oversized-record')
+    if api.digest(raw) != reference['sha256']:
+        api.fail('frozen-reference-changed')
+    return json.loads(raw.decode('utf-8'))
+
+
 class CollectedSources(dict):
     reused = 0
+
+
+class ReceiptTransaction:
+    """ADR-0041. Only ordinary local receipts use these publication-scoped reads."""
+
+    def __init__(self, api, root):
+        self.api = api
+        self.root = root
+        self.candidates = {}
+        self.contracts = {}
+        self.attempts = {}
+        self.obligation = None
+        self.consumers = {}
+        self.recheck = {}
+
+    def _observe(self, kind, key):
+        self.consumers.setdefault((kind, key), set()).add(self.obligation)
+
+    def candidate(self, names):
+        key = tuple(names)
+        self._observe('candidate', key)
+        if key not in self.candidates:
+            self.candidates[key] = self.api.candidate(self.root, list(key))
+        return self.candidates[key]
+
+    def contract(self, row):
+        import skill_baseline_evidence as evidence
+        key = self.api.wire(row)
+        self._observe('contract', key)
+        if key not in self.contracts:
+            self.contracts[key] = (row, evidence.input_contract(self.api, self.root, row))
+        return self.contracts[key][1]
+
+    def native(self, ref):
+        from skill_regression_orchestrator import _retained_native
+        key = (ref['path'], ref['sha256'])
+        self._observe('attempt', key)
+        if key not in self.attempts:
+            self.attempts[key] = _retained_native(self.api, self.root, ref, read_original=read_proof)
+        return self.attempts[key]
+
+    def current(self, entries):
+        import skill_baseline_evidence as evidence
+        from skill_regression_orchestrator import _retained_native
+        affected = set()
+        for names, value in self.candidates.items():
+            if self.api.candidate(self.root, list(names)) != value:
+                affected.update(self.consumers['candidate', names])
+        for key, (row, value) in self.contracts.items():
+            if evidence.input_contract(self.api, self.root, row) != value:
+                affected.update(self.consumers['contract', key])
+        for (path, digest), value in self.attempts.items():
+            if _retained_native(self.api, self.root, {'path': path, 'sha256': digest}, read_original=read_proof) != value:
+                affected.update(self.consumers['attempt', (path, digest)])
+        # A changed input between collection and sealing gets the untouched
+        # projection for just the obligations that consumed it.
+        return affected <= self.recheck.keys() and all(self.recheck[oid](entries) for oid in sorted(affected))
 
 
 class ReceiptRetention:
@@ -16,9 +91,13 @@ class ReceiptRetention:
     Sources and the final admission reader never consume this key or these hints.
     """
 
-    def __init__(self, session_key, acknowledgement=None):
+    def __init__(self, session_key, acknowledgement=None, *, admission_journal=None):
         if not isinstance(session_key, bytes) or len(session_key) != 32:
             raise ValueError("receipt retention requires a fresh 32-byte session key")
+        # The serial supervisor supplies its own authoritative journal while
+        # holding its ordinary lock. A writer acknowledgement alone is pending.
+        self.admission_journal = Path(admission_journal).resolve() if admission_journal is not None else None
+        self._local_receipt = None
         self._key = session_key
         self.ack = acknowledgement
         self.publication_error = None
@@ -26,6 +105,9 @@ class ReceiptRetention:
         self.base_proof = None
         self.verified = 0
         self.reused = 0
+
+    def local_checkpoint(self):
+        return self.ack and self._local_receipt == (os.getpid(), self.ack['tag'])
 
     def _tag(self, api, data):
         return hmac.new(self._key, api.wire(data), hashlib.sha256).hexdigest()
@@ -35,7 +117,6 @@ class ReceiptRetention:
         return git_state(api, Path(__file__).resolve().parents[1], require_clean=True)
 
     def read(self, api, root, head):
-        from skill_baseline_continuation import _read
         self.verified = self.reused = 0
         self.publication_error = None
         self._validated_reader = None
@@ -49,7 +130,7 @@ class ReceiptRetention:
                 return {}
             if data['root'] != str(root) or data['head'] != head or data['reader'] != self._validated_reader:
                 return {}
-            packet = _read(api,root,data['proof'])
+            packet = read_proof(api, root, data['proof'])
             if packet['head'] != head or packet['root'] != str(root) or packet['schema'] != 'toolchain.receipt-retention.v1':
                 return {}
             entries = packet['entries']
@@ -83,5 +164,6 @@ class ReceiptRetention:
             api.fail('regression-receipt-retention-conflict')
         data = {'head':head,'root':str(root),'proof':reference,'reader':self._validated_reader}
         self.ack = {'binding':data,'tag':self._tag(api,data)}
+        self._local_receipt = (os.getpid(), self.ack['tag'])
         self.reused = entries.reused
         self.verified = len(entries) - self.reused
