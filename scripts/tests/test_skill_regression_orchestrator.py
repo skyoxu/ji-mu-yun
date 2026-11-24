@@ -127,9 +127,6 @@ def git(root,*args):
 
 def fixture(directory):
     root=orchestration_root(directory,bootstrap=False)
-    for name in ('skill_regression_orchestrator.py', 'skill_regression_s2_stopped_scope.py'):
-        source = Path(__file__).resolve().parents[1] / name
-        put(root, 'scripts/' + name, source.read_text(encoding='utf-8'))
     put(root,'.gitignore','logs/\n__pycache__/\n.pytest_cache/\n')
     git(root,'init');git(root,'add','.')
     git(root,'-c','user.name=Regression Fixture','-c','user.email=fixture@example.invalid','commit','-m','fixture baseline')
