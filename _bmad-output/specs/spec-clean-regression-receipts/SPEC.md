@@ -4,6 +4,8 @@ package_schema: canonical-spec-package.v1
 companions:
   - path: docs/requirements/clean-regression-receipts/regression-matrix.md
     role: adopted_companion
+  - path: _bmad-output/planning-artifacts/architecture/clean-regression-receipts/ARCHITECTURE-SPINE.md
+    role: adopted_companion
 sources:
   - path: _bmad-output/planning-artifacts/prds/prd-clean-regression-receipts/prd.md
     role: provenance
