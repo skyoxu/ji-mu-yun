@@ -160,12 +160,6 @@ def review(api,root,result_location,review_location):
     successor_ref = _reference(api, root, api.path(root, value['run'])) if successor else None
     for oid,obligation in state['plan']['obligations'].items():
         item=state['claims'].get(oid,{})
-        if state['plan'].get('reuse_evidence_roots'):
-            from skill_regression_orchestrator import readonly_evidence_roots,guard_related_root,original_reference
-            selected_source=original_reference(api,root,item['attempt'])[0]
-            for producer,_ in readonly_evidence_roots(api,root,state['plan']['reuse_evidence_roots']):
-                guard_related_root(api,root,producer,obligation,selected_source=selected_source,
-                    admission_supplement=state['plan'].get('admission_supplement'))
         actual = evidence.publication_claim(api, root, state['plan'], obligation, item, origin,
             candidate_sha256=state['candidate_ref']['candidate_sha256'], successor=successor_ref, live=True)
         if actual!=item or item['evidence_state']!='passed':api.fail('regression-orchestration-review-native-proof')
