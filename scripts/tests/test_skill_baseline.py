@@ -472,10 +472,14 @@ def test_actual_ci_admission_sequence_runs_complete_candidate_and_stops_on_failu
     workflow = (ROOT / '.github/workflows/ch456-capability.yml').read_text(encoding='utf-8')
     lines = workflow.splitlines()
     commands = []
+    entries = []
     for index, line in enumerate(lines):
-        if line.strip().startswith('py -3 -B scripts/skill_baseline.py '):
+        if line.strip().startswith(('py -3 -B scripts/skill_baseline.py ',
+                                    'py -3 -B scripts/skill_admission_release.py ')):
             assert lines[index + 1].strip() == 'if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }'
-            commands.append(shlex.split(line.strip())[4:])
+            tokens = shlex.split(line.strip())
+            entries.append(tokens[3])
+            commands.append(tokens[4:])
     assert [command[0] for command in commands] == ['candidate', 'test', 'admit', 'check']
     assert '--bootstrap' in commands[1] and '--defer-admission' in commands[1]
     assert not any('--diagnostic-target' in command for command in commands)
@@ -492,8 +496,8 @@ def test_actual_ci_admission_sequence_runs_complete_candidate_and_stops_on_failu
         target = root / 'tests/test_feature.py'
         target.write_text(target.read_text().replace('assert 2 + 2 == 4', 'assert 2 + 2 == 5'), encoding='utf-8')
     executed = []
-    for command in commands:
-        result = invoke(root, *command)
+    for entry, command in zip(entries, commands, strict=True):
+        result = invoke(root, *command, entry=entry)
         executed.append((command[0], result.returncode))
         if result.returncode:
             break
@@ -571,18 +575,11 @@ def small_root(root):
         put(root, folder + '/SKILL.md', '# ' + name + '\n')
     runner = root / 'scripts/skill_baseline.py'
     runner.parent.mkdir(parents=True)
-    runner.write_bytes((ROOT / 'scripts/skill_baseline.py').read_bytes())
-    (root / 'scripts/skill_baseline_recovery.py').write_bytes((ROOT / 'scripts/skill_baseline_recovery.py').read_bytes())
-    (root / 'scripts/skill_regression_modes.py').write_bytes((ROOT / 'scripts/skill_regression_modes.py').read_bytes())
-    (root / 'scripts/skill_baseline_scheduler.py').write_bytes((ROOT / 'scripts/skill_baseline_scheduler.py').read_bytes())
-    (root / 'scripts/skill_baseline_evidence.py').write_bytes((ROOT / 'scripts/skill_baseline_evidence.py').read_bytes())
-    (root / 'scripts/skill_baseline_native_bridge.py').write_bytes((ROOT / 'scripts/skill_baseline_native_bridge.py').read_bytes())
-    (root / 'scripts/skill_baseline_continuation.py').write_bytes((ROOT / 'scripts/skill_baseline_continuation.py').read_bytes())
-    (root / 'scripts/skill_baseline_catalog.py').write_bytes((ROOT / 'scripts/skill_baseline_catalog.py').read_bytes())
-    (root / 'scripts/knowledge_binding.py').write_bytes((ROOT / 'scripts/knowledge_binding.py').read_bytes())
-    (root / 'scripts/test_contract_migrations.py').write_bytes((ROOT / 'scripts/test_contract_migrations.py').read_bytes())
-    (root / 'scripts/workflow_unit_budget.py').write_bytes((ROOT / 'scripts/workflow_unit_budget.py').read_bytes())
-    (root / 'scripts/skill_case_collector.py').write_bytes((ROOT / 'scripts/skill_case_collector.py').read_bytes())
+    from skill_admission_release import READER_FILES
+    for relative in (*READER_FILES, 'skill_admission_release.py'):
+        target = runner.parent / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes((ROOT / 'scripts' / relative).read_bytes())
     collector = root / baseline.SKILLS['quick-dev'] / 'tools/pytest_case_collector.py'
     collector.parent.mkdir(parents=True)
     collector.write_bytes((ROOT / baseline.SKILLS['quick-dev'] / 'tools/pytest_case_collector.py').read_bytes())
@@ -685,11 +682,11 @@ def native_python_flags():
     return flags
 
 
-def invoke(root, *args):
+def invoke(root, *args, entry='scripts/skill_baseline.py'):
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1')
     env.pop(baseline.CHANNEL, None)
     flags=native_python_flags()
-    return subprocess.run([sys.executable, *flags, str(root / 'scripts/skill_baseline.py'), *args],
+    return subprocess.run([sys.executable, *flags, str(root / entry), *args],
                           cwd=root, env=env, capture_output=True, text=True, timeout=180, shell=False)
 
 

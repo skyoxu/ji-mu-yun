@@ -10,7 +10,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 if __name__ == "__main__":
-    from skill_baseline import require_admission
+    from skill_admission_release import require_admission
     try:
         require_admission(ROOT, "quick-dev", sys.argv[1:])
     except (OSError, ValueError, KeyError, TypeError) as exc:

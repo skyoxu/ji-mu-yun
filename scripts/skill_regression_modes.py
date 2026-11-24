@@ -153,6 +153,8 @@ def review(api,root,result_location,review_location):
     if ((not successor and origin.get('run_id')!=state['run_id']) or origin.get('coverage_request_id')!=state['plan']['coverage_request_id']
             or state['plan']['coverage_request_id']!=api.digest(api.wire({k:v for k,v in state['plan'].items() if k!='coverage_request_id'}))):
         api.fail('regression-orchestration-plan-binding')
+    from skill_baseline_continuation import _reference
+    successor_ref = _reference(api, root, api.path(root, value['run'])) if successor else None
     for oid,obligation in state['plan']['obligations'].items():
         item=state['claims'].get(oid,{})
         if state['plan'].get('reuse_evidence_roots'):
@@ -161,7 +163,8 @@ def review(api,root,result_location,review_location):
             for producer,_ in readonly_evidence_roots(api,root,state['plan']['reuse_evidence_roots']):
                 guard_related_root(api,root,producer,obligation,selected_source=selected_source,
                     admission_supplement=state['plan'].get('admission_supplement'))
-        actual=evidence.claim(api,root,state['plan'],obligation,item['attempt'],current_run=origin,live=True)
+        actual = evidence.publication_claim(api, root, state['plan'], obligation, item, origin,
+            candidate_sha256=state['candidate_ref']['candidate_sha256'], successor=successor_ref, live=True)
         if actual!=item or item['evidence_state']!='passed':api.fail('regression-orchestration-review-native-proof')
         verify_lineage_claim(api,root,obligation,item,separate_members=value['mode']=='fresh-shared')
     # A review is a candidate outcome, not publisher or admission authority.

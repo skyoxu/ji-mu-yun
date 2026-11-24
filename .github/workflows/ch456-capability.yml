@@ -36,9 +36,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           py -3 -B scripts/skill_baseline.py test --candidate logs/ch456-skill-baseline/candidate.json --out logs/ch456-skill-baseline/regression --bootstrap --defer-admission
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          py -3 -B scripts/skill_baseline.py admit --measurement logs/ch456-skill-baseline/regression/measurement.json
+          py -3 -B scripts/skill_admission_release.py admit --measurement logs/ch456-skill-baseline/regression/measurement.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          py -3 -B scripts/skill_baseline.py check
+          py -3 -B scripts/skill_admission_release.py check
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: VDD semantic compiler and closure tests
         run: py -3 -m pytest -q .agents/skills/vdd-execution-plan/scripts/tests/test_semantic_compiler_ch456.py .agents/skills/vdd-execution-plan/scripts/tests/test_ch456_compiler_closure.py .agents/skills/vdd-execution-plan/scripts/tests/test_ch456_failed_resume.py .agents/skills/vdd-execution-plan/scripts/tests/test_ch456_planned_red_feasibility.py

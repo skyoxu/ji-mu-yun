@@ -2928,11 +2928,9 @@ def _independent_vdd_claim(api, root, checkout, parent, entry):
     import skill_baseline_evidence as evidence
     oid = entry['obligation']
     producer, reference = original_reference(api, root, entry['source'])
-    original_reader = Path(__file__).resolve().parents[1]
-    # The first independent receipt remains owned by its clean, frozen producer.
-    if producer != original_reader and not (
-            producer == FRESH_VDD_PRODUCER.resolve()
-            and git_state(api, producer, require_clean=True)['head'] == FRESH_VDD_HEAD):
+    # Installing a reader cannot make its directory an additional issuer.
+    if (producer != FRESH_VDD_PRODUCER.resolve()
+            or git_state(api, producer, require_clean=True)['head'] != FRESH_VDD_HEAD):
         api.fail('regression-independent-producer-drift')
     if (producer == root or oid != FRESH_VDD_OID
             or parent['claims'].get(oid, {}).get('evidence_state') == 'passed'):
