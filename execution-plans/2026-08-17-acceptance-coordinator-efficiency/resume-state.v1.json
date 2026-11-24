@@ -1,9 +1,0 @@
-{
-  "schema_version": "acceptance-coordinator-efficiency.resume-state.v1",
-  "plan_id": "acceptance-coordinator-efficiency",
-  "profile": "self-hosted",
-  "current_slice": "S3",
-  "completed_slices": ["S0", "S1", "S2", "S3"],
-  "next_action": "run-refactor-implementation-acceptance",
-  "authorizes": []
-}

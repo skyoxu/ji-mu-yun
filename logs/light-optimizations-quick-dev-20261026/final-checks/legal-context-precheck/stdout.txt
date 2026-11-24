@@ -1,1 +1,0 @@
-Actual consumer: file context prepared with frozen normative source/index hashes; directory context rejected.

@@ -1,7 +1,0 @@
-{
-  "schema_version": "jimuyun.plan-state.v1",
-  "plan_id": "acceptance-coordinator-efficiency",
-  "status": "implementation-complete",
-  "authorizes": ["implementation-complete"],
-  "owner": "quick-dev-tdd-adapter"
-}
