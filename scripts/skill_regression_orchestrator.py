@@ -283,7 +283,8 @@ def _compact33_disposition(api, root, obligation, scope):
 
 def guard_reuse_history(api,root,obligation,*,executing_cycle=False,independent_owner=False,
                         verify_retained_scope=False,verify_quarantined_scope=False,compact33=False,unused004=False,settled_compact=False,
-                        settled_supplement_parent=None, settled_distinct_supplement_sibling=None, owner_catalogs=None):
+                        settled_supplement_parent=None, settled_distinct_supplement_sibling=None, owner_catalogs=None,
+                        published_original=False):
     """All related original owners remain authoritative across source cycles."""
     from skill_baseline_continuation import _related_v3_banks,known_banks,_scope_lease_key
     from skill_baseline_scheduler import LEASES
@@ -294,6 +295,9 @@ def guard_reuse_history(api,root,obligation,*,executing_cycle=False,independent_
     closed=None
     scope=api.path(root,'logs/workflow-unit-budgets/skill-baseline/.leases/'+_scope_lease_key(api,selector)+'.json',exists=False)
     if scope.exists() and api.read_json(scope) not in LEASES.get():
+        if published_original:
+            from skill_regression_s2_stopped_scope import released_publication_scope
+            stopped = released_publication_scope(api, root, obligation, scope)
         if compact33:
             stopped=_compact33_disposition(api,root,obligation,scope)
         if unused004:
@@ -394,7 +398,7 @@ def guard_reuse_history(api,root,obligation,*,executing_cycle=False,independent_
 
 
 def guard_related_root(api,target_root,producer,obligation,*,selected_source=None,executing_cycle=False,
-                       admission_supplement=None,owner_catalogs=None):
+                       admission_supplement=None,owner_catalogs=None,published_independent=False):
     """A discovery root does not own another isolated proof's process lease.
 
     A revalidated quarantine may only isolate one cleanup-only lineage from a
@@ -424,6 +428,9 @@ def guard_related_root(api,target_root,producer,obligation,*,selected_source=Non
         guards['compact33'] = True
     from skill_regression_s2_stopped_scope import (DESTINATION, OWNER, OID, COMPACT, UNSTARTED, SETTLED,
         VALIDATOR_OID, CONTINUATION, CONTINUATION_ROOT)
+    if (published_independent and Path(target_root).resolve() == DESTINATION and Path(producer).resolve() == OWNER
+            and selected_source == FRESH_VDD_PRODUCER.resolve() and obligation['obligation_id'] == FRESH_VDD_OID):
+        guards['published_original'] = True
     if (Path(target_root).resolve()==DESTINATION and Path(producer).resolve()==OWNER
             and obligation['obligation_id'] in {OID,VALIDATOR_OID}):
         guards['unused004']=True

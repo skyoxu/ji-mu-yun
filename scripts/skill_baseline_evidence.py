@@ -1220,16 +1220,18 @@ def publication_claim(api, root, plan_, obligation, item, current_run, *, candid
     """ADR-0041: review and certificate verification authenticate the same source."""
     from skill_regression_orchestrator import EXTERNAL_REFERENCE, FRESH_VDD_OID, independent_materialized_claim
 
+    oid = obligation['obligation_id']
+    independent = (successor and oid == FRESH_VDD_OID and item['attempt'].get('schema') == EXTERNAL_REFERENCE
+                   and not obligation['input_contract']['complete'])
     if live and plan_.get('reuse_evidence_roots'):
         from skill_regression_orchestrator import guard_related_root, original_reference, readonly_evidence_roots
         selected_source, _ = original_reference(api, root, item['attempt'])
         for producer, _ in readonly_evidence_roots(api, root, plan_['reuse_evidence_roots']):
             guard_related_root(api, root, producer, obligation, selected_source=selected_source,
-                               admission_supplement=plan_.get('admission_supplement'))
+                               admission_supplement=plan_.get('admission_supplement'),
+                               published_independent=bool(independent))
 
-    oid = obligation['obligation_id']
-    if (successor and oid == FRESH_VDD_OID and item['attempt'].get('schema') == EXTERNAL_REFERENCE
-            and not obligation['input_contract']['complete']):
+    if independent:
         proof = {'receipt_successor': successor, 'plan': plan_, 'candidate_sha256': candidate_sha256}
         return independent_materialized_claim(api, root, proof, current_run, oid, item)
     return claim(api, root, plan_, obligation, item['attempt'], current_run=current_run, live=live)

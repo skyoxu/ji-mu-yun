@@ -203,6 +203,11 @@ def disposition(api, root, obligation, scope):
                     str(COMPACT_WRITER/"scripts/skill_regression_compact33_settlement.py"),"read"],
                     cwd=COMPACT_WRITER,timeout=90))
         return verify_unused(api,root,obligation,scope,{"reference":packet["settlement"],"release":packet["release"]})
+    return verify_unused(api, root, obligation, scope, _original_release(api, root))
+
+
+def _original_release(api, root):
+    from skill_regression_orchestrator import git_state
     if root != OWNER or git_state(api, WRITER, require_clean=True)["head"] != WRITER_HEAD:
         api.fail("regression-unused-004-original-owner")
     # This writer's live read reopens the original seal, process and port evidence.
@@ -212,4 +217,24 @@ def disposition(api, root, obligation, scope):
                "print(json.dumps({k:r[k] for k in ('release','reference')}))")
     process = subprocess.run([sys.executable,"-X","utf8","-B","-c",program],
                              cwd=WRITER,capture_output=True,timeout=90,check=True)
-    return verify_unused(api,root,obligation,scope,json.loads(process.stdout))
+    return json.loads(process.stdout)
+
+
+
+def released_publication_scope(api, root, obligation, scope):
+    from skill_baseline_continuation import _read, _reference
+    packet = _original_release(api, root)
+    if packet['release']['sha256'] != RELEASE:
+        api.fail('regression-publication-release-binding')
+    release = _read(api, root, packet['release'])
+    settled = _read(api, root, packet['reference'])
+    identity = {key: obligation[key] for key in ('obligation_id', 'target_id', 'consumer', 'selector', 'actual_owner')}
+    if (release['settlement'] != packet['reference'] or release['attempt_id'] != settled['attempt_id']
+            or release['original_acquisitions'] != settled['lease_references']
+            or settled['lease_references'].get(scope.stem) != _reference(api, root, scope)
+            or identity != settled['identity'] or settled['outcome'] != 'interrupted'
+            or settled['charged_seconds'] != 1800 or settled['refund_seconds'] != 0
+            or release['old_budget_remaining'] != 0 or release['result_state'] != 'unknown'
+            or settled['authorizes'] or release['authorizes']):
+        api.fail('regression-publication-release-binding')
+    return settled
