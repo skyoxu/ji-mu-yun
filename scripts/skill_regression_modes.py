@@ -105,6 +105,9 @@ def review(api,root,result_location,review_location):
     root=Path(root).resolve();file=api.path(root,result_location)
     value=api.read_json(file);assessment=api.read_json(api.path(root,review_location))
     if not isinstance(value,dict) or value.get('schema')!=RESULT:api.fail('regression-orchestration-result-schema')
+    # A partial result can never be promoted, even by an accepting reviewer.
+    if value.get('status') == 'partial':
+        api.fail('regression-candidate-not-completed')
     successor = isinstance(value.get('run'), str) and value['run'].startswith('logs/skill-regression-receipt-successors/')
     if successor:
         state = regression_status(api,root,value['run'])
