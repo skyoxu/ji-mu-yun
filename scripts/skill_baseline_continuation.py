@@ -158,18 +158,39 @@ def context(api, root, enrolled, extra_inputs=None, *, execution=None):
     return result
 
 
+def file_sha256(api,file):
+    h=hashlib.sha256()
+    with api._cleanup_io_path(file,force=True).open('rb') as stream:
+        for block in iter(lambda:stream.read(1024*1024),b''):
+            h.update(block)
+    return h.hexdigest()
+
+
 def _reference(api, root, file):
     return {'path': file.relative_to(root).as_posix(),
-            'sha256': api.digest(api._cleanup_io_path(file, force=True).read_bytes())}
+            'sha256': file_sha256(api,file)}
 
 
 def _read(api, root, reference):
     if not isinstance(reference, dict) or set(reference) != {'path', 'sha256'}:
         api.fail('frozen-reference-shape')
     location = api.path(root, reference['path'])
-    if not location.is_relative_to(root / 'logs') or api.digest(api._cleanup_io_path(location, force=True).read_bytes()) != reference['sha256']:
+    if not location.is_relative_to(root / 'logs'):
         api.fail('frozen-reference-changed')
-    return api.read_json(location)
+    types={'case-report.json':'toolchain.skill-baseline-case-report.v1','attempt.json':evidence.ATTEMPT,
+           'prepared.json':'toolchain.receipt-preparation.v1'}
+    extended='receipt-runs' in location.parts and location.name in types
+    limit=api.COMPOSED_PROOF_BYTES if extended else api.JSON_RECORD_BYTES
+    with api._cleanup_io_path(location,force=True).open('rb') as stream:
+        size=os.fstat(stream.fileno()).st_size
+        if size>limit:api.fail('oversized-record')
+        raw=stream.read(size+1)
+    if len(raw)!=size or api.digest(raw)!=reference['sha256']:
+        api.fail('frozen-reference-changed')
+    value=json.loads(raw)
+    if size>api.JSON_RECORD_BYTES and value.get('schema')!=types[location.name]:
+        api.fail('receipt-large-record-shape')
+    return value
 
 
 def _context_read(api, root, reference):
@@ -202,6 +223,7 @@ def owned_native_scratch(api,root,directory,binding,*,repository_scoped=False):
     if repository_scoped:
         base=api.path(Path(root),'logs/.native-scratch',exists=False)
         api._cleanup_io_path(base,force=True).mkdir(parents=True,exist_ok=True)
+    elif 'receipt_run' in binding:base=Path(os.environ['TEMP']).resolve(strict=True)
     else:base=Path(os.environ['SystemRoot'])/'Temp'
     api._cleanup_metadata(base)
     owner=Path(tempfile.mkdtemp(prefix='sb-',dir=base))
@@ -215,8 +237,9 @@ def owned_native_scratch(api,root,directory,binding,*,repository_scoped=False):
     finally:
         exit_file=directory/'exit.json'
         exit_=api.read_json(exit_file) if exit_file.exists() else {}
-        removable=(exit_.get('exit_code')==0 and exit_.get('cleanup')=='confirmed'
-            and exit_.get('reader_complete') is True and exit_.get('timeout') is None
+        receipt_run='receipt_run' in binding
+        removable=((receipt_run or exit_.get('exit_code')==0) and exit_.get('cleanup')=='confirmed'
+            and exit_.get('reader_complete') is True and (receipt_run or exit_.get('timeout') is None)
             and (directory/'budget-end.json').exists()
             and not (directory/'controller-error.json').exists())
         state='retained';error=None
@@ -294,9 +317,13 @@ def run_unit(api, root, target, out, channel, budget_key, frozen):
     lock = threading.Lock(); timeout = None; cleanup = 'unconfirmed'; reader_complete = False
     resources = {'status':'not-sampled', 'sampling':'Owned Job sampled every .5s and before cleanup; cleanup CPU may be excluded'}
     sample_at = 0.0
+    receipt_charge = None
     cancellation = CANCELLATION.get()
     with api._cleanup_io_path(out / 'stdout.log', force=True).open('wb') as log:
+        if 'receipt_run' in frozen:
+            api.atomic(out/'spawn-intent.json',{'run':frozen['run_id'],'attempt':frozen['attempt_id'],'nonce':nonce})
         child = start_owned(argv, cwd=root, env=env, stdout=api.subprocess.PIPE, stderr=api.subprocess.STDOUT)
+        launched = time.monotonic()
         if frozen.get('execution_recipe') is not None:
             api.atomic(out/'process.json',{'schema':'toolchain.native-process-start.v1','pid':child.pid,'state':'started','authorizes':[]})
         def drain():
@@ -324,12 +351,14 @@ def run_unit(api, root, target, out, channel, budget_key, frozen):
                 if timeout:
                     stopped = True
                     resources.update(owned_job_resources(child))
+                    cleanup_started=time.monotonic()
                     close_owned(child)
                     break
                 time.sleep(.005 if job is not None else .1)
             code = child.wait(timeout=5)
             if not stopped:
                 resources.update(owned_job_resources(child))
+                cleanup_started=time.monotonic()
                 close_owned(child)
             cleanup = 'confirmed'
         finally:
@@ -338,9 +367,48 @@ def run_unit(api, root, target, out, channel, budget_key, frozen):
                 except (OSError, api.subprocess.SubprocessError): pass
             reader.join(timeout=5)
             reader_complete = not reader.is_alive()
-            api.atomic(out / 'exit.json', {'exit_code': child.poll(), 'timeout': timeout,
-                'elapsed_seconds': time.monotonic() - started, 'cleanup': cleanup, 'reader_complete': reader_complete})
-    api.atomic(out / 'resources.json', resources)
+            receipt_run='receipt_run' in frozen
+            if receipt_run:
+                job = getattr(child, '_tc_d1_job', None)
+                supervision={'pid':child.pid,'os':os.name,
+                    'job_drained':getattr(job,'_drained',False), 'job_handle_closed':job is not None and job.handle is None,
+                    'reader_complete':reader_complete,'launch_seconds':launched-started,
+                    'native_seconds':max(0,locals().get('cleanup_started',time.monotonic())-launched),
+                    'cleanup_seconds':time.monotonic()-locals().get('cleanup_started',time.monotonic())}
+                if cleanup=='confirmed' and reader_complete:
+                    # The supervisor closes its own physical interval. Witnesses
+                    # are durable before announcing exit; a later reader never
+                    # supplies an estimated duration or a replacement exit code.
+                    budget.apply({'event':'end','at':time.monotonic(),'call':'regression'})
+                    if timeout is None and budget.violation:
+                        timeout=budget.violation['reason']
+                    receipt_charge={'bank_key':budget_key,'prior':prior,'spent':budget.spent[budget_key]}
+            exit_fact={'exit_code': child.poll(), 'timeout': timeout,
+                'elapsed_seconds': time.monotonic() - started, 'cleanup': cleanup, 'reader_complete': reader_complete,
+                **({'native_charge':receipt_charge} if receipt_charge is not None else {})}
+            if receipt_run:
+                # This is the supervisor's actual terminal observation. Retain
+                # it before the separate, potentially fallible input probe.
+                supervision['terminal']={'run':frozen['run_id'],'attempt':frozen['attempt_id'],'nonce':nonce,
+                                         'exit':exit_fact,'resources':resources}
+                api.atomic(out/'supervision.json',supervision)
+            try:
+                if receipt_charge is not None:
+                    api.atomic(out/'resources.json',resources)
+                    if timeout is None:
+                        from skill_receipt_native import observe_end
+                        try:
+                            observe_end(api,root,frozen)
+                        except Exception as error:
+                            # An observer failure contributes no passing proof.
+                            # Preserve the separate operational error even if
+                            # the normal end-inputs location cannot be written.
+                            api.atomic(out/'end-observation-error.json',{'attempt':frozen['attempt_id'],
+                                'error_type':type(error).__name__,'message':str(error)})
+            finally:
+                api.atomic(out/'exit.json',exit_fact)
+    if receipt_charge is None:
+        api.atomic(out / 'resources.json', resources)
     from skill_baseline_native_bridge import seal_execution_context
     stability=seal_execution_context(api,root,frozen)
     if stability is not None:api.atomic(out/'input-stability.json',stability)
@@ -358,7 +426,8 @@ def run_unit(api, root, target, out, channel, budget_key, frozen):
             if not set(api.test_inventory(root, selectors)) <= {n.split('[', 1)[0] for n in value['selected']}:
                 api.fail('mandatory-test-definition-not-executed:' + label)
     except (OSError, ValueError, KeyError, TypeError): invalid = True
-    budget.apply({'event': 'end', 'at': time.monotonic(), 'call': 'regression'})
+    if receipt_charge is None:
+        budget.apply({'event': 'end', 'at': time.monotonic(), 'call': 'regression'})
     failure_by_bank={}
     for key, member_selectors in frozen.get('budget_selectors',{}).items():
         local_exit={'exit_code':code,'timeout':timeout,'cleanup':cleanup,'reader_complete':reader_complete}
@@ -807,7 +876,7 @@ def validate_certificate(api, root, value, admission=None):
 # ADR-0041/ADR-0062: current coverage orchestration, separate from frozen v1/v2.
 def _bank_path(api, root, key):
     from skill_baseline_native_bridge import bank_root
-    owner = root if key.startswith('cycle-') else bank_root(api, root, key)
+    owner = root if key.startswith(('cycle-', 'receipt-')) else bank_root(api, root, key)
     return api.path(owner,'logs/workflow-unit-budgets/skill-baseline/'+key+'.json',exists=False)
 
 

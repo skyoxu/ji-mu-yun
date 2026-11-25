@@ -16,6 +16,11 @@ READER_FILES = (
     'skill_baseline_recovery.py',
     'skill_baseline_scheduler.py',
     'skill_case_collector.py',
+    'skill_receipt_plan.py',
+    'skill_receipt_store.py',
+    'skill_receipt_native.py',
+    'skill_receipt_run.py',
+    'skill_receipt_release.py',
     'skill_regression_applicability.py',
     'skill_regression_current_scopes.py',
     'skill_regression_modes.py',
@@ -28,7 +33,7 @@ READER_FILES = (
     'test_contract_migrations.py',
     'workflow_unit_budget.py',
 )
-READER_SHA256 = '2eabc717de4f7920eaa588de5c4ccef419902761ff1624530bb0c36ec03e7698'
+READER_SHA256 = '65df271881939e0b0a48610808ab937fb7563a13dfeea262b7164b6e712eeb6b'
 
 def selected_reader():
     """Verify installed bytes before importing the released reader implementation."""
@@ -47,9 +52,12 @@ def selected_reader():
 
 
 def require_admission(root, name, argv):
-    if Path(root).resolve() != SCRIPTS.parent:
-        raise ValueError('SKILL_ADMISSION:reader-subject-root')
-    return selected_reader().require_admission(root, name, argv)
+    reader=selected_reader()
+    if Path(root).resolve()!=SCRIPTS.parent:
+        # An independently copied fixture can only use its canonical live
+        # ancestor broker. Never consult approval records in that other tree.
+        return reader.require_admission(root,name,argv,candidate_only=True)
+    return reader.require_admission(root,name,argv)
 
 
 if __name__ == '__main__':

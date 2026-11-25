@@ -193,9 +193,17 @@ def _prepare_published_main_fixture(root, *, current_controls=False):
         raise ValueError('publication fixture requires a fresh non-repository root')
     import publish_knowledge_catalog as publication
     from _knowledge_catalog_builder import CommittedBlobBatch
-    # The cloned object store is read-only shared; refs/index are fixture-owned.
-    subprocess.run(['git', 'clone', '--shared', '--bare', str(ROOT), str(root / '.git')],
-                   capture_output=True, check=True, timeout=15)
+    # ADR-0048: this fixture needs one published revision. A shared clone of
+    # a shallow source falls back to packing every reachable historic object.
+    # Git's standard read-only alternate gives the private ref/index access to
+    # the original verified commit without transferring or downloading history.
+    root.mkdir(parents=True,exist_ok=True)
+    obj=Path(_git(ROOT,'rev-parse','--path-format=absolute','--git-path','objects')).resolve(strict=True)
+    subprocess.run(['git','--no-lazy-fetch','-C',str(ROOT),'cat-file','-e',_PUBLISHED_FIXTURE_MAIN+'^{commit}'],
+                   capture_output=True,check=True,timeout=15)
+    subprocess.run(['git','init','--bare','--quiet',str(root/'.git')],
+                   capture_output=True,check=True,timeout=15)
+    (root/'.git/objects/info/alternates').write_text(obj.as_posix()+'\n',encoding='utf-8',newline='\n')
     _git(root, 'config', '--local', 'core.bare', 'false')
     _git(root, 'symbolic-ref', 'HEAD', 'refs/heads/main')
     _git(root, 'update-ref', 'refs/heads/main', _PUBLISHED_FIXTURE_MAIN)

@@ -75,7 +75,7 @@ def budget_lease(api, root, budget_key, output, *, retain_banks=(), retain_paths
     finally:
         LEASES.reset(token)
         from skill_baseline_native_bridge import bank_root
-        banks = [api._cleanup_io_path(bank_root(api,Path(root),key) /
+        banks = [api._cleanup_io_path((Path(root) if key.startswith('receipt-') else bank_root(api,Path(root),key)) /
                  'logs/workflow-unit-budgets/skill-baseline' / (key + '.json'), force=True)
                  for key in {budget_key,*retain_banks}]
         # A crash never reaches here. Unknown reservations retain the lease;

@@ -90,7 +90,17 @@ COMPOSED_PROOF_BYTES = 128 * 1024 * 1024
 def read_json(p):
     p = _cleanup_io_path(p, force=True)
     if p.stat().st_size > JSON_RECORD_BYTES:
-        fail('oversized-record')
+        if ('receipt-runs' not in p.parts or p.name not in {'case-report.json','attempt.json','prepared.json'}
+                or p.stat().st_size>COMPOSED_PROOF_BYTES):
+            fail('oversized-record')
+        with p.open('rb') as stream:
+            raw=stream.read(COMPOSED_PROOF_BYTES+1)
+        if len(raw)>COMPOSED_PROOF_BYTES:fail('oversized-receipt-record')
+        value=json.loads(raw)
+        kinds={'case-report.json':'toolchain.skill-baseline-case-report.v1',
+               'attempt.json':evidence_contract.ATTEMPT,'prepared.json':'toolchain.receipt-preparation.v1'}
+        if value.get('schema')!=kinds[p.name]:fail('receipt-large-record-shape')
+        return value
     return json.loads(p.read_text(encoding='utf-8'))
 
 
@@ -617,7 +627,8 @@ def require_runtime_component(root, name, admission):
     try:
         current_runtime = runtime_fingerprint(root, name)
         environment = _component_environment()
-        if (admission['platform'] == platform_key() and admission['tool_versions'] == tool_versions()
+        if (not admission.get('receipt_exceptions') and admission.get('receipt_runtime_matches',True)
+                and admission['platform'] == platform_key() and admission['tool_versions'] == tool_versions()
                 and admission.get('runtime_environment') == environment
                 and runtime_identity(name, admission['candidate_skill']) == current_runtime):
             return  # Actual historical passing proof still covers these bytes.
@@ -1217,6 +1228,10 @@ def approved(root, name):
     pointer = current(root)
     if pointer is None:
         fail('no-approved-baseline')
+    receipt_run=pointer.get('receipt_runs',{}).get(platform_key())
+    if receipt_run:
+        from skill_receipt_release import approved as receipt_approved
+        return receipt_approved(sys.modules[__name__],root,name,receipt_run)
     scopes = pointer.get('platforms', {})
     references = [scope[name] for key, scope in sorted(scopes.items(),
         key=lambda item: item[0] != platform_key()) if name in scope]
@@ -1575,7 +1590,7 @@ def _channel_rejection_code(error):
     return 'channel-error'
 
 
-def require_admission(root, name, argv):
+def require_admission(root, name, argv, *, candidate_only=False):
     root = Path(root).resolve()
     # A valid candidate channel delegates the live scan to its authenticated
     # actual ancestor broker. Do not first rescan a known stale approval, or
@@ -1617,6 +1632,10 @@ def require_admission(root, name, argv):
                     ticket_failure = 'broker-reply-timeout'
         except (OSError, ValueError, KeyError, EOFError, TypeError, AuthenticationError, subprocess.SubprocessError) as exc:
             ticket_failure = _channel_rejection_code(exc)
+    if candidate_only:
+        if ticket_failure is not None:
+            print('SKILL_ADMISSION_TEST_CHANNEL_REFUSED:' + ticket_failure, file=sys.stderr, flush=True)
+        fail('reader-subject-root')
     try:
         value = approved(root, name)
         require_runtime_component(root, name, value)
@@ -2228,14 +2247,26 @@ def run_tests(root, enrolled, out, *, bootstrap=False, diagnostic_target=None, d
                              history if bootstrap else None, publication_bindings=bindings, enroll=enroll)
 
 
+@contextmanager
+def publication_lock(root):
+    store = path(root, STORE, exists=False)
+    _cleanup_io_path(store, force=True).mkdir(parents=True, exist_ok=True)
+    lock = store / 'publishing.lock'
+    temporary=getattr(os,'O_TEMPORARY',0)
+    fd = os.open(_cleanup_io_path(lock, force=True), os.O_CREAT | os.O_EXCL | os.O_WRONLY | temporary, 0o600)
+    try:
+        yield
+    finally:
+        os.close(fd)
+        if not temporary:
+            _cleanup_io_path(lock, force=True).unlink()
+
+
 def publish_admission(root, enrolled, results, pointer, bootstrap, increments, history, *, publication_bindings=None,
                       continuation=None, enroll=False, coverage=None):
     names = list(enrolled['skills'])
     store = path(root, STORE, exists=False)
-    _cleanup_io_path(store, force=True).mkdir(parents=True, exist_ok=True)
-    lock = store / 'publishing.lock'
-    fd = os.open(_cleanup_io_path(lock, force=True), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-    try:
+    with publication_lock(root):
         if current(root) != pointer:
             fail('admission-concurrent-update')
         if enrolled != candidate(root,names):fail('candidate-changed-before-publication')
@@ -2298,9 +2329,6 @@ def publish_admission(root, enrolled, results, pointer, bootstrap, increments, h
         if current(root)!=pointer or enrolled!=candidate(root,names):fail('admission-current-identity-changed-before-activation')
         if coverage:verify_coverage(sys.modules[__name__],root,coverage,enrolled)
         atomic(store / 'current.json', updated, replace=pointer is not None)
-    finally:
-        os.close(fd)
-        _cleanup_io_path(lock, force=True).unlink()
     return {'status': 'admitted', 'platform': platform_key(), 'skills': names,
             'fingerprints': {n: enrolled['skills'][n]['fingerprint']['sha256'] for n in names}}
 
@@ -2478,8 +2506,18 @@ def main():
     parser.add_argument('--interruption-recovery', help='Original quarantined interruption receipt for one isolated clean successor.')
     parser.add_argument('--require-composable-inputs', action='store_true',
         help='For clean or fresh-shared evidence collection, refuse incomplete input contracts before running tests.')
+    from skill_receipt_run import arguments as receipt_arguments, handle as receipt_handle, selected as receipt_selected
+    receipt_arguments(parser)
     args = parser.parse_args()
     try:
+        if receipt_selected(args):
+            import sqlite3
+            try:
+                result=receipt_handle(sys.modules[__name__],ROOT,args)
+            except sqlite3.Error as error:
+                fail('receipt-journal-unavailable:'+str(error))
+            print(json.dumps(result, sort_keys=True))
+            return int(result.get('status') in {'blocked','partial'})
         if args.prospective_parent and (args.action not in {'orchestrate-run','orchestrate-plan'}
                 or args.mode != 'reuse' or args.workers != 1 or not args.no_batch):
             fail('regression-prospective-scope-mismatch')
@@ -2510,6 +2548,8 @@ def main():
         elif args.action == 'check':
             pointer = current(ROOT)
             names = sorted({name for scope in (pointer or {}).get('platforms', {}).values() for name in scope})
+            if (pointer or {}).get('receipt_runs',{}).get(platform_key()):
+                names=list(registered_skills(ROOT))
             if not names:
                 fail('no-approved-baseline')
         else:
@@ -2617,7 +2657,13 @@ def main():
                 fail('measurement-required')
             result = admit_measurement(ROOT, args.measurement)
         else:
-            result = {'status': 'approved', 'skills': {n: skill_identity(n, approved(ROOT, n)['candidate_skill'])['sha256'] for n in names}}
+            binding=(current(ROOT) or {}).get('receipt_runs',{}).get(platform_key())
+            if binding:
+                from skill_receipt_store import Journal
+                from skill_receipt_release import read
+                result=read(Journal(sys.modules[__name__],ROOT,binding['run_id']),binding['certificate'])
+            else:
+                result = {'status': 'approved', 'skills': {n: skill_identity(n, approved(ROOT, n)['candidate_skill'])['sha256'] for n in names}}
         print(json.dumps(result, sort_keys=True))
         return 1 if result.get('status') in {'failed', 'blocked', 'partial', 'confirmation-required', 'review-required'} else 0
     except (OSError, ValueError, KeyError, TypeError, SyntaxError) as exc:

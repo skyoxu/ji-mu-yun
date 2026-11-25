@@ -2,6 +2,7 @@
 from pathlib import Path,PurePosixPath
 import json
 import hashlib
+import io
 import subprocess
 import ast,codecs,importlib.metadata,os,re,shutil,sys,tempfile,time
 
@@ -400,12 +401,17 @@ def _capture(command,root,environment,*,input_data=None,binary=False,stdout_limi
         if not binary:output=output.decode('utf-8');errors=errors.decode('utf-8')
         return subprocess.CompletedProcess(command,process.returncode,output,errors)
 
-def _constant(api,root,reference):
+def _constant(api,root,reference,cache=None):
     if not isinstance(reference,dict) or set(reference)!={'source','constant'}:api.fail('regression-preflight-source-constant-shape')
+    key=(reference['source'],reference['constant'])
+    if cache is not None and key in cache:
+        return cache[key]
     file=api.path(root,reference['source']);tree=ast.parse(file.read_text(encoding='utf-8'))
     values=[n.value.value for n in tree.body if isinstance(n,ast.Assign) and isinstance(n.value,ast.Constant)
         and isinstance(n.value.value,str) and any(isinstance(t,ast.Name) and t.id==reference['constant'] for t in n.targets)]
     if len(values)!=1:api.fail('regression-preflight-source-constant-unavailable')
+    if cache is not None:
+        cache[key]=values[0]
     return values[0]
 
 _HISTORY_REGISTRY = '.agents/skill-baselines/capability-coverage.v1.json'
@@ -424,11 +430,11 @@ def source_inputs(profile):
         if isinstance(item,dict) and isinstance(item.get('source'),str):result.add(item['source'])
     return result
 
-def _git_spec(api,root,value):
+def _git_spec(api,root,value,constants=None):
     if value == {'ledger_registry': _HISTORY_REGISTRY}:
         return value
     if isinstance(value,dict) and set(value) in ({'commit_from','path'},{'commit_from','path','sha256'}):
-        commit=_constant(api,root,value['commit_from']);path=value['path']
+        commit=_constant(api,root,value['commit_from'],constants);path=value['path']
         if (not re.fullmatch(r'(?:[0-9a-f]{40}|[0-9a-f]{64})',commit)
                 or not isinstance(path,str) or not path or PurePosixPath(path).is_absolute()
                 or PurePosixPath(path).as_posix()!=path
@@ -445,7 +451,7 @@ def _git_spec(api,root,value):
     if (not isinstance(value,dict) or set(value)!={'ref','path_from','tree_from'}
         or not isinstance(value.get('ref'),str) or not re.fullmatch(r'refs/(?:heads|tags|remotes)/[A-Za-z0-9][A-Za-z0-9._/-]*',value['ref'])):
         api.fail('regression-preflight-git-reference-shape')
-    path=_constant(api,root,value['path_from']);expected=_constant(api,root,value['tree_from'])
+    path=_constant(api,root,value['path_from'],constants);expected=_constant(api,root,value['tree_from'],constants)
     if (not path or PurePosixPath(path).is_absolute() or '..' in PurePosixPath(path).parts or chr(92) in path
         or not re.fullmatch(r'(?:[0-9a-f]{40}|[0-9a-f]{64})',expected)):api.fail('regression-preflight-git-reference-input')
     return {'ref':value['ref'],'path':path,'expected_tree':expected}
@@ -483,6 +489,63 @@ def _git_blob(api,git,root,environment,spec,*,stdout_limit=None):
     if 'sha256' in spec and spec['sha256'] != 'sha256:'+digest:
         return None
     return {'object_id':match.group(1),'sha256':digest}
+
+
+def _blob_key(spec):
+    return spec['commit'],spec['path'],spec.get('sha256')
+
+
+def _git_blobs(api,git,root,environment,specs):
+    """Authenticate each requested blob, streaming bounded groups through the owned Git probe."""
+    unique={_blob_key(spec):spec for spec in specs if 'commit' in spec}
+    if len(unique)<2 or not git:
+        return {key:_git_blob(api,git,root,environment,spec) for key,spec in unique.items()}
+    env={**environment,'GIT_NO_LAZY_FETCH':'1'}
+    result=dict.fromkeys(unique)
+    requests=sorted({expr for commit,path,_ in unique for expr in (commit+'^{commit}',commit+':'+path)})
+    query=('\n'.join(requests)+'\n').encode()
+    check=_git(git,root,env,'cat-file','--batch-check=%(objectname) %(objecttype) %(objectsize)',
+               input_data=query,binary=True,stdout_limit=len(query)+100*len(requests))
+    lines=check.stdout.splitlines()
+    if check.returncode or len(lines)!=len(requests):
+        return {key:_git_blob(api,git,root,env,spec) for key,spec in unique.items()}
+    observed=dict(zip(requests,lines))
+    bound=[]
+    for key,spec in unique.items():
+        commit,path,expected=key
+        if not re.fullmatch(commit.encode()+br' commit [0-9]+',observed[commit+'^{commit}']):
+            continue
+        revision=commit+':'+path
+        header=observed[revision]
+        blob=re.fullmatch(br'([a-f0-9]{40}|[a-f0-9]{64}) blob ([0-9]+)',header)
+        if not blob:
+            continue
+        size=int(blob[2])
+        if size>(17*1024*1024 if expected else _HISTORY_LEDGER_LIMIT):
+            raise ValueError('regression-impact-source-output-limit')
+        bound.append((key,revision,header,size))
+    while bound:
+        group=[]
+        limit=0
+        while bound and (not group or limit+bound[-1][3]<4*1024*1024) and len(group)<128:
+            item=bound.pop()
+            group.append(item)
+            limit+=len(item[2])+2+item[3]
+        query=('\n'.join(item[1] for item in group)+'\n').encode()
+        raw=_git(git,root,env,'cat-file','--batch',input_data=query,binary=True,stdout_limit=limit)
+        stream=io.BytesIO(raw.stdout)
+        for key,_,header,size in group:
+            if raw.returncode or stream.readline()!=header+b'\n':
+                raise ValueError('regression-git-blob-size-mismatch')
+            payload=stream.read(size)
+            if len(payload)!=size or stream.read(1)!=b'\n':
+                raise ValueError('regression-git-blob-size-mismatch')
+            digest=hashlib.sha256(payload).hexdigest()
+            if key[2] is None or key[2]=='sha256:'+digest:
+                result[key]={'object_id':header.split(b' ',1)[0].decode('ascii'),'sha256':digest}
+        if stream.read(1):
+            raise ValueError('regression-git-blob-size-mismatch')
+    return result
 
 def _git_history_ledger(api, git, root, environment):
     """Bind a tracked coverage input to the exact commit set the tests inspect."""
@@ -594,7 +657,7 @@ def inspect(api,root,names,selectors,*,prepare_git_from=None):
     environment=native_environment(api,root,{},os.environ);environment.pop(api.CHANNEL,None)
     git=shutil.which('git',path=environment.get('PATH'))
     if not git:issue(None,'executable-unavailable','git')
-    profiles={};specs=[];tools={}
+    profiles={};specs=[];tools={};constants={}
     for row in rows:
         profile=row.get('environment_profile',{});modules={'pytest'}
         for name in profile.get('distributions',['pytest','pluggy']):
@@ -616,7 +679,7 @@ def inspect(api,root,names,selectors,*,prepare_git_from=None):
                 or any(not isinstance(arg,str) for arg in tool['probe_args']) or not isinstance(tool['stdout_prefix'],str) or not tool['stdout_prefix']):
                 api.fail('regression-preflight-executable-shape')
             key=json.dumps(tool,sort_keys=True);tools.setdefault(key,{'declaration':tool,'selectors':[]})['selectors'].append(row['selector'])
-        for value in profile.get('git_refs',[]):specs.append((_git_spec(api,root,value),row['selector']))
+        for value in profile.get('git_refs',[]):specs.append((_git_spec(api,root,value,constants),row['selector']))
         key=json.dumps({'mode':profile.get('execution_mode'),'distributions':sorted(profile.get('distributions',[])),'modules':sorted(modules)},sort_keys=True);profiles.setdefault(key,(profile,modules,[]))[2].append(row['selector'])
     for entry in tools.values():
         tool=entry['declaration'];resolved=shutil.which(tool['name'],path=environment.get('PATH'))
@@ -635,6 +698,7 @@ def inspect(api,root,names,selectors,*,prepare_git_from=None):
     if git and not report['issues'] and prepare_git_from:
         report['prepared_refs']=_prepare_refs(api,root,prepare_git_from,[spec for spec,_ in specs if 'ref' in spec],git,environment)
     if git:
+        blobs=_git_blobs(api,git,root,environment,(spec for spec,_ in specs))
         for spec,selector in specs:
             if 'ledger_registry' in spec:
                 try:
@@ -645,7 +709,7 @@ def inspect(api,root,names,selectors,*,prepare_git_from=None):
                     report['checks'].append({'kind': 'git-history-ledger', 'selector': selector, **spec, **ledger})
                 continue
             if 'commit' in spec:
-                blob=_git_blob(api,git,root,environment,spec)
+                blob=blobs[_blob_key(spec)]
                 if not blob:issue(selector,'git-blob-unavailable',spec['commit']+':'+spec['path'])
                 else:report['checks'].append({'kind':'git-blob','selector':selector,**spec,'blob':blob})
                 continue
@@ -680,8 +744,10 @@ def input_snapshot(api,root,profile):
             snapshot['executables'].append({'name':tool['name'],'unavailable':True});reasons.append('launch-executable-unavailable:'+tool['name'])
         else:snapshot['executables'].append({'name':tool['name'],'path':str(Path(resolved).resolve()),'sha256':api.digest(Path(resolved).read_bytes())})
     git=shutil.which('git',path=environment.get('PATH'))
-    for requirement in profile.get('git_refs',[]):
-        spec=_git_spec(api,root,requirement)
+    constants={}
+    specs=[_git_spec(api,root,requirement,constants) for requirement in profile.get('git_refs',[])]
+    blobs=_git_blobs(api,git,root,environment,specs)
+    for spec in specs:
         if 'ledger_registry' in spec:
             try:
                 ledger = _git_history_ledger(api, git, root, environment) if git else None
@@ -692,7 +758,7 @@ def input_snapshot(api,root,profile):
                 reasons.append('launch-git-history-ledger-unavailable')
             continue
         if 'commit' in spec:
-            blob=_git_blob(api,git,root,environment,spec)
+            blob=blobs[_blob_key(spec)]
             snapshot['git_refs'].append({**spec,'blob':blob})
             if not blob:reasons.append('launch-git-blob-unavailable:'+spec['commit']+':'+spec['path'])
             continue

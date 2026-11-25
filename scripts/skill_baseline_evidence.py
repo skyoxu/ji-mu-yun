@@ -118,13 +118,31 @@ def store_candidate(api,root,candidate):
     return {'path':logical,'sha256':digest,'candidate_sha256':api.digest(api.wire(candidate))}
 
 def read_candidate(api,root,reference):
-    return _read_candidate_view(api,root,reference,None)
+    return _read_candidate_view(api,root,reference,_RETAINED_CANDIDATE_VIEWS.get() if 'receipt_run' in reference else None)
 
 
 def _read_candidate_view(api,root,reference,views):
     expected='logs/frozen-regression-inputs/'+reference['sha256']+'.json'
+    if 'receipt_run' in reference:
+        from skill_receipt_store import directory
+        folder=directory(api,root,reference['receipt_run'])/'inputs'
+        expected=(folder/(reference['sha256']+'.json')).relative_to(root).as_posix()
     if reference['path']!=expected:api.fail('shared-candidate-location')
-    raw=api._cleanup_io_path(api.path(root,expected),force=True).read_bytes()
+    file=api._cleanup_io_path(api.path(root,expected),force=True)
+    before=None
+    if views is not None and 'receipt_run' in reference:
+        from skill_receipt_plan import file_stamp
+        try:before=file_stamp(file)
+        except OSError:pass
+        cached=views.get(('receipt',str(file),reference['sha256'],reference['candidate_sha256']))
+        if before is not None and cached and cached[0]==before:
+            return cached[1]
+    import os
+    with file.open('rb') as stream:
+        size=os.fstat(stream.fileno()).st_size
+        if size>64*1024*1024:api.fail('oversized-candidate')
+        raw=stream.read(size+1)
+        if len(raw)!=size:api.fail('shared-candidate-corrupt')
     raw_identity=api.digest(raw)
     if raw_identity!=reference['sha256']:api.fail('shared-candidate-corrupt')
     # Authenticate the current bytes on every read. Only parsing is shared.
@@ -142,6 +160,12 @@ def _read_candidate_view(api,root,reference,views):
             if identities is not None:identities[key]=subject
     if subject!=reference['candidate_sha256']:
         api.fail('shared-candidate-subject')
+    if before is not None:
+        try:after=file_stamp(file)
+        except OSError:after=None
+        if before!=after:api.fail('shared-candidate-changed-during-read')
+        views[('receipt',str(file),raw_identity,subject)]=(before,candidate)
+        return candidate
     if views is not None and cached is None:
         if len(views)>=2:views.pop(next(iter(views)))
         views[location]=(candidate,subject)
@@ -465,7 +489,8 @@ def resolution_namespace(api,root,specification,missing):
     else:relative=specification
     base = api.path(root,relative,exists=False)
     # Exact declared absence remains diagnostic; never invent an empty namespace.
-    if relative in missing:return None
+    if relative in missing or any(Path(m).is_relative_to(relative) for m in missing) and not base.exists():
+        return None
     base = api.path(root,relative)
     names = []
     entries=base.rglob('*') if recursive else base.iterdir()
@@ -479,7 +504,8 @@ def resolution_namespace(api,root,specification,missing):
     return {'declaration':specification,'entries':names}
 
 
-def input_contract(api, root, row, *, policy_reader=None, namespace_reader=None, distribution_reader=None):
+def input_contract(api, root, row, *, policy_reader=None, namespace_reader=None, distribution_reader=None,
+                   include_runner=True):
     """Conservative file closure plus explicit dynamic/config/data declarations.
 
     Completeness is an explicit source declaration. Static imports alone never
@@ -511,10 +537,12 @@ def input_contract(api, root, row, *, policy_reader=None, namespace_reader=None,
     if any(profile.get(k) for k in ('executables','git_refs','python_requirements')):
         from skill_regression_modes import source_inputs
         sources.update(source_inputs(profile))
+    # ADR-0041: legacy receipts include the runner. A current-run receipt seals
+    # the executor independently, retaining any runner code the test itself uses.
     sources.update(p for p in ('scripts/skill_case_collector.py','scripts/skill_baseline_evidence.py',
         'scripts/skill_baseline_continuation.py','scripts/skill_baseline_scheduler.py',
         'scripts/skill_baseline.py','scripts/workflow_unit_budget.py',
-        'scripts/sc/skill_replay_runtime.py','scripts/sc/skill_replay_windows_job.py') if (root/p).is_file())
+        'scripts/sc/skill_replay_runtime.py','scripts/sc/skill_replay_windows_job.py') if include_runner and (root/p).is_file())
     unavailable=[];missing=set()
     for category in categories:
         for relative in declaration.get(category,[]):
@@ -550,7 +578,9 @@ def input_contract(api, root, row, *, policy_reader=None, namespace_reader=None,
             'contract_revision':row['contract_revision'],'declaration':declaration,'profile':profile,
             'reasons':sorted({'declared-input-missing:'+item['path'] if item['kind']=='file'
                 else 'distribution-unavailable:'+item['name'] for item in unavailable}),
-            'unavailable':unavailable}
+            'unavailable':unavailable,**({'available_inputs':{'files':inventory,'namespaces':namespaces,
+                'distributions':plugins,'executable_sha256':executable_sha256,'pytest_configuration':configuration}}
+                if not include_runner else {})}
     effective_env=execution_environment(api,root,profile,os.environ)
     env_keys = profile.get('environment_keys',[])
     if not isinstance(env_keys,list): reasons.append('unknown-environment-keys'); env_keys=[]
@@ -984,9 +1014,10 @@ def _verify_original_attempt(api, root, reference):
     artifacts=value['artifacts']
     facts={name:_read(api,root,ref) for name,ref in artifacts.items() if name.endswith('.json')}
     # Non-JSON originals are equally mandatory and hash-checked.
+    from skill_baseline_continuation import file_sha256
     for name,ref in artifacts.items():
-        raw=api._cleanup_io_path(api.path(root,ref['path']),force=True).read_bytes()
-        if api.digest(raw)!=ref['sha256']: api.fail('regression-original-corrupt:'+name)
+        if name not in facts and file_sha256(api,api.path(root,ref['path']))!=ref['sha256']:
+            api.fail('regression-original-corrupt:'+name)
     mandatory={'request.json','argv.json','exit.json','stdout.log','budget-start.json'}
     if not mandatory<=set(artifacts):api.fail('regression-originals-missing')
     request,report,exit_=facts['request.json'],facts.get('case-report.json',{}),facts['exit.json']
