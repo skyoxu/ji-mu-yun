@@ -6,6 +6,7 @@ import hashlib,json,sys
 import pytest
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+import skill_baseline as baseline
 import skill_baseline_evidence as evidence
 
 def api():
@@ -16,7 +17,9 @@ def api():
         return physical
     def atomic(path,value,**kwargs):
         Path(path).write_bytes(json.dumps(value,sort_keys=True).encode())
+    # ADR-0041: use the production bound when reading fixture-owned evidence.
     return SimpleNamespace(SKILLS={'quick-dev':None,'vdd':None},fail=fail,path=path,
+        JSON_RECORD_BYTES=baseline.JSON_RECORD_BYTES,
         wire=lambda value:json.dumps(value,sort_keys=True).encode(),
         digest=lambda raw:hashlib.sha256(raw).hexdigest(),atomic=atomic,
         read_json=lambda path:json.loads(Path(path).read_bytes()),_cleanup_io_path=lambda path,**kw:Path(path))
