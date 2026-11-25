@@ -47,7 +47,12 @@ def decision(journal,report,projection):
         if attempt['state']=='unstarted':
             native.verify_unstarted(journal,attempt)
             continue
-        verified=native.verify(journal,attempt['id'],attempt['proof'])
+        loss=attempt['native_outcome']=='evidence-missing' or 'evidence_loss' in attempt['detail']
+        if loss:
+            verified=native.verify(journal,attempt['id'],attempt['proof'],evidence_loss=True,
+                                   allow_restored='evidence_loss' in attempt['detail'])
+        else:
+            verified=native.verify(journal,attempt['id'],attempt['proof'])
         if (verified['end']!=attempt['end_bank'] or verified['prior']!=attempt['prior']
                 or verified['end']['spent']-verified['prior']['spent']!=attempt['cost']):
             api.fail('receipt-release-native-cost-changed')

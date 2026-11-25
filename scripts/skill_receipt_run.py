@@ -122,6 +122,12 @@ def resource_issues(journal,db,report):
     starts=[]
     for row in report['attempts']:
         observed=row['detail'].get('supervision')
+        if row['native_outcome']=='passed' and 'evidence_loss' not in row['detail']:
+            try:
+                if native.report_absent(journal,row['id']):
+                    issues.append({'group':row['gid'],'attempt':row['id'],'cause':'retained-case-report-missing'})
+            except (OSError,ValueError) as error:
+                issues.append({'group':row['gid'],'attempt':row['id'],'cause':'unreadable-retained-case-report','detail':str(error)})
         if row['state'] in ACTIVE:
             _,output=native.locations(journal,row['id'])
             try:
@@ -195,6 +201,19 @@ def dispatch(journal,requested,workers):
     prior=status(journal)
     groups=journal.manifest['groups']
     resource_blocked={issue['group'] for issue in prior['resource_issues']}
+    losses=[]
+    attempts={row['id']:row for row in prior['attempts']}
+    for issue in prior['resource_issues']:
+        if issue['cause']!='retained-case-report-missing':
+            continue
+        row=attempts[issue['attempt']]
+        try:
+            if native.report_absent(journal,row['id']):
+                verified=native.verify(journal,row['id'],row['proof'],evidence_loss=True)
+                journal.record_report_loss(verified)
+                losses.append({**issue,'state':'evidence-missing'})
+        except (OSError,ValueError,KeyError,TypeError) as error:
+            losses.append({**issue,'state':'unverified','reason':str(error)})
     changed=[]
     deep_input_checks=0
     watch=InputWatch(api,root)
@@ -304,9 +323,9 @@ def dispatch(journal,requested,workers):
     schedule=execute(jobs,worker,lambda job,result:diagnostics.append(result),workers=workers,parallel_targets=parallel)
     report=status(journal)
     checks={aid:n-before_reads.get(aid,0) for aid,n in journal.verification_counts().items()}
-    complete=not (report['pending'] or report['active_or_unsettled'] or report['resource_issues'] or changed)
+    complete=not (report['pending'] or report['active_or_unsettled'] or report['resource_issues'] or changed or losses)
     return {**report,'status':'scope-complete' if complete else 'partial','recovery':recovered,'groups_observed':diagnostics,
-            'changed_inputs':changed,'retained_groups_input_rechecks':deep_input_checks,
+            'changed_inputs':changed,'evidence_losses':losses,'retained_groups_input_rechecks':deep_input_checks,
             'new_evidence_deep_reads':sum(n for aid,n in checks.items() if aid not in previously_settled),
             'old_evidence_deep_reads':sum(n for aid,n in checks.items() if aid in previously_settled),
             'prepare_seconds':preparation,'wall_seconds':time.monotonic()-start,'scheduler':schedule}

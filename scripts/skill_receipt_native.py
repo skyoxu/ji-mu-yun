@@ -4,6 +4,7 @@ import json
 import math
 import os
 from pathlib import Path
+import stat
 import sys
 import time
 
@@ -194,13 +195,29 @@ def assemble(journal, aid):
     return continuation._reference(api,root,result)
 
 
-def verify(journal, aid, reference, *, retain_watch=False):
+def report_absent(journal, aid):
+    _, output = locations(journal, aid)
+    file = journal.api.path(journal.root, (output/'case-report.json').relative_to(journal.root).as_posix(), exists=False)
+    try:
+        mode = file.lstat().st_mode
+    except FileNotFoundError:
+        return True
+    if not stat.S_ISREG(mode):
+        journal.api.fail('receipt-case-report-not-regular')
+    return False
+
+
+def verify(journal, aid, reference, *, retain_watch=False, evidence_loss=False, allow_restored=False):
     api,root=journal.api,journal.root
     work,output=locations(journal,aid)
     if reference.get('path')!=(output/'attempt.json').relative_to(root).as_posix():
         api.fail('receipt-foreign-attempt-path')
     journal.record_verification(aid)
-    value=evidence.verify_attempt(api,root,reference)
+    missing = evidence_loss and report_absent(journal, aid)
+    if evidence_loss and not missing and not allow_restored:
+        api.fail('receipt-case-report-present')
+    value=(evidence._verify_original_attempt(api,root,reference,absent_receipt_report=True)
+           if missing else evidence.verify_attempt(api,root,reference))
     binding=value['binding']
     if len(value['groups'])!=1:
         api.fail('receipt-native-physical-group')
@@ -270,7 +287,7 @@ def verify(journal, aid, reference, *, retain_watch=False):
     projection=value['projections'][gid]
     outcome=projection['evidence_state']
     cause='native-assertion' if outcome=='failed' else ''
-    report=read('case-report.json') if 'case-report.json' in refs else {}
+    report=read('case-report.json') if 'case-report.json' in refs and not missing else {}
     collection_errors=[]
     if report:
         selected=report.get('selected',[])
@@ -286,7 +303,7 @@ def verify(journal, aid, reference, *, retain_watch=False):
                 or set(selected)!=set(report.get('collected',{})) or errors!=collection_errors
                 or any(n not in selected or p not in ('setup','call','teardown') for n,p in phases)):
             api.fail('receipt-returned-case-report-unauthenticated')
-    elif exit_.get('timeout') is None:
+    elif exit_.get('timeout') is None and not missing:
         api.fail('receipt-due-case-report-missing')
     interrupted=confirmed_interruption(exit_,key)
     terminal=supervisor_exit(journal,aid,supervision,request,proc,prior)
@@ -318,6 +335,15 @@ def verify(journal, aid, reference, *, retain_watch=False):
         api.validate_report(report,request['nonce'])
         if exit_['exit_code']!=0 or end['failures']!=prior['failures'] or end['spent']>=1800 or 'junit.xml' not in refs:
             api.fail('receipt-pass-native-exit-or-budget')
+    if evidence_loss:
+        # Account for native work exactly once. An absent case report cannot
+        # establish any case outcome, even if pytest returned zero.
+        if (terminal is None or exit_['exit_code']!=0 or exit_.get('timeout') is not None
+                or end['spent']<=prior['spent'] or acquired[0]['pid']!=reservation['pid']
+                or not (work/'resource-owner.json').is_file()):
+            api.fail('receipt-loss-native-owner-or-cost-unconfirmed')
+        held_fact(journal,aid,gid)
+        outcome,cause='evidence-missing','case-report-missing'
     watch={}
     cleanup_time=None
     if 'controller-cleanup.json' in refs:
@@ -579,11 +605,18 @@ def recover(journal, row):
                 if not (work/'end-inputs.json').exists() and not interrupted and witnessed is None:
                     api.fail('receipt-execution-end-unobserved')
                 recover_cleanup(journal,row)
-                repair_settlement(journal,row)
+                loss = (witnessed is not None and witnessed['exit_code']==0 and witnessed.get('timeout') is None
+                        and report_absent(journal,aid))
+                if loss and (not (output/'budget-end.json').is_file()
+                        or not registry(journal,held_fact(journal,aid,row['gid']),'owned')):
+                    api.fail('receipt-loss-native-owner-or-cost-unconfirmed')
+                repair_settlement(journal,row,evidence_loss=loss)
                 reference=assemble(journal,aid)
-                verified=verify(journal,aid,reference)
+                verified=verify(journal,aid,reference,evidence_loss=loss)
                 journal.settle(aid,verified)
                 registry(journal,held_fact(journal,aid,row['gid']),'release')
+                if verified['outcome']=='evidence-missing':
+                    return 'settled-evidence-missing'
                 if verified['outcome']=='inadmissible':
                     return 'settled-inadmissible'
                 return 'settled-interruption' if interrupted else 'settled-original'
@@ -635,7 +668,7 @@ def recover_cleanup(journal,row):
         api.atomic(file,record)
 
 
-def repair_settlement(journal,row):
+def repair_settlement(journal,row,*,evidence_loss=False):
     """Finish only the exact measured native end/start pair after a dead owner."""
     api,root=journal.api,journal.root
     aid=row['id']
@@ -679,7 +712,7 @@ def repair_settlement(journal,row):
         # Authenticate actual reported phases, drain, cleanup and native ends
         # before either bank replacement or releasing this exact original lease.
         reference=assemble(journal,aid)
-        verify(journal,aid,reference)
+        verify(journal,aid,reference,evidence_loss=evidence_loss)
         if bank!=end:
             api.atomic(continuation._bank_path(api,root,key),end,replace=True)
         if lease.exists():

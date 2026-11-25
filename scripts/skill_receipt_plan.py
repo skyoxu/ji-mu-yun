@@ -164,7 +164,18 @@ class Projection:
         def namespace(api, root, spec, missing):
             key = (api.wire(spec), tuple(sorted(missing)))
             if key not in self._namespaces:
-                self._namespaces[key] = evidence.resolution_namespace(api, root, spec, missing)
+                namespace = evidence.resolution_namespace(api, root, spec, missing)
+                # Receipt creation owns this directory. Preview and the first
+                # manifest must see the same root namespace as native execution.
+                if (namespace is not None and isinstance(spec,dict) and spec['path']=='.' and not spec['recursive']
+                        and not any(Path(name)==Path('logs') for name,_ in namespace['entries'])):
+                    output = api.path(root, 'logs', exists=False)
+                    if output.exists() and not output.is_dir():
+                        api.fail('receipt-logs-path-not-directory')
+                    entries = namespace['entries']
+                    entries.append(['logs', 'dir'])
+                    entries.sort(key=lambda entry: Path(entry[0]))
+                self._namespaces[key] = namespace
             return self._namespaces[key]
 
         def distributions(api, names, controlled, applicability):

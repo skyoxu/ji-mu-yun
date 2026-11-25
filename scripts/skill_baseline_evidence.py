@@ -3,6 +3,9 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from pathlib import Path
 import hashlib,json,re
+import errno
+import os
+import time
 
 SESSION='toolchain.frozen-regression-session.v2'
 CERTIFICATE='toolchain.frozen-regression-certificate.v2'
@@ -171,8 +174,28 @@ def _read_candidate_view(api,root,reference,views):
         views[location]=(candidate,subject)
     return candidate
 
+class SessionReadRefused(PermissionError):
+    """A frozen-session read still hit Windows sharing contention after retries."""
+
+
+def read_session_file(file, reader):
+    first = None
+    for delay in (0.05, 0.1, 0.2, 0.4, None):
+        try:
+            return reader(file)
+        except PermissionError as error:
+            winerror = getattr(error, 'winerror', None)
+            if os.name != 'nt' or not (winerror in (32, 33) or winerror is None and error.errno == errno.EACCES):
+                raise
+            if first is None:
+                first = error
+            if delay is None:
+                raise SessionReadRefused(str(file) + ': ' + str(first)) from first
+            time.sleep(delay)
+
+
 def read_session(api,root,path):
-    session=api.read_json(api.path(root,path))
+    session=read_session_file(api.path(root,path),api.read_json)
     if session.get('schema')==SESSION:
         candidate=read_candidate(api,root,session['candidate_ref'])
         if 'candidate' in session and session['candidate']!=candidate:
@@ -965,7 +988,9 @@ def retainable_native(native):
             and 'budget_owner' not in native['binding'] and 'admission_supplement' not in native['binding'])
 
 
-def _verify_original_attempt(api, root, reference):
+def _verify_original_attempt(api, root, reference, *, absent_receipt_report=False):
+    if absent_receipt_report and set(reference) != {'path', 'sha256'}:
+        api.fail('receipt-loss-requires-local-attempt')
     if reference.get('schema')=='toolchain.regression-external-attempt-reference.v1':
         from skill_regression_orchestrator import original_reference
         producer,original=original_reference(api,root,reference)
@@ -976,6 +1001,8 @@ def _verify_original_attempt(api, root, reference):
     value=_read(api,root,reference)
     from skill_baseline_native_bridge import ATTEMPT as BRIDGE_ATTEMPT, OWNER, verify
     if value.get('schema') not in {ATTEMPT,BRIDGE_ATTEMPT}: api.fail('regression-unknown-attempt-schema')
+    if absent_receipt_report and (value['schema'] != ATTEMPT or not value['binding'].get('receipt_run')):
+        api.fail('receipt-loss-requires-current-run')
     if value['schema']==BRIDGE_ATTEMPT:
         owner=value['binding'].get('budget_owner',{})
         if (owner.get('schema')!=OWNER or owner.get('execution_root')!=value['binding']['producer_root']
@@ -1012,10 +1039,21 @@ def _verify_original_attempt(api, root, reference):
             expected_cases={k:v for k,v in original_cases.items() if k==old['selector'] or k.startswith(old['selector']+'::')}
             if expected_cases!=old['input_contract']['cases']:api.fail('regression-original-inventory')
     artifacts=value['artifacts']
-    facts={name:_read(api,root,ref) for name,ref in artifacts.items() if name.endswith('.json')}
+    checked = artifacts
+    if absent_receipt_report:
+        report_path = (Path(reference['path']).parent / 'case-report.json').as_posix()
+        if 'case-report.json' in artifacts and artifacts['case-report.json']['path'] != report_path:
+            api.fail('receipt-artifact-owner-directory')
+        try:
+            api.path(root, report_path, exists=False).lstat()
+        except FileNotFoundError:
+            checked = {name: ref for name,ref in artifacts.items() if name != 'case-report.json'}
+        else:
+            api.fail('receipt-case-report-present')
+    facts={name:_read(api,root,ref) for name,ref in checked.items() if name.endswith('.json')}
     # Non-JSON originals are equally mandatory and hash-checked.
     from skill_baseline_continuation import file_sha256
-    for name,ref in artifacts.items():
+    for name,ref in checked.items():
         if name not in facts and file_sha256(api,api.path(root,ref['path']))!=ref['sha256']:
             api.fail('regression-original-corrupt:'+name)
     mandatory={'request.json','argv.json','exit.json','stdout.log','budget-start.json'}
@@ -1079,10 +1117,14 @@ def _verify_original_attempt(api, root, reference):
             or runtime.get('pycache_prefix')!=str(native_cache(binding,producer))
             or runtime.get('dont_write_bytecode') is not True or runtime.get('source_backed') is not True):
             api.fail('regression-source-backed-runtime-mismatch')
-    if not report and exit_.get('exit_code')==0 and exit_.get('timeout') is None:
+    if not absent_receipt_report and not report and exit_.get('exit_code')==0 and exit_.get('timeout') is None:
         api.fail('regression-success-report-missing')
     projections={gid:project(api,report,exit_,old['selector'],old['input_contract']['cases'])
                  for gid,old in value['groups'].items()}
+    # A formerly present report can no longer prove its original projection.
+    # Its sealed attempt still binds every other artifact, including the charge.
+    if absent_receipt_report and 'case-report.json' in artifacts:
+        return {**value, 'projections':projections}
     if projections!=value['projections']:api.fail('regression-original-projection')
     return value
 

@@ -734,17 +734,35 @@ def run(api, root, enrolled, out_name, *, resume_from=None, retry_target=None,
         api._cleanup_io_path(channel_root, force=True).mkdir(parents=True, exist_ok=False)
         broker = api.TestChannel(root, channel_root, enrolled, candidate_path=api.path(root, candidate_reference['path']))
         broker.scratch = directory / 'scratch'
+        refused = None
         with broker as channel:
             try:
                 api.run_unit(root, job['target'], directory, channel, job['budget_key'], frozen=binding)
             except (OSError, ValueError, KeyError, TypeError) as error:
+                # The historical session scan precedes output creation and
+                # native reservation. Leave only this unit pending if its
+                # leases unwound without a dispatch.
+                if isinstance(error, evidence.SessionReadRefused) and not directory.exists():
+                    bank = _bank_path(api, root, job['budget_key'])
+                    lease = bank.parent/'.leases'/(job['budget_key']+'.json')
+                    if not lease.exists() and (not bank.exists() or 'active_attempt' not in api.read_json(bank)):
+                        refused = str(error)
                 api._cleanup_io_path(directory, force=True).mkdir(parents=True, exist_ok=True)
                 api.atomic(directory / 'controller-error.json', {
                     'schema':'toolchain.regression-controller-error.v1', 'unit':job['unit'],
-                    'attempt':binding['attempt'], 'exception_type':type(error).__name__, 'message':str(error)})
-        return directory, binding
+                    'attempt':binding['attempt'], 'exception_type':type(error.__cause__ if isinstance(error,evidence.SessionReadRefused) else error).__name__,
+                    'message':str(error)})
+                if not refused and not (directory/'request.json').exists():
+                    raise
+        return directory, binding, refused
     def completed(job, result):
-        directory, binding = result
+        directory, binding, refused = result
+        if refused:
+            session.setdefault('controller_errors', []).append({
+                'unit':job['unit'], 'attempt':binding['attempt'], 'reason':refused,
+                'source':_reference(api, root, directory/'controller-error.json')})
+            evidence.write_session(api, root, out / 'session.json', session, replace=True)
+            return
         unit = units[job['unit']]
         row = attempt(api, root, unit['target'], directory, binding)
         unit['attempts'].append(row)
@@ -784,7 +802,8 @@ def run(api, root, enrolled, out_name, *, resume_from=None, retry_target=None,
             session['status'] = 'complete'
     evidence.write_session(api, root, out / 'session.json', session, replace=True)
     if session['status'] != 'complete':
-        return {'status': session['status'], 'session': (out / 'session.json').relative_to(root).as_posix(), 'authorizes': []}
+        return {'status': session['status'], 'session': (out / 'session.json').relative_to(root).as_posix(),
+                **({'controller_errors':session['controller_errors']} if session.get('controller_errors') else {}), 'authorizes': []}
     return {'status': 'frozen-measured-only', 'session': (out / 'session.json').relative_to(root).as_posix(), 'authorizes': []}
 
 
@@ -2108,11 +2127,10 @@ def known_banks(api,root,selector,target_id=None,*,known_selectors=None):
         for file in sorted(origins.glob('*.json')):
             origin=api.read_json(file)
             session_file=api.path(root,origin['session'])
-            raw_session=api.read_json(session_file)
+            raw_session=evidence.read_session_file(session_file,api.read_json)
             relevant=[unit for unit in raw_session.get('units',{}).values() if _scope_overlaps(unit['target'],selector)]
             if not relevant:continue
             latest,session,chain=latest_origin_session(api,root,origin)
-            session_file=api.path(root,latest)
             relevant=[unit for unit in session['units'].values() if _scope_overlaps(unit['target'],selector)]
             # The sealed origin candidate determines its original exact key.
             keys=evidence.budget_keys(api,session['candidate'],{u['target'] for u in relevant},api.platform_key())
@@ -2120,7 +2138,7 @@ def known_banks(api,root,selector,target_id=None,*,known_selectors=None):
                 key=keys[unit['target']]
                 if not unit['attempts'] and not _bank_path(api,root,key).exists():continue
                 results[key]={'schema':'toolchain.skill-regression-bank-link.v1','selector':unit['target'],
-                    'bank_key':key,'origin':_reference(api,root,file),'session':_reference(api,root,session_file),
+                    'bank_key':key,'origin':_reference(api,root,file),'session':chain[-1]['session'],
                     'child_chain':chain,'resolved_by_original_owner':historical_resolution(api,root,latest,unit['target'])}
     from skill_baseline_native_bridge import descriptors, verify, related, require_ready
     for d in descriptors(api,root):
@@ -2209,7 +2227,7 @@ def latest_origin_session(api,root,origin):
         if (session.get('candidate_sha256')!=subject
             or session.get('context_sha256')!=origin.get('context_sha256')
             or _read(api,root,session['origin'])!=origin):api.fail('regression-related-origin-integrity')
-        item={'session':_reference(api,root,file)}
+        item={'session':evidence.read_session_file(file,lambda p:_reference(api,root,p))}
         claim_file=file.parent/'continuation-claim.json'
         if not claim_file.exists():chain.append(item);return current,session,chain
         claim=api.read_json(claim_file)
@@ -2231,7 +2249,7 @@ def latest_origin_session(api,root,origin):
 def historical_resolution(api,root,location,target):
     """Only the original owner's complete confirmations/review close failure."""
     try:
-        if api.read_json(api.path(root,location)).get('status')!='complete':return False
+        if evidence.read_session_file(api.path(root,location),api.read_json).get('status')!='complete':return False
         session=validate_session(api,root,location,historical=True,check_budgets=True)
         selected=[u for u in session['units'].values() if u['target']==target]
         if not selected or session['status']!='complete':return False
@@ -2240,4 +2258,5 @@ def historical_resolution(api,root,location,target):
             review=_review(api,root,session,session.get('retry_review',{}).get('path'))
             return bool(review and review==session.get('retry_review'))
         return False
+    except evidence.SessionReadRefused:raise
     except (ValueError,OSError,KeyError,TypeError):return False

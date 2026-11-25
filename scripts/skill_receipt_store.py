@@ -314,12 +314,35 @@ class Journal:
             self.touch(db)
             return True
 
+    def record_report_loss(self, verified):
+        """Retire a paid pass without rewriting its receipt or charging again."""
+        aid = verified['attempt_id']
+        with self.connection(write=True) as db:
+            row = self.attempt(aid, db)
+            receipts = db.execute('SELECT instance,outcome FROM receipt WHERE attempt=?', (aid,)).fetchall()
+            if (row['state'] != 'settled' or verified['outcome'] != 'evidence-missing'
+                    or (verified['run_id'],verified['source_version'],verified['input_fingerprint'],verified['group_id'],verified['bank_key'])
+                        != (self.id,self.version,self.fingerprint,row['gid'],row['bank'])
+                    or verified['reference'] != json.loads(row['proof']) or verified['end'] != json.loads(row['end_bank'])
+                    or verified['prior'] != json.loads(row['prior']) or verified['end']['spent']-verified['prior']['spent'] != row['cost']
+                    or sorted((r['instance'],r['outcome']) for r in receipts) != sorted((oid,'passed') for oid in verified['members'])):
+                self.api.fail('receipt-loss-settlement-mismatch')
+            detail = json.loads(row['detail'])
+            if 'evidence_loss' not in detail:
+                detail['evidence_loss'] = {'cause':'case-report-missing', 'observed_at':utc()}
+                db.execute('UPDATE attempt SET detail=? WHERE id=?', (_encode(detail),aid))
+                self.touch(db)
+
     def member_states(self, db):
         members = {oid: {**member, 'slot': self.slot(oid), 'history': [], 'skip': None, 'waiver': None,
                          'review': None, 'state': 'unexecuted', 'active_attempt': None}
                    for oid, member in self.manifest['members'].items()}
-        for row in db.execute('SELECT r.*,a.proof FROM receipt r JOIN attempt a ON r.attempt=a.id ORDER BY a.rowid'):
-            members[row['instance']]['history'].append({k: row[k] for k in ('id','attempt','outcome')})
+        for row in db.execute("SELECT r.*,json_extract(a.detail,'$.evidence_loss.cause') AS loss "
+                              "FROM receipt r JOIN attempt a ON r.attempt=a.id ORDER BY a.rowid"):
+            item = {k: row[k] for k in ('id','attempt','outcome')}
+            if row['loss']=='case-report-missing':
+                item.update(original_outcome=row['outcome'],outcome='evidence-missing')
+            members[row['instance']]['history'].append(item)
         revoked = set()
         for row in db.execute("SELECT data,op FROM event WHERE op='revoke' ORDER BY rowid"):
             data = json.loads(row['data'])

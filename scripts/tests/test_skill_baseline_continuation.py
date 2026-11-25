@@ -56,6 +56,30 @@ def _session(root, name):
     return frozen.evidence.read_session(baseline,root,'logs/'+name+'/session.json')
 
 
+@pytest.mark.skipif(os.name!='nt',reason='Windows session sharing violations')
+@pytest.mark.parametrize('failures',[1,5])
+def test_session_file_sharing_is_bounded_and_preserves_first_error(tmp_path,monkeypatch,failures):
+    import ctypes
+    path=tmp_path/'session.json'
+    errors=[]
+    def reader(file):
+        assert file==path
+        if len(errors)<failures:
+            error=ctypes.WinError(32 if not errors else 33)
+            errors.append(error)
+            raise error
+        return {'status':'running'}
+    delays=[]
+    monkeypatch.setattr(frozen.evidence.time,'sleep',delays.append)
+    if failures==1:
+        assert frozen.evidence.read_session_file(path,reader)=={'status':'running'}
+        assert len(delays)==1
+    else:
+        with pytest.raises(frozen.evidence.SessionReadRefused) as refused:
+            frozen.evidence.read_session_file(path,reader)
+        assert len(delays)==4 and refused.value.__cause__ is errors[0] and str(path) in str(refused.value)
+
+
 def _bank(root, candidate, target='tests/test_feature.py'):
     key = baseline.digest(baseline.wire({'candidate': candidate, 'target': target, 'platform': baseline.platform_key()}))
     return root / 'logs/workflow-unit-budgets/skill-baseline' / (key + '.json')

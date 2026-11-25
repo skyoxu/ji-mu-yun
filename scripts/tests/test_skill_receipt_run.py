@@ -821,6 +821,84 @@ def update_row(root,edit):
     api.atomic(root/api.POLICY,policy,replace=True)
 
 
+@pytest.mark.skipif(os.name!='nt', reason='Runs the released Windows collector')
+def test_first_receipt_creates_owned_logs_without_changing_root_namespace(actual_root):
+    root = actual_root
+    (root/'logs/history-fixture.json').rename(root/'fixture-history.json')
+    (root/'logs').rmdir()
+    history_file = root / api.policy(root)['bootstrap_history']
+    history = api.read_json(history_file)
+    for skill in history['skills'].values():
+        skill['source_analysis']['path'] = 'fixture-history.json'
+    api.atomic(history_file, history, replace=True)
+    update_row(root, lambda row: row['dependency_contract']['namespace_roots'].append(
+        {'path':'.', 'recursive':False, 'kind':'python'}))
+    target = ['--target','tests/test_feature.py']
+    preview = cli(root,'orchestrate-run','--new-run','first',*target,'--receipt-action','preview')
+    assert not (root/'logs').exists()
+    result = cli(root,'orchestrate-run','--new-run','first',*target,'--workers','1')
+    assert result['input_fingerprint']==preview['input_fingerprint'] and len(result['passes'])==2
+    put(root,'added_import.py','VALUE = 3\n')
+    changed = cli(root,'orchestrate-run','--resume-run','first',*target,ok=False)
+    assert 'member-input-changed' in changed['changed_inputs'][0]['cause']
+    assert changed['physical_executions']==result['physical_executions']==1
+
+
+@pytest.mark.skipif(os.name!='nt', reason='Requires authenticated Windows terminal and charge')
+def test_missing_returned_report_needs_confirmed_owner_and_a_new_attempt(actual_root):
+    root = actual_root
+    marker = "    result=output/'attempt.json'"
+    private_edit(root,'skill_receipt_native.py',marker,
+        "    if (journal.root/'logs/drop-report').exists():\n        (output/'case-report.json').unlink(missing_ok=True)\n"+marker)
+    fault = put(root,'logs/drop-report','1')
+    mode = ['--resume-run','missing-return']
+    first = cli(root,'orchestrate-run','--new-run','missing-return','--target','tests/test_feature.py',ok=False)
+    old = first['attempts'][0]
+    assert first['control']=='receipt-due' and first['active_or_unsettled']==[old['id']]
+    fault.unlink()
+    output = root/store.AREA/'missing-return'/'attempts'/old['id']
+    terminal = output/'supervision.json'
+    original = terminal.read_bytes()
+    altered = json.loads(original)
+    altered['terminal']['attempt'] = 'unrelated'
+    api.atomic(terminal,altered,replace=True)
+    held = cli(root,'orchestrate-run',*mode,'--receipt-action','recover')
+    assert held['active_or_unsettled']==[old['id']] and len(held['attempts'])==1 and not held['passes']
+    terminal.write_bytes(original)
+    recovered = cli(root,'orchestrate-run',*mode,'--receipt-action','recover')
+    assert recovered['recovery'][old['id']]=='settled-evidence-missing'
+    assert recovered['settled_native_seconds']==api.read_json(output/'exit.json')['native_charge']['spent']>0
+    assert not recovered['resource_issues'] and not recovered['passes']
+    cli(root,'orchestrate-run',*mode,'--receipt-action','continue')
+    retry = cli(root,'orchestrate-run',*mode,'--workers','1')
+    assert len(retry['passes'])==2 and retry['old_evidence_deep_reads']==0
+    assert retry['attempts'][1]['id']!=old['id'] and retry['attempts'][1]['prior']==recovered['attempts'][0]['end_bank']
+    assert cli(root,'admit',*mode,release_entry=True)['physical_attempts_verified']==2
+
+
+@pytest.mark.skipif(os.name!='nt', reason='Runs the released Windows collector and admission reader')
+def test_lost_paid_report_retires_pass_without_recharging(actual_root):
+    root = actual_root
+    mode = ['--resume-run','lost-paid']
+    first = cli(root,'orchestrate-run','--new-run','lost-paid','--target','tests/test_feature.py')
+    assert cli(root,'admit',*mode,release_entry=True)['status']=='all-tested'
+    assert cli(root,'orchestrate-run',*mode)['old_evidence_deep_reads']==0
+    old = first['attempts'][0]
+    report = root/store.AREA/'lost-paid'/'attempts'/old['id']/'case-report.json'
+    original = report.read_bytes()
+    report.unlink()
+    assert cli(root,'check',*mode,release_entry=True,ok=False)['status']=='blocked'
+    lost = cli(root,'orchestrate-run',*mode,ok=False)
+    assert not lost['passes'] and len(lost['attempts'])==1 and lost['settled_native_seconds']==old['cost']
+    assert all(m['history'][0]['original_outcome']=='passed' and m['state']=='evidence-missing' for m in lost['members'].values())
+    retry = cli(root,'orchestrate-run',*mode)
+    assert retry['old_evidence_deep_reads']==0 and retry['attempts'][1]['prior']==old['end_bank']
+    assert cli(root,'admit',*mode,release_entry=True)['physical_attempts_verified']==2
+    assert cli(root,'check',*mode,release_entry=True)['actual_passes']==2 and not report.exists()
+    report.write_bytes(original)
+    assert cli(root,'check',*mode,release_entry=True)['head']==retry['head']
+
+
 def private_edit(root,module,before,after):
     file=root/'scripts'/module
     source=file.read_text(encoding='utf-8')
