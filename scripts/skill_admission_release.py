@@ -33,7 +33,7 @@ READER_FILES = (
     'test_contract_migrations.py',
     'workflow_unit_budget.py',
 )
-READER_SHA256 = '9e5a5af92e5784c1342709cb74d6aea050ceadc6e2e24305dcdd9a8dd1f968ee'
+READER_SHA256 = '3466fc1d34f17092d7ab781f6135d6a28f1f571fed11b74dad9b6b03a6a95b2b'
 
 def selected_reader():
     """Verify installed bytes before importing the released reader implementation."""

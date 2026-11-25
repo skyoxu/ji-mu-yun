@@ -5,6 +5,7 @@ from pathlib import Path
 import hashlib,json,re
 import errno
 import os
+import sys
 import time
 
 SESSION='toolchain.frozen-regression-session.v2'
@@ -189,6 +190,10 @@ def read_session_file(file, reader):
                 raise
             if first is None:
                 first = error
+                # Keep the cause even if the next open succeeds. This is a
+                # controller diagnostic, never a native case or receipt.
+                sys.stderr.write(json.dumps({'event':'frozen-session-read-retry', 'file':str(file),
+                    'exception_type':type(error).__name__, 'message':str(error)})+'\n')
             if delay is None:
                 raise SessionReadRefused(str(file) + ': ' + str(first)) from first
             time.sleep(delay)

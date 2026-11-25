@@ -58,7 +58,7 @@ def _session(root, name):
 
 @pytest.mark.skipif(os.name!='nt',reason='Windows session sharing violations')
 @pytest.mark.parametrize('failures',[1,5])
-def test_session_file_sharing_is_bounded_and_preserves_first_error(tmp_path,monkeypatch,failures):
+def test_session_file_sharing_is_bounded_and_preserves_first_error(tmp_path,monkeypatch,capsys,failures):
     import ctypes
     path=tmp_path/'session.json'
     errors=[]
@@ -78,6 +78,8 @@ def test_session_file_sharing_is_bounded_and_preserves_first_error(tmp_path,monk
         with pytest.raises(frozen.evidence.SessionReadRefused) as refused:
             frozen.evidence.read_session_file(path,reader)
         assert len(delays)==4 and refused.value.__cause__ is errors[0] and str(path) in str(refused.value)
+    diagnostic=json.loads(capsys.readouterr().err)
+    assert diagnostic['event']=='frozen-session-read-retry' and diagnostic['message']==str(errors[0])
 
 
 def _bank(root, candidate, target='tests/test_feature.py'):
