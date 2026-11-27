@@ -455,13 +455,48 @@ def test_historical_validation_uses_sealed_inventory_and_keeps_current_guard(tmp
     assert historical['candidate']==enrolled
 
 
+def _invalid_regression_commands(text):
+    # ADR-0041: the release reader owns admission and the baseline owner runs the tests.
+    import re
+    import shlex
+
+    fenced_or_inline = r"```[^\n]*\n(.*?)```|`([^`\n]+)`"
+    examples = [(block or span, bool(block)) for block, span in re.findall(fenced_or_inline, text, re.DOTALL)]
+    bare = r"^\s*(?:python[\w.]*|py(?:\.exe)?|pytest(?:\.exe)?|admit)\s+(?=\S*(?:-|[/\\]|\.py\b))"
+    examples.extend((line, True) for line in text.splitlines() if re.match(bare, line, re.IGNORECASE))
+    invalid = []
+    for snippet, standalone in examples:
+        for command in re.split(r"\n|&&|\|\||[;|]", snippet):
+            if not re.search(r"\b(?:admit|pytest|py\.test)\b", command, re.IGNORECASE):
+                continue
+            words = [word.strip("\"'").replace("\\", "/") for word in shlex.split(command, posix=False)]
+            program = words[0].rsplit("/", 1)[-1].lower().removesuffix(".exe")
+            python = re.fullmatch(r"py|python(?:3(?:\.\d+)?)?", program) is not None
+            if (program in ("pytest", "py.test") and (standalone or len(words) > 1)
+                    or python and ("-m", "pytest") in zip(words, words[1:])):
+                invalid.append(command.strip())
+            elif "admit" in words and (python or program == "admit" and len(words) > 1 or program.endswith(".py")):
+                script = next((word for word in words if word.endswith(".py")), "")
+                if (script.removeprefix("./") != "scripts/skill_admission_release.py"
+                        or words.index("admit") != words.index(script) + 1):
+                    invalid.append(command.strip())
+    return list(dict.fromkeys(invalid))
+
+
 def test_thin_regression_skill_has_one_fixed_owner_and_real_quality_validation():
     import subprocess
     root=Path(__file__).resolve().parents[2]
     package=root/'.agents/skills/run-skill-regression'
     text=(package/'SKILL.md').read_text(encoding='utf-8')
     assert 'scripts/skill_baseline.py' in text
-    assert 'admit --' not in text and 'pytest' not in text
+    assert _invalid_regression_commands(text) == []
+    assert _invalid_regression_commands("Install `pytest` as a dependency.") == []
+    official = "python -X utf8 -B scripts/skill_admission_release.py admit --resume-run example"
+    assert _invalid_regression_commands(f"`{official}`") == []
+    for wrong in ('python -B -m pytest scripts/tests', 'pytest scripts/tests', 'py.test scripts/tests',
+                  'python -B scripts/skill_baseline.py admit --resume-run example',
+                  'admit --resume-run example'):
+        assert _invalid_regression_commands(f'`{wrong}`') == [wrong]
     assert not list(package.rglob('*.py'))
     argv=[sys.executable,'-B','scripts/sc/validate_skill_quality.py','--repository-root','.',
         '--policy','scripts/sc/config/skill-authoring-standard.v1.json','--skill-root',

@@ -17,7 +17,52 @@ sys.path.insert(0, str(ROOT / "scripts"))
 if __name__ == "__main__":
     from skill_admission_release import require_admission
     try:
-        require_admission(ROOT, "vdd", sys.argv[1:])
+        # ADR-0041/0062: verify the released reader and recheck the caller's own runtime.
+        import hashlib
+        import os
+        import subprocess
+        reader = Path(r"C:\jpre25\isr932v4\scripts\skill_admission_release.py")
+        decision = {"status": "legacy"}
+        if os.name == "nt" and reader.exists():
+            if reader.resolve(strict=True) != reader or hashlib.sha256(reader.read_bytes()).hexdigest() != "227099e7667f25048c2c4f33f3c2c046723deb824b5987b0a9ed4f99292faba7":
+                raise ValueError("SKILL_ADMISSION:installed-reader-bytes-changed")
+            request = {"root": str(ROOT), "entry": str(Path(__file__).resolve()), "skill": "vdd", "argv": sys.argv[1:]}
+            env = os.environ.copy()
+            env.pop("PYTHONPATH", None)
+            response = subprocess.run([sys.executable, "-B", "-P", str(reader), "consume"],
+                                      input=json.dumps(request).encode("utf-8"), stdout=subprocess.PIPE,
+                                      cwd=reader.parent.parent, env=env, check=False)
+            decision = json.loads(response.stdout)
+            if response.returncode != 0:
+                raise ValueError(decision.get("reason", "SKILL_ADMISSION:installed-reader-refused"))
+        if decision["status"] == "legacy":
+            if os.name == "nt" and ROOT == Path(r"C:\jpre25\r"):
+                raise ValueError("SKILL_ADMISSION:registered-reader-required")
+            require_admission(ROOT, "vdd", sys.argv[1:])
+        elif decision["status"] == "admitted":
+            from skill_admission_release import selected_reader
+            caller = selected_reader()
+            scoped = decision.pop("runtime_binding", None)
+            if scoped is None:
+                caller.require_runtime_component(ROOT, "vdd", decision.pop("caller_runtime"))
+            else:
+                current = {
+                    "skill": "vdd", "run_id": decision["run_id"], "generation": decision["generation"],
+                    "root": str(ROOT), "target": decision["input_fingerprint"], "certificate": decision["certificate"],
+                    "core": caller.fingerprint(ROOT, "vdd")["sha256"],
+                    "runtime": caller.runtime_fingerprint(ROOT, "vdd")["sha256"],
+                    "contracts": caller.digest(caller.wire(caller._component_contract(ROOT, "vdd"))),
+                    "tools": caller.tool_versions(), "environment": caller._component_environment(),
+                }
+                if current != scoped:
+                    raise ValueError("SKILL_ADMISSION:initial-runtime-caller-binding-changed")
+        elif decision["status"] != "fixture":
+            raise ValueError("SKILL_ADMISSION:unknown-reader-result")
+        if sys.argv[1:] == ["--admission-receipt"]:
+            if decision["status"] != "admitted":
+                raise ValueError("SKILL_ADMISSION:current-full-certificate-required")
+            print(json.dumps(decision, sort_keys=True))
+            raise SystemExit(0)
     except (OSError, ValueError, KeyError, TypeError) as exc:
         print(json.dumps({"status": "blocked", "reason": str(exc), "authorizes": []}))
         raise SystemExit(1)
