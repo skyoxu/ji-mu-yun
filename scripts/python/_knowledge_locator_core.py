@@ -456,35 +456,59 @@ def _main_source_hashes(
     paths = [item.get("path") for item in snapshot["sources"] if isinstance(item, dict) and isinstance(item.get("path"), str)]
     if not paths:
         return {}
-    request_bytes = "".join(f"{current_commit}:{path}\n" for path in paths).encode("utf-8")
-    completed = subprocess.run(
-        ["git", "-C", str(repository_root), "cat-file", "--batch"],
-        input=request_bytes,
-        capture_output=True,
-        check=False,
-    )
-    if completed.returncode:
+    # ADR-0044: each independent query still hashes every actual source byte.
+    # Stream one bounded chunk at a time instead of buffering the entire source
+    # snapshot (over 100 MiB in real repositories) and then copying each blob.
+    # No result, source hash or process is shared across independent queries.
+    if any(any(char in path for char in ("\n", "\r", "\0")) for path in paths):
         return {}
-    output = completed.stdout
-    offset = 0
+    child = subprocess.Popen(
+        ["git", "-C", str(repository_root), "cat-file", "--batch"],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+    )
     hashes: dict[str, str] = {}
-    for path in paths:
-        newline = output.find(b"\n", offset)
-        if newline < 0:
+    try:
+        for path in paths:
+            child.stdin.write(f"{current_commit}:{path}\n".encode("utf-8"))
+            child.stdin.flush()
+            header = child.stdout.readline(512)
+            fields = header.rstrip(b"\n").split(b" ")
+            if (not header.endswith(b"\n") or len(fields) != 3
+                    or not re.fullmatch(rb"[0-9a-f]{40}", fields[0])
+                    or fields[1] != b"blob" or not fields[2].isdigit()):
+                return {}
+            remaining = int(fields[2])
+            digest = hashlib.sha256()
+            while remaining:
+                block = child.stdout.read(min(remaining, 65536))
+                if not block:
+                    return {}
+                digest.update(block)
+                remaining -= len(block)
+            if child.stdout.read(1) != b"\n":
+                return {}
+            hashes[path] = digest.hexdigest()
+        child.stdin.close()
+        if child.wait(timeout=10) or child.stdout.read(1):
             return {}
-        header = output[offset:newline].decode("ascii", errors="replace")
-        offset = newline + 1
-        parts = header.rsplit(" ", 2)
-        if len(parts) != 3 or parts[1] != "blob" or not parts[2].isdigit():
-            return {}
-        size = int(parts[2])
-        blob = output[offset : offset + size]
-        offset += size
-        if output[offset : offset + 1] != b"\n":
-            return {}
-        offset += 1
-        hashes[path] = hashlib.sha256(blob).hexdigest()
-    return hashes
+        return hashes
+    except (subprocess.TimeoutExpired, BrokenPipeError):
+        # ADR-0044: interrupted transport establishes no source freshness.
+        return {}
+    finally:
+        if child.poll() is None:
+            child.kill()
+        try:
+            child.wait(timeout=10)
+        finally:
+            try:
+                child.stdin.close()
+            except BrokenPipeError:
+                # A failed buffered flush still closes stdin. Preserve the
+                # failed source result and always release the read pipe too.
+                pass
+            finally:
+                child.stdout.close()
 
 
 def _policy_for(request: dict[str, Any], registry: dict[str, Any]) -> dict[str, Any] | None:
