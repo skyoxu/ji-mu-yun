@@ -18,7 +18,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
-from _knowledge_catalog_builder import build_layers, canonical_bytes, compatibility_catalog, prefixed_sha256, read_commit_blob, read_published_v3_plan
+from _knowledge_catalog_builder import CommittedBlobBatch, build_layers, canonical_bytes, compatibility_catalog, normalized_path, prefixed_sha256, read_commit_blob, read_published_v3_plan
 from _knowledge_locator_core import verify_current_publication
 from evaluate_knowledge_queries import evaluate
 
@@ -696,15 +696,27 @@ def _require_generation_compatible_with_main(
     ancestry = _git(repository_root, "merge-base", "--is-ancestor", generation_main, current_main)
     if ancestry.returncode:
         raise ValueError("lkg_main_commit_stale")
-    for item in snapshot.get("sources", []):
-        if not isinstance(item, dict) or not isinstance(item.get("path"), str):
-            raise ValueError("lkg_snapshot_binding_invalid")
-        blob = _main_blob(repository_root, current_main, Path(item["path"]))
-        if hashlib.sha256(blob).hexdigest() != item.get("sha256"):
-            raise ValueError(f"lkg_source_drift:{item['path']}")
-    for name, path in INPUT_PATHS.items():
-        if _main_blob(repository_root, current_main, path) != payloads[name]:
-            raise ValueError(f"lkg_input_drift:{path.as_posix()}")
+    # ADR-0044: reuse only one native Git transport for this inspection. Every
+    # requested source/input blob is still read and checked; no result cache
+    # survives the call, and the independent working-control check remains.
+    try:
+        with CommittedBlobBatch(repository_root, current_main) as blobs:
+            def read(path: Path) -> bytes:
+                try:
+                    return blobs.read(normalized_path(path.as_posix()))
+                except (subprocess.CalledProcessError, ValueError) as exc:
+                    raise ValueError(f"main_input_unavailable:{path.as_posix()}") from exc
+            for item in snapshot.get("sources", []):
+                if not isinstance(item, dict) or not isinstance(item.get("path"), str):
+                    raise ValueError("lkg_snapshot_binding_invalid")
+                blob = read(Path(item["path"]))
+                if hashlib.sha256(blob).hexdigest() != item.get("sha256"):
+                    raise ValueError(f"lkg_source_drift:{item['path']}")
+            for name, path in INPUT_PATHS.items():
+                if read(path) != payloads[name]:
+                    raise ValueError(f"lkg_input_drift:{path.as_posix()}")
+    except subprocess.SubprocessError as exc:
+        raise ValueError("main_input_unavailable:batch") from exc
     _require_main_controls(repository_root, current_main)
 
 
