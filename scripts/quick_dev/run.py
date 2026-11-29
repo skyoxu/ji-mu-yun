@@ -16,10 +16,10 @@ if __name__ == "__main__":
         import hashlib
         import os
         import subprocess
-        reader = Path(r"C:\jpre25\isr932v4\scripts\skill_admission_release.py")
+        reader = Path(r"C:\jpre25\cv933-q1\scripts\skill_admission_release.py")
         decision = {"status": "legacy"}
         if os.name == "nt" and reader.exists():
-            if reader.resolve(strict=True) != reader or hashlib.sha256(reader.read_bytes()).hexdigest() != "227099e7667f25048c2c4f33f3c2c046723deb824b5987b0a9ed4f99292faba7":
+            if reader.resolve(strict=True) != reader or hashlib.sha256(reader.read_bytes()).hexdigest() != "19b35ba464f7252302aa06e0fe351d70b10e47a36fd9850d63583ff9642551f8":
                 raise ValueError("SKILL_ADMISSION:installed-reader-bytes-changed")
             request = {"root": str(ROOT), "entry": str(Path(__file__).resolve()), "skill": "quick-dev", "argv": sys.argv[1:]}
             env = os.environ.copy()

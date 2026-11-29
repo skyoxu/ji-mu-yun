@@ -1,0 +1,7 @@
+interface:
+  display_name: "影响面分组修复"
+  short_description: "全量结算后按影响面修复、定向验证，并依授权重新取得准入"
+  default_prompt: "使用 $impact-scoped-repair 核对当期测试终态、在途数和问题清单，确认需要下一轮后分组修复，逐组读回正式回执。要求准入时继续到独立检查和两个正常入口均认可同一证书。"
+
+policy:
+  allow_implicit_invocation: false

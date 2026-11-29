@@ -273,25 +273,16 @@ def _cli_call(root, out, value, began, ended):
 
 
 def _cli_predecessor(root, out, prompt, output, started, returned, request, profile, revision):
-    from workflow_unit_budget import identity, worker_input
+    from scripts.vdd.planning_budget_evidence import find_vdd_worker_run
 
-    directory = root / 'logs/workflow-unit-budgets/vdd' / identity(str(out))
-    key = identity([str(out), 'worker', started['stage'], worker_input(prompt, output.name)])
-    label = 'VDD worker ' + started['stage']
-    matches = []
-    for events in sorted(directory.glob('*.events.jsonl')):
-        rows = list(_rows(_file(root, events), 16 * 1024 * 1024))
-        for begin in rows:
-            if (begin.get('event') != 'start' or begin.get('key') != key
-                    or begin.get('label') != label or begin.get('container') is not False):
-                continue
-            ends = [r for r in rows if r.get('event') == 'end' and r.get('call') == begin.get('call')]
-            if (len(ends) == 1 and abs(ends[0]['at'] - begin['at'] - returned['elapsed_seconds']) < 0.1):
-                matches.append(events)
-    if len(matches) != 1:
+    match = find_vdd_worker_run(
+        root, out, prompt=prompt, output_name=output.name, stage=started['stage'],
+        elapsed_seconds=returned['elapsed_seconds'],
+        read_rows=lambda events: _rows(_file(root, events), 16 * 1024 * 1024),
+    )
+    if match is None:
         _reject('original_cli_run_ambiguous_or_missing')
-    events = matches[0]
-    receipt = events.with_name(events.name.removesuffix('.events.jsonl') + '.json')
+    events, receipt, key = match
     run = _json(root, receipt)
     argv = run.get('argv')
     if (run.get('schema') != 'workflow.unit-budget-run.v1' or run.get('authorizes') != []

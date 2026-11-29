@@ -36,7 +36,7 @@ def fixture(root):
                     ignore=shutil.ignore_patterns('tests', '__pycache__'))
     shutil.copytree(REPO / 'scripts/quick_dev', root / 'scripts/quick_dev',
                     ignore=shutil.ignore_patterns('__pycache__'))
-    for name in ('vdd/compile_plan.py', 'workflow_unit_budget.py',
+    for name in ('vdd/compile_plan.py', 'vdd/planning_budget_evidence.py', 'workflow_unit_budget.py',
                  'sc/_llm_backend.py', 'sc/model_config.py', 'sc/host_session.py'):
         target = root / 'scripts' / name
         target.parent.mkdir(parents=True, exist_ok=True)

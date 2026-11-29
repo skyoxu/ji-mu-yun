@@ -42,7 +42,7 @@
           "function": "_reusable_prior_v1_cache",
           "line": 598,
           "path": ".agents/skills/vdd-execution-plan/scripts/semantic_compiler.py",
-          "sha256": "ee22133f420d7253eb65e3f732317602014e3a049b3aef42b5aa0309e58f6087"
+          "sha256": "0b21da9db58d3df9898c0328d5969b8be0a15d645cd11c263edac16f6373a5af"
         },
         {
           "function": "content_identity",
@@ -132,7 +132,7 @@
           "function": "_v3_cache_requires_contract_refresh",
           "line": 653,
           "path": ".agents/skills/vdd-execution-plan/scripts/semantic_compiler.py",
-          "sha256": "ee22133f420d7253eb65e3f732317602014e3a049b3aef42b5aa0309e58f6087"
+          "sha256": "0b21da9db58d3df9898c0328d5969b8be0a15d645cd11c263edac16f6373a5af"
         }
       ],
       "intent": "Retain valid per-obligation contracts across changed groups and repair only invalid contracts.",
@@ -397,7 +397,7 @@
           "function": "inspect_candidate",
           "line": 12,
           "path": ".agents/skills/vdd-execution-plan/scripts/execution_preflight.py",
-          "sha256": "f96f60e5112f77a6b7d446a259b0d3c07f7e179b081c865d06b7a7e36b300aaa"
+          "sha256": "83c2381233ec2f124399cce8961a125067e7678046758ed088523e3f88f1ea67"
         },
         {
           "function": "normative_invoke_worker",
@@ -556,7 +556,7 @@
           "function": "project_slice_dependencies",
           "line": 1200,
           "path": ".agents/skills/vdd-execution-plan/scripts/semantic_compiler.py",
-          "sha256": "ee22133f420d7253eb65e3f732317602014e3a049b3aef42b5aa0309e58f6087"
+          "sha256": "0b21da9db58d3df9898c0328d5969b8be0a15d645cd11c263edac16f6373a5af"
         },
         {
           "function": "_compatible",
@@ -667,9 +667,15 @@
         },
         {
           "function": "reference",
-          "line": 272,
+          "line": 516,
           "path": ".agents/skills/vdd-execution-plan/scripts/planning_observation_resume.py",
-          "sha256": "4dcbbd28d35e2ea4a6d0adf20f186cdfea2fd4e429f843eef17a36d58ecbc501"
+          "sha256": "ec906b95d83922021be1b38a355568c39003ab2dd859f555d5db88ac85911984"
+        },
+        {
+          "function": "find_vdd_worker_run",
+          "line": 8,
+          "path": "scripts/vdd/planning_budget_evidence.py",
+          "sha256": "9ff4a8503c997b011ddbec116df66539a14c60b6c0d2e58651fe3f1b73ca353f"
         },
         {
           "function": "validate_hints",
@@ -1848,7 +1854,7 @@
         },
         {
           "path": ".agents/skills/vdd-execution-plan/scripts/semantic_v3_contract_repair.py",
-          "sha256": "8e1385adf7e282253e8416fa3a8e353cd2970911a325e9f5bb0439fd15165e74"
+          "sha256": "9655031cb7538c26a689523909fbecc12e399210102621569c765f99c7d95178"
         }
       ],
       "intent": "Preserve source obligations, acceptance/assertion and failure-intent IDs, complete recall, independent V4 judgments and bounded successor repair; clarification is not implementation authority.",
@@ -3368,7 +3374,7 @@
         },
         {
           "path": ".agents/skills/vdd-execution-plan/scripts/planning_observation_resume.py",
-          "sha256": "4dcbbd28d35e2ea4a6d0adf20f186cdfea2fd4e429f843eef17a36d58ecbc501"
+          "sha256": "ec906b95d83922021be1b38a355568c39003ab2dd859f555d5db88ac85911984"
         },
         {
           "path": ".agents/skills/vdd-execution-plan/scripts/semantic_v1_classification_repair.py",
@@ -3466,7 +3472,7 @@
         },
         {
           "path": "scripts/vdd/compile_plan.py",
-          "sha256": "3ef02d3049ba6b177154e73fec9b38f1444d5d612146efa40e057fa954b9c6fa"
+          "sha256": "2460c6343ec2dd318403529182e165f8501c6e5b44131d370c5d00bc39089d53"
         },
         {
           "path": ".agents/skills/quick-dev-tdd-adapter/tools/coverage_predicates.py",

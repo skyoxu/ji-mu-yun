@@ -674,6 +674,7 @@ def test_public_cli_reference_preserves_closed_episode_and_original_predecessor(
     ('failed-return', 'native_call_not_returned'),
     ('changed-cache', 'native_cache_binding'),
     ('wrong-run', 'original_cli_run_binding'),
+    ('unpaired-supervisor-run', 'original_cli_run_ambiguous_or_missing'),
     ('no-frozen-revision', 'frozen_v1_predecessor_revision_required'),
     ('changed-state', 'frozen_v1_predecessor_content_changed'),
     ('changed-index', 'frozen_v1_predecessor_content_changed'),
@@ -691,6 +692,10 @@ def test_cli_reference_rejects_broken_original_binding(cli_delivery, defect, rea
         cache.write_text('{}', encoding='utf-8')
     elif defect == 'wrong-run':
         receipt.write_text(receipt.read_text().replace('requirements.md', 'another.md'), encoding='utf-8')
+    elif defect == 'unpaired-supervisor-run':
+        events = receipt.with_suffix('.events.jsonl')
+        start = events.read_text(encoding='utf-8').splitlines()[0]
+        events.write_text(start + '\n', encoding='utf-8')
     elif defect.startswith('changed-'):
         target = predecessor / ({
             'changed-state': 'compiler-state', 'changed-index': 'source-index',
