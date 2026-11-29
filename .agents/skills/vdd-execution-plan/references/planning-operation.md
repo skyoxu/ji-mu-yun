@@ -133,6 +133,22 @@ none is synthesized. Existing V1 receipt/replay rules are unchanged. Current
 native schema/domain/source checks still apply, and this observation witness
 never adopts a cached V3 candidate or replaces any normal compiler gate.
 
+For a Codex CLI delivery, pass the original `rollout-*.jsonl` from the local
+Codex sessions directory to the same flag. The native exec turn must match a
+unique same-target CLI worker start and successful return, the exact-key chunk
+cache and output, and the original supervisor run. The current frozen source
+index and Phase scope must agree. The historical answer demonstrates delivery;
+normal compilation still rechecks candidate scope and semantics independently.
+If that supervisor run selected a V1 predecessor plan, provide
+`--resume-v1-predecessor-revision <full-commit>` to name a pre-existing frozen
+publication in the original predecessor's Git repository. The old supervisor
+record identifies the selected directory; it does not certify that directory's
+then-current bytes. The revision must precede the observed native call. Current
+state, source index, obligations and V4 recall (including the recall binding if
+present) must match their Git blobs byte for byte. The existing plan-ready and
+V4 recall validations consume those checked bytes. An uncommitted or changed
+predecessor is rejected, as are alternate predecessor flags.
+
 The exact adapter producer row and its original UTF-8 charge must match the
 observation in the returned request. Current canonical publication, policy,
 projection, configuration and the entire original located/read set are rechecked,

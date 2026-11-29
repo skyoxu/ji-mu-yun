@@ -208,7 +208,9 @@ def main() -> int:
                         help="Pause normally after V3, V3A and execution preflight; never enter V4")
     parser.add_argument("--resume-from", choices=("first-failed-stage",), default=None)
     parser.add_argument("--resume-planning-observation-from", type=Path,
-                        help="Reference an already returned native group-chunk planning observation on normal resume")
+                        help="Reference a returned host request.json or original Codex CLI rollout JSONL on normal resume")
+    parser.add_argument("--resume-v1-predecessor-revision",
+                        help="Full pre-existing Git commit for the V1 plan selected in the original CLI run")
     parser.add_argument("--resume-worker-session", type=Path,
                         help="Explicit original caller-session transcript for validated legacy V1 cache replay")
     parser.add_argument(
@@ -268,6 +270,9 @@ def _run(args, parser, scope):
             args.published_v1_gap_extension,args.published_v1_replacement,args.published_v1_split,
             args.resume_worker_session,args.stop_after))):
         parser.error('V1 classification repair requires same-target unpublished ordinary resume and checked observation reference')
+    if args.resume_v1_predecessor_revision and (not args.resume_planning_observation_from
+            or args.resume_planning_observation_from.suffix != '.jsonl' or args.v1_classification_repair):
+        parser.error("--resume-v1-predecessor-revision requires native CLI planning-observation resume")
     if args.resume_planning_observation_from and (not args.resume_from or any((
             args.worker_cache, args.recommendation_only, args.admission_only,
             args.repair_published_v3_from, args.repair_quick_dev_handoff_from,
@@ -550,7 +555,8 @@ def _run(args, parser, scope):
             if args.resume_planning_observation_from:
                 from planning_observation_resume import reference
                 prepared_query, planning_decision_context = reference(root=ROOT, out_dir=args.out_dir,
-                    origin=args.resume_planning_observation_from, request=planning_request)
+                    origin=args.resume_planning_observation_from, request=planning_request, profile=args.profile,
+                    predecessor_revision=args.resume_v1_predecessor_revision)
             else:
                 prepared_query = adapter.prepare_consumption(planning_request, ROOT)
             if prepared_query["status"] == "blocked":

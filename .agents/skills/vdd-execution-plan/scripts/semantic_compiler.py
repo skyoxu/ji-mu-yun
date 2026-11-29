@@ -361,9 +361,24 @@ def configure_v1_reuse_predecessor_text_hashes(values: Mapping[str, str]) -> Non
     _v1_reuse_predecessor_text_hashes = dict(values)
 
 
-def published_recall_path(plan_dir: Path) -> Path:
+_MISSING_PUBLISHED_JSON = object()
+
+
+def _read_published_json(path, *, optional=False):
+    path = _artifact_io_path(path)
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        if optional and not path.is_symlink():
+            return _MISSING_PUBLISHED_JSON
+        raise
+
+
+def published_recall_path(plan_dir: Path, *, read_json=None) -> Path:
     """ADR-0041: resolve final V4 by the published plan, never by latest-file scans."""
-    state = json.loads((_artifact_io_path(plan_dir / "compiler-state.v1.json")).read_text(encoding="utf-8"))
+    if read_json is None:
+        read_json = _read_published_json
+    state = read_json(plan_dir / "compiler-state.v1.json")
     plan_hash = state.get("semantic_plan_sha256")
     if plan_hash is None:
         # Older explicit V1 predecessors use the canonical witness only.
@@ -371,25 +386,33 @@ def published_recall_path(plan_dir: Path) -> Path:
     if not isinstance(plan_hash, str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", plan_hash):
         raise ValueError("published recall plan identity invalid")
     binding_path = plan_dir / ".compiler-attempts" / f"v4-published-recall-{plan_hash[7:]}.json"
-    if not _artifact_io_path(binding_path).exists():
+    try:
+        binding = read_json(binding_path, optional=True)
+    except (UnicodeError, json.JSONDecodeError) as exc:
+        raise ValueError("published recall binding is not valid JSON") from exc
+    if binding is _MISSING_PUBLISHED_JSON:
         return plan_dir / "atomic-recall-alignment.v1.json"
-    binding = json.loads(_artifact_io_path(binding_path).read_text(encoding="utf-8"))
-    obligations = json.loads((_artifact_io_path(plan_dir / "obligations.v1.json")).read_text(encoding="utf-8"))
-    source = json.loads((_artifact_io_path(plan_dir / "source-index.v1.json")).read_text(encoding="utf-8"))
+    if not isinstance(binding, Mapping):
+        raise ValueError("published recall binding must be a JSON object")
+    obligations = read_json(plan_dir / "obligations.v1.json")
+    source = read_json(plan_dir / "source-index.v1.json")
     if (binding.get("semantic_plan_sha256") != plan_hash
             or binding.get("obligations_sha256") != sha256_value(obligations)
             or binding.get("source_index_sha256") != source.get("sha256")):
         raise ValueError("published recall binding stale")
-    alignment = binding["alignment"]
+    alignment = binding.get("alignment")
+    if (not isinstance(alignment, Mapping) or not isinstance(alignment.get("path"), str)
+            or not isinstance(alignment.get("sha256"), str)):
+        raise ValueError("published recall binding alignment is invalid")
     path = (plan_dir / safe_relative(alignment["path"])).resolve()
     path.relative_to(plan_dir.resolve())
-    recall = json.loads(_artifact_io_path(path).read_text(encoding="utf-8"))
+    recall = read_json(path)
     if sha256_value(recall) != alignment["sha256"]:
         raise ValueError("published recall alignment stale")
     return path
 
 
-def configure_v1_reuse_predecessor_plan(plan_dir: Path) -> None:
+def configure_v1_reuse_predecessor_plan(plan_dir: Path, *, read_json=None) -> None:
     """Load one explicitly selected, independently successful V1 predecessor.
 
     Raw worker caches are an optimization only: older versions did not bind every
@@ -399,16 +422,14 @@ def configure_v1_reuse_predecessor_plan(plan_dir: Path) -> None:
     turn incidental history into authority.
     """
     global _v1_reuse_predecessor_plan
-    required = {
-        "state": plan_dir / "compiler-state.v1.json",
-        "recall": published_recall_path(plan_dir),
-        "source": plan_dir / "source-index.v1.json",
-        "obligations": plan_dir / "obligations.v1.json",
-    }
+    if read_json is None:
+        read_json = _read_published_json
     try:
         values = {
-            name: json.loads(_artifact_io_path(path).read_text(encoding="utf-8"))
-            for name, path in required.items()
+            "state": read_json(plan_dir / "compiler-state.v1.json"),
+            "recall": read_json(published_recall_path(plan_dir, read_json=read_json)),
+            "source": read_json(plan_dir / "source-index.v1.json"),
+            "obligations": read_json(plan_dir / "obligations.v1.json"),
         }
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise ValueError("V1 reuse predecessor bundle is unreadable") from exc

@@ -276,6 +276,16 @@ class CandidateRepairTests(unittest.TestCase):
         self.assertEqual(raw['slice_hints'][0]['obligation_ids'], ['O-1'])
         self.assertEqual(raw['slice_hints'][0]['production_owners'], ['src/owner.py'])
 
+        successor = deepcopy(bundle)
+        snapshots = successor['slices'][0]['execution_snapshot_paths']
+        snapshots[:] = ['config/bindings.json', *snapshots]
+        binding = {'path': 'config/bindings.json', 'inputs': []}
+        with mock.patch('task_bindings.description', return_value=binding):
+            repair.check_unaffected_published_semantics(bundle, successor, set())
+            snapshots.append('unbound.json')
+            with self.assertRaisesRegex(ValueError, 'unselected execution-hint drift'):
+                repair.check_unaffected_published_semantics(bundle, successor, set())
+
     def test_published_v3_reuse_bypasses_only_v3_worker(self):
         raw = {'acceptances': [], 'failure_intents': [], 'slice_hints': []}
         with mock.patch.object(repair.group.sc, 'invoke_worker', return_value={'v4': 'fresh'}) as worker:

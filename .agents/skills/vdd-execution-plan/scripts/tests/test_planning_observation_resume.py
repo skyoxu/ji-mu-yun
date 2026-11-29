@@ -4,6 +4,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -171,7 +172,7 @@ def delivered(published_vdd_base, tmp_path, monkeypatch, request):
     return root, expected, origin, prepared
 
 
-def run_public(delivered, *, reuse=True, options=(), session_name=None, out_dir=None):
+def run_public(delivered, *, reuse=True, options=(), session_name=None, out_dir=None, worker_outputs=None):
     root, expected, origin, _ = delivered
     session = root / 'logs' / (session_name or ('resume' if reuse else 'default'))
     host.initialize(root, session, 'deterministic-semantic-actor')
@@ -197,6 +198,8 @@ def run_public(delivered, *, reuse=True, options=(), session_name=None, out_dir=
                 value, _ = json.JSONDecoder().raw_decode(prompt.split('\n\nINPUT:\n', 1)[1])
                 seen.append((prompt, value))
                 name = Path(request['output_path']).name
+                if worker_outputs is not None:
+                    worker_outputs.append(name)
                 if name.startswith('v1-classification-review-'):
                     answer = expected['classification-review']
                 elif name.startswith('v1-'):
@@ -494,3 +497,233 @@ def test_reference_fixture_reads_its_own_published_generation(published_vdd_base
     assert origin.is_file() and json.loads((origin.parent / 'result.json').read_text())['status'] == 'returned'
     assert prepared['query_result']['read_set']
     assert prepared['query_result']['outcome'] == 'degraded'
+
+
+def _freeze_predecessor(repo, predecessor):
+    subprocess.run(['git', '-c', 'core.autocrlf=false', 'add', '--', str(predecessor)], cwd=repo, check=True)
+    env = dict(os.environ, GIT_AUTHOR_DATE='2026-11-28T19:00:00Z', GIT_COMMITTER_DATE='2026-11-28T19:00:00Z')
+    subprocess.run(['git', '-c', 'user.name=VDD Fixture', '-c', 'user.email=vdd-fixture@example.invalid',
+                    'commit', '-qm', 'Freeze the original predecessor'], cwd=repo, env=env, check=True)
+    return subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=repo, text=True).strip()
+
+
+@pytest.mark.parametrize('reader', ['regular', 'frozen'])
+@pytest.mark.parametrize('binding', ['missing', 'null', 'invalid-json', 'valid'])
+def test_published_recall_fallback_requires_missing_binding(tmp_path, reader, binding):
+    import planning_observation_resume as resume
+
+    repo = tmp_path / 'original'
+    plan = repo / 'plan'
+    attempt = plan / '.compiler-attempts'
+    attempt.mkdir(parents=True)
+    plan_hash = sc.sha256_value({'plan': 'fixture'})
+    source = {'sha256': sc.sha256_value({'source': 'fixture'})}
+    obligations = []
+    legacy = plan / 'atomic-recall-alignment.v1.json'
+    selected = attempt / 'bound-recall.json'
+    selected_value = {'valid': True, 'worker': {'supported_obligation_ids': ['O-BOUND']}}
+    for file, value in ((plan / 'compiler-state.v1.json', {'semantic_plan_sha256': plan_hash}),
+                        (plan / 'source-index.v1.json', source), (plan / 'obligations.v1.json', obligations),
+                        (legacy, {'valid': True}), (selected, selected_value)):
+        file.write_text(json.dumps(value), encoding='utf-8')
+    selector = attempt / f'v4-published-recall-{plan_hash[7:]}.json'
+    if binding == 'null':
+        selector.write_text('null', encoding='utf-8')
+    elif binding == 'invalid-json':
+        selector.write_text('{', encoding='utf-8')
+    elif binding == 'valid':
+        selector.write_text(json.dumps({
+            'semantic_plan_sha256': plan_hash, 'source_index_sha256': source['sha256'],
+            'obligations_sha256': sc.sha256_value(obligations),
+            'alignment': {'path': selected.relative_to(plan).as_posix(), 'sha256': sc.sha256_value(selected_value)},
+        }), encoding='utf-8')
+
+    read_json = None
+    if reader == 'frozen':
+        subprocess.run(['git', 'init', '-q'], cwd=repo, check=True)
+        revision = _freeze_predecessor(repo, plan)
+        read_json = resume._frozen_v1_reader(plan, revision, '2026-11-29T03:00:00Z')
+    if binding in {'null', 'invalid-json'}:
+        reason = 'must be a JSON object' if binding == 'null' else 'is not valid JSON'
+        with pytest.raises(ValueError, match='published recall binding ' + reason):
+            sc.published_recall_path(plan, read_json=read_json)
+    else:
+        expected = legacy if binding == 'missing' else selected
+        assert sc.published_recall_path(plan, read_json=read_json) == expected.resolve()
+
+
+@pytest.fixture
+def cli_delivery(delivered, tmp_path, monkeypatch):
+    """Same native evidence layout on an isolated root with a deterministic answer."""
+    from workflow_unit_budget import identity, worker_input
+
+    root, expected, origin, prepared = delivered
+    out = root / 'execution-plans/plan'
+    request = json.loads(origin.read_text(encoding='utf-8'))
+    answer_path = Path(request['output_path'])
+    wire_answer = json.loads(answer_path.read_text(encoding='utf-8'))
+    if (root / 'scope.json').exists():
+        import semantic_phase_source_scope as phase
+
+        frozen_payload = json.JSONDecoder().raw_decode(request['prompt'].split('\n\nINPUT:\n', 1)[1])[0]
+        refs = group._obligation_refs(frozen_payload)
+        expected['v3'] = group._project_current_output(wire_answer, refs)
+        contract = next(iter(wire_answer['obligation_contracts'].values()))
+        protected_read = 'PhaseA.Platform/PhaseA.Platform.csproj'
+        contract['slice_hint']['forbidden_paths'].append(protected_read)
+        selected = phase.load(root, root / 'requirements.md', root / 'scope.json')
+        with phase.session(root, selected):
+            projected = group._project_current_output(wire_answer, refs)
+            with pytest.raises(ValueError, match='final forbidden read: ' + re.escape(protected_read)):
+                phase.validate_hints(root, projected['slice_hints'])
+        answer_path.write_text(json.dumps(wire_answer), encoding='utf-8')
+        # Exercise the native inline-repair route after a valid fresh V3
+        # response, so the final guard sees a real conflicting protected read.
+        correction = {'schema': 'vdd.v3-candidate-repair.v1', 'authorizes': [],
+                      'requirements_sha256': 'sha256:' + hashlib.sha256(
+                          (root / 'requirements.md').read_bytes()).hexdigest(),
+                      'obligation_contracts': wire_answer['obligation_contracts']}
+        (root / 'logs/forbidden-read-repair.json').write_text(json.dumps(correction), encoding='utf-8')
+    answer = json.dumps(wire_answer)
+    header, raw = request['prompt'].split('\n\nINPUT:\n', 1)
+    payload = json.JSONDecoder().raw_decode(raw)[0]
+    old_cache = next((out / '.compiler-cache').glob('*-chunk-01-*.json'))
+    index = sc.build_source_index(root, root / 'requirements.md', [])
+    payload['input']['frozen_source_index_sha256'] = index['sha256']
+    prompt = header + '\n\nINPUT:\n' + json.dumps(payload)
+    new_cache = old_cache.with_name(sc._worker_cache_key(group._GROUP_STAGE + '-chunk-01', payload))
+    new_cache.write_text(answer, encoding='utf-8')
+    progress = out / '.compiler-work/compiler-progress.jsonl'
+    progress_rows = [json.loads(line) for line in progress.read_text(encoding='utf-8').splitlines()]
+    started, returned = [row for row in progress_rows if row['event'].startswith('worker-')]
+    started.update(backend='codex-cli', timestamp='2026-11-29T03:00:00Z')
+    returned.update(timestamp='2026-11-29T03:00:09Z', elapsed_seconds=9.0)
+
+    def jsonl(path, rows):
+        path.write_text(''.join(json.dumps(row) + '\n' for row in rows), encoding='utf-8')
+
+    jsonl(progress, progress_rows)
+    codex_home = tmp_path / 'codex'
+    monkeypatch.setenv('CODEX_HOME', str(codex_home))
+    sessions = codex_home / 'sessions'
+    sessions.mkdir(parents=True)
+    session_id = '00000000-0000-4000-8000-000000000001'
+    rollout = sessions / f'rollout-2026-11-29T03-00-01-{session_id}.jsonl'
+
+    def entry(second, kind, **fields):
+        return {'timestamp': f'2026-11-29T03:00:0{second}Z', 'type': kind, 'payload': fields}
+
+    jsonl(rollout, [
+        entry(1, 'session_meta', source='exec', id=session_id, cwd=str(root)),
+        entry(2, 'event_msg', type='task_started', turn_id='turn'),
+        entry(3, 'response_item', type='message', role='user', content=[{'type':'input_text','text':prompt}]),
+        entry(7, 'response_item', type='message', role='assistant', phase='final_answer',
+              content=[{'type':'output_text','text':answer}]),
+        entry(8, 'event_msg', type='task_complete', turn_id='turn', last_agent_message=answer),
+    ])
+    predecessor_repo = tmp_path / 'original'
+    predecessor = predecessor_repo / 'execution-plans/pinned-predecessor'
+    predecessor.mkdir(parents=True)
+    subprocess.run(['git', 'init', '-q'], cwd=predecessor_repo, check=True)
+    obligations = payload['input']['obligations']
+    for name, value in {
+        'compiler-state': {'state':'plan-ready', 'semantic_plan_sha256': sc.sha256_value({'plan':'predecessor'})},
+        'source-index': index,
+        'obligations': obligations,
+        'atomic-recall-alignment': {'valid':True, 'worker': {
+            'supported_obligation_ids': [o['obligation_id'] for o in obligations]}},
+    }.items():
+        (predecessor / (name + '.v1.json')).write_text(json.dumps(value), encoding='utf-8')
+    revision = _freeze_predecessor(predecessor_repo, predecessor)
+    budget = root / 'logs/workflow-unit-budgets/vdd' / identity(str(out))
+    budget.mkdir(parents=True)
+    key = identity([str(out), 'worker', started['stage'], worker_input(prompt, answer_path.name)])
+    jsonl(budget / 'first.events.jsonl', [
+        {'event':'start','at':10,'call':'unit','key':key,'label':'VDD worker ' + started['stage'],'container':False},
+        {'event':'end','at':19,'call':'unit'},
+    ])
+    receipt = budget / 'first.json'
+    receipt.write_text(json.dumps({'schema':'workflow.unit-budget-run.v1','authorizes':[],
+        'argv':[sys.executable,'-B','scripts/vdd/compile_plan.py','--requirements','requirements.md',
+                '--out-dir',str(out),'--v1-reuse-from-plan',str(predecessor)],
+        'spent': {key:9}}), encoding='utf-8')
+    return (root, expected, rollout, prepared), predecessor, progress, new_cache, receipt, revision
+
+
+def test_public_cli_reference_preserves_closed_episode_and_original_predecessor(cli_delivery):
+    delivered, predecessor, _, _, _, revision = cli_delivery
+    root, _, _, _ = delivered
+    record = root / 'execution-plans/plan/execution-record.md'
+    original_rows = [row for row in record.read_bytes().splitlines() if row.startswith(b'<!-- planning-query.v1 ')]
+    outputs = []
+    code, result, seen, stderr, _ = run_public(
+        delivered, options=['--stop-after', 'v3', '--resume-v1-predecessor-revision', revision],
+        worker_outputs=outputs)
+    assert code == 0 and result['status'] == 'paused', (result, stderr)
+    assert seen and all('query_result' not in item['planning_source_observations'] for _, item in seen)
+    assert any(name.startswith('v3') for name in outputs)
+    assert not any(name.startswith('v1-') for name in outputs), outputs
+    reference = result['planning_observation_reuse']
+    assert reference['episode_closed'] and reference['native_delivery']['supervisor_run']['path'].endswith('/first.json')
+    assert reference['native_delivery']['v1_predecessor_revision'] == revision
+    assert str(predecessor) not in json.dumps(reference)
+    assert [row for row in record.read_bytes().splitlines() if row.startswith(b'<!-- planning-query.v1 ')] == original_rows
+
+
+@pytest.mark.parametrize('defect, reason', [
+    ('failed-return', 'native_call_not_returned'),
+    ('changed-cache', 'native_cache_binding'),
+    ('wrong-run', 'original_cli_run_binding'),
+    ('no-frozen-revision', 'frozen_v1_predecessor_revision_required'),
+    ('changed-state', 'frozen_v1_predecessor_content_changed'),
+    ('changed-index', 'frozen_v1_predecessor_content_changed'),
+    ('changed-obligations', 'frozen_v1_predecessor_content_changed'),
+    ('changed-recall', 'frozen_v1_predecessor_content_changed'),
+])
+def test_cli_reference_rejects_broken_original_binding(cli_delivery, defect, reason):
+    delivered, predecessor, progress, cache, receipt, revision = cli_delivery
+    root, _, _, _ = delivered
+    record = root / 'execution-plans/plan/execution-record.md'
+    before = record.read_bytes()
+    if defect == 'failed-return':
+        progress.write_text(progress.read_text().replace('"exit_code": 0', '"exit_code": 1'), encoding='utf-8')
+    elif defect == 'changed-cache':
+        cache.write_text('{}', encoding='utf-8')
+    elif defect == 'wrong-run':
+        receipt.write_text(receipt.read_text().replace('requirements.md', 'another.md'), encoding='utf-8')
+    elif defect.startswith('changed-'):
+        target = predecessor / ({
+            'changed-state': 'compiler-state', 'changed-index': 'source-index',
+            'changed-obligations': 'obligations', 'changed-recall': 'atomic-recall-alignment',
+        }[defect] + '.v1.json')
+        # A valid JSON file with identical semantics still has different frozen bytes.
+        with target.open('a', encoding='utf-8') as stream:
+            stream.write(' ')
+    options = [] if defect == 'no-frozen-revision' else ['--resume-v1-predecessor-revision', revision]
+    code, result, seen, stderr, _ = run_public(delivered, options=options)
+    assert code == 1 and result['status'] == 'repair-vdd', (result, stderr)
+    assert reason in result['reason'] and not seen
+    assert record.read_bytes() == before
+
+
+@pytest.mark.parametrize('delivered', ['phase'], indirect=True)
+def test_cli_reference_keeps_current_v3_scope_rejection(cli_delivery):
+    delivered, _, _, _, _, revision = cli_delivery
+    root, _, _, _ = delivered
+    out = root / 'execution-plans/plan'
+    record = out / 'execution-record.md'
+    query_rows = [line for line in record.read_bytes().splitlines() if line.startswith(b'<!-- planning-query.v1 ')]
+    outputs = []
+    code, result, seen, stderr, _ = run_public(delivered, options=[
+        '--resume-v1-predecessor-revision', revision, '--source-scope', str(root / 'scope.json'),
+        '--v3-contract-repair', str(root / 'logs/forbidden-read-repair.json')],
+        worker_outputs=outputs)
+    assert code == 1 and result['status'] == 'repair-vdd', (result, stderr)
+    assert result['planning_observation_reuse']['episode_closed']
+    assert any(name.startswith('v3') for name in outputs), (outputs, result)
+    assert not any(name.startswith('v1-') for name in outputs), outputs
+    assert all('query_result' not in item['planning_source_observations'] for _, item in seen)
+    assert result['reason'] == 'source-scope: final forbidden read: PhaseA.Platform/PhaseA.Platform.csproj', result
+    assert list((out / '.compiler-work/candidate-repairs').glob('*.json'))
+    assert not (out / 'semantic-plan-bundle.v1.json').exists()
+    assert [line for line in record.read_bytes().splitlines() if line.startswith(b'<!-- planning-query.v1 ')] == query_rows

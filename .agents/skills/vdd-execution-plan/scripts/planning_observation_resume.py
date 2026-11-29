@@ -4,10 +4,13 @@ This is deliberately limited to native group-repair chunks. It neither replays
 semantic candidates nor queries/delivers advice, and never updates the episode.
 """
 from copy import deepcopy
+from datetime import datetime
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
+import subprocess
 
 import semantic_compiler as sc
 from semantic_resume_cache import _digest_request
@@ -64,6 +67,42 @@ def _relative(root, path):
     return path.relative_to(root).as_posix()
 
 
+def _advice(prompt):
+    if '\n\nINPUT:\n' not in prompt:
+        _reject('native_input_missing')
+    header, raw = prompt.split('\n\nINPUT:\n', 1)
+    payload, end = json.JSONDecoder().raw_decode(raw)
+    tail = raw[end:]
+    if tail.strip() and not tail.startswith('\n\nORACLE UNIQUENESS CONSTRAINT:'):
+        _reject('unsupported_native_suffix')
+    if not isinstance(payload, dict) or not isinstance(payload.get('input'), dict):
+        _reject('native_input_missing')
+    prepared = payload['input'].get('planning_source_observations')
+    marker = '\nPlanning source observations (advisory, not requirement authority):\n'
+    try:
+        header_observation = json.loads(header.split(marker, 1)[1].split('\n', 1)[0])
+    except (IndexError, ValueError):
+        _reject('native_advice_binding')
+    if prepared != header_observation:
+        _reject('native_advice_binding')
+    return prepared, payload
+
+
+def _accept_delivery(root, payload, value):
+    # Current native domain/source/path validation is mandatory. Its result is
+    # not returned as an adopted candidate; normal resume still owns all gates.
+    if payload['input'].get('source_scope') != phase_scope.description(root):
+        _reject('current_source_scope_changed')
+    projected = group._project_execution_output(root, payload, deepcopy(value))
+    from semantic_worker_v3_execution_contract_patch import _findings
+    findings = [*group.gate._worker_schema_findings('v3', projected),
+                *group.v3_domain._domain_findings('v3-schema-repair', payload, projected),
+                *_findings(root, 'v3-schema-repair', payload, projected)]
+    phase_scope.validate_hints(root, projected['slice_hints'])
+    if findings:
+        _reject('native_domain_or_source_invalid')
+
+
 def _delivery(root, out, origin):
     """Validate the existing host return and exact native chunk cache, not V3 approval."""
     request_path = _file(root, origin)
@@ -96,41 +135,13 @@ def _delivery(root, out, origin):
     if not match:
         _reject('unsupported_native_route')
     stage = group._GROUP_STAGE + match[1]
-    prompt = request.get('prompt', '')
-    if '\n\nINPUT:\n' not in prompt:
-        _reject('native_input_missing')
-    header, raw = prompt.split('\n\nINPUT:\n', 1)
-    payload, end = json.JSONDecoder().raw_decode(raw)
-    tail = raw[end:]
-    if tail.strip() and not tail.startswith('\n\nORACLE UNIQUENESS CONSTRAINT:'):
-        _reject('unsupported_native_suffix')
-    if not isinstance(payload, dict) or not isinstance(payload.get('input'), dict):
-        _reject('native_input_missing')
-    prepared = payload['input'].get('planning_source_observations')
-    marker = '\nPlanning source observations (advisory, not requirement authority):\n'
-    try:
-        header_observation = json.loads(header.split(marker, 1)[1].split('\n', 1)[0])
-    except (IndexError, ValueError):
-        _reject('native_advice_binding')
-    if prepared != header_observation:
-        _reject('native_advice_binding')
+    prepared, payload = _advice(request.get('prompt', ''))
     cache = _file(root, out / '.compiler-cache' / sc._worker_cache_key(stage, payload))
     value = _json(root, cache)
     if (sc._parse_json_output(response.get('output_text', '')) != value
             or sc._parse_json_output(output.read_text(encoding='utf-8')) != value):
         _reject('native_cache_binding')
-    # Current native domain/source/path validation is mandatory. Its result is
-    # not returned as an adopted candidate; normal resume still owns all gates.
-    if payload['input'].get('source_scope') != phase_scope.description(root):
-        _reject('current_source_scope_changed')
-    projected = group._project_execution_output(root, payload, deepcopy(value))
-    from semantic_worker_v3_execution_contract_patch import _findings
-    findings = [*group.gate._worker_schema_findings('v3', projected),
-                *group.v3_domain._domain_findings('v3-schema-repair', payload, projected),
-                *_findings(root, 'v3-schema-repair', payload, projected)]
-    phase_scope.validate_hints(root, projected['slice_hints'])
-    if findings:
-        _reject('native_domain_or_source_invalid')
+    _accept_delivery(root, payload, value)
     progress = _file(root, out / '.compiler-work/compiler-progress.jsonl')
     starts, returns = [], []
     with progress.open(encoding='utf-8') as stream:
@@ -159,11 +170,249 @@ def _delivery(root, out, origin):
     return prepared, witnesses
 
 
-def _reference(*, root, out_dir, origin, request):
+def _rows(path, limit):
+    if path.stat().st_size > limit:
+        _reject('oversized_native_artifact')
+    with path.open(encoding='utf-8') as stream:
+        for line in stream:
+            row = json.loads(line)
+            if not isinstance(row, dict):
+                _reject('invalid_native_object')
+            yield row
+
+
+def _time(value):
+    stamp = datetime.fromisoformat(value)
+    if stamp.utcoffset() is None:
+        _reject('unbound_native_time')
+    return stamp
+
+
+def _cli_transcript(root, origin):
+    # Read only a named native exec transcript, never an exported prompt or a
+    # caller-authored summary. Keep all transcript contents private.
+    sessions = (Path(os.environ.get('CODEX_HOME') or (Path.home() / '.codex')) / 'sessions').resolve()
+    rollout = _file(sessions, origin)
+    name = re.fullmatch(r'rollout-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-([0-9a-f-]{36})\.jsonl',
+                        rollout.name)
+    if not name:
+        _reject('explicit_native_cli_rollout_required')
+    rows = list(_rows(rollout, 32 * 1024 * 1024))
+    if not rows or rows[0].get('type') != 'session_meta':
+        _reject('native_cli_session_binding')
+    meta = rows[0]['payload']
+    if (meta.get('source') != 'exec' or meta.get('id') != name[1]
+            or Path(meta.get('cwd', '')).resolve() != root
+            or sum(row.get('type') == 'session_meta' for row in rows) != 1):
+        _reject('native_cli_session_binding')
+    events = [row for row in rows if row.get('type') == 'event_msg']
+    starts = [row for row in events if row['payload'].get('type') == 'task_started']
+    ends = [row for row in events if row['payload'].get('type') == 'task_complete']
+    if (len(starts) != 1 or len(ends) != 1 or not starts[0]['payload'].get('turn_id')
+            or starts[0]['payload']['turn_id'] != ends[0]['payload'].get('turn_id')):
+        _reject('native_cli_turn_binding')
+    messages = [row for row in rows if row.get('type') == 'response_item'
+                and row['payload'].get('type') == 'message']
+    prompts = [(row, part['text']) for row in messages if row['payload'].get('role') == 'user'
+               for part in row['payload']['content'] if part.get('type') == 'input_text'
+               and '\n\nINPUT:\n' in part['text']
+               and '\n\nCHUNK BINDING: return contracts for these and only these frozen obligation IDs: ' in part['text']]
+    finals = [(row, part['text']) for row in messages
+              if row['payload'].get('role') == 'assistant' and row['payload'].get('phase') == 'final_answer'
+              for part in row['payload']['content'] if part.get('type') == 'output_text']
+    if len(prompts) != 1 or len(finals) != 1 or finals[0][1] != ends[0]['payload'].get('last_agent_message'):
+        _reject('native_cli_message_binding')
+    began, ended = _time(rows[0]['timestamp']), _time(ends[0]['timestamp'])
+    if not (began <= _time(starts[0]['timestamp']) <= _time(prompts[0][0]['timestamp'])
+            <= _time(finals[0][0]['timestamp']) <= ended):
+        _reject('native_cli_turn_order')
+    return rollout, prompts[0][1], sc._parse_json_output(finals[0][1]), began, ended
+
+
+def _cli_call(root, out, value, began, ended):
+    progress = _file(root, out / '.compiler-work/compiler-progress.jsonl')
+    rows = [r for r in _rows(progress, 16 * 1024 * 1024)
+            if r.get('schema') == 'vdd.compiler-progress.v1']
+    starts = [r for r in rows if r.get('event') == 'worker-started'
+              and r.get('backend') == 'codex-cli' and r.get('stage', '').startswith('v3-schema-repair-chunk-')]
+    matches = []
+    for row in starts:
+        lag = (began - _time(row['timestamp'])).total_seconds()
+        if not 0 <= lag <= 30:
+            continue
+        label = row['stage'].removeprefix('v3-schema-repair-chunk-')
+        path = Path(row['output_last_message'])
+        if not re.fullmatch(re.escape(group._GROUP_STAGE) + r'-chunk-' + re.escape(label)
+                            + r'-[0-9a-f]{24}-last-message\.json', path.name):
+            continue
+        output = root / path
+        if output.parent != out / '.compiler-work' or not output.is_file():
+            continue
+        try:
+            answer = _json(root, output)
+        except json.JSONDecodeError:
+            continue
+        if answer == value:
+            matches.append((row, output, group._GROUP_STAGE + '-chunk-' + label))
+    if len(matches) != 1:
+        _reject('native_call_ambiguous_or_missing')
+    started, output, stage = matches[0]
+    call_id = started.get('call_id', '')
+    if not re.fullmatch(r'[0-9a-f]{32}', call_id):
+        _reject('native_cli_call_identity')
+    calls = [r for r in rows if r.get('call_id') == call_id]
+    if len(calls) != 2 or calls[0] != started:
+        _reject('native_call_not_returned')
+    returned = calls[1]
+    if (returned.get('event') != 'worker-returned' or type(returned.get('exit_code')) is not int
+            or returned['exit_code'] != 0 or returned.get('pid') != started.get('pid')
+            or returned.get('stage') != started['stage']
+            or not 0 <= (_time(returned['timestamp']) - ended).total_seconds() <= 30):
+        _reject('native_call_not_returned')
+    return progress, output, stage, started, returned
+
+
+def _cli_predecessor(root, out, prompt, output, started, returned, request, profile, revision):
+    from workflow_unit_budget import identity, worker_input
+
+    directory = root / 'logs/workflow-unit-budgets/vdd' / identity(str(out))
+    key = identity([str(out), 'worker', started['stage'], worker_input(prompt, output.name)])
+    label = 'VDD worker ' + started['stage']
+    matches = []
+    for events in sorted(directory.glob('*.events.jsonl')):
+        rows = list(_rows(_file(root, events), 16 * 1024 * 1024))
+        for begin in rows:
+            if (begin.get('event') != 'start' or begin.get('key') != key
+                    or begin.get('label') != label or begin.get('container') is not False):
+                continue
+            ends = [r for r in rows if r.get('event') == 'end' and r.get('call') == begin.get('call')]
+            if (len(ends) == 1 and abs(ends[0]['at'] - begin['at'] - returned['elapsed_seconds']) < 0.1):
+                matches.append(events)
+    if len(matches) != 1:
+        _reject('original_cli_run_ambiguous_or_missing')
+    events = matches[0]
+    receipt = events.with_name(events.name.removesuffix('.events.jsonl') + '.json')
+    run = _json(root, receipt)
+    argv = run.get('argv')
+    if (run.get('schema') != 'workflow.unit-budget-run.v1' or run.get('authorizes') != []
+            or not isinstance(run.get('spent'), dict)
+            or type(run['spent'].get(key)) not in (int, float)
+            or run['spent'][key] < returned['elapsed_seconds']
+            or not isinstance(argv, list) or not all(isinstance(v, str) for v in argv)
+            or len(argv) < 4 or argv[1] != '-B'
+            or (root / argv[2]).resolve() != root / 'scripts/vdd/compile_plan.py'
+            or any(flag in argv for flag in ('--worker-cache', '--admission-only', '--recommendation-only',
+                    '--repair-published-v3-from', '--repair-quick-dev-handoff-from', '--v1-reuse-from-git-ref'))):
+        _reject('original_cli_run_binding')
+
+    def argument(flag, *, repeated=False):
+        options = argv[3:]
+        positions = [i for i, arg in enumerate(options) if arg == flag]
+        if (any(arg.startswith(flag + '=') for arg in options)
+                or (not repeated and len(positions) > 1)
+                or any(i + 1 == len(options) or options[i + 1].startswith('--') for i in positions)):
+            _reject('original_cli_run_binding')
+        return [options[i + 1] for i in positions]
+
+    inputs = [*argument('--requirements'), *argument('--companion', repeated=True)]
+    if ([(root / item).resolve() for item in inputs] != [root / p for p in request['inputs']]
+            or [(root / item).resolve() for item in argument('--out-dir')] != [out]
+            or (argument('--profile') or ['standard']) != [profile]):
+        _reject('original_cli_run_binding')
+    selected = argument('--v1-reuse-from-plan')
+    predecessor = (root / selected[0]).resolve(strict=True) if selected else None
+    if predecessor == out or (predecessor is None and revision is not None):
+        _reject('original_v1_predecessor_binding')
+    if predecessor is not None and revision is None:
+        _reject('frozen_v1_predecessor_revision_required')
+    return predecessor, events, receipt
+
+
+def _frozen_v1_reader(plan, revision, native_start):
+    """ADR-0041: verify released V1 bytes against a pre-existing Git snapshot."""
+    if not re.fullmatch(r'[0-9a-f]{40}', revision):
+        _reject('invalid_v1_predecessor_revision')
+
+    def git(*args):
+        result = subprocess.run(
+            ['git', '--no-replace-objects', '-C', str(plan), *args],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False, timeout=30)
+        if result.returncode:
+            _reject('frozen_v1_predecessor_unavailable')
+        return result.stdout
+
+    repository = Path(git('rev-parse', '--show-toplevel').decode('utf-8').strip()).resolve()
+    if (not plan.is_relative_to(repository) or git('cat-file', '-t', revision).strip() != b'commit'
+            or _time(git('show', '-s', '--format=%cI', revision).decode().strip()) > _time(native_start)):
+        _reject('invalid_v1_predecessor_revision')
+
+    read = {}
+
+    def load(path, *, optional=False):
+        if not path.is_relative_to(plan):
+            _reject('original_v1_predecessor_binding')
+        if path not in read:
+            relative = _relative(repository, path)
+            if optional and not git('ls-tree', '--full-tree', '-z', revision, '--', ':(literal)' + relative):
+                if path.exists() or path.is_symlink():
+                    _reject('frozen_v1_predecessor_content_changed')
+                return sc._MISSING_PUBLISHED_JSON
+            if optional and not path.exists() and not path.is_symlink():
+                _reject('frozen_v1_predecessor_content_changed')
+            blob = git('cat-file', 'blob', revision + ':' + relative)
+            if blob != _file(plan, path).read_bytes():
+                _reject('frozen_v1_predecessor_content_changed')
+            read[path] = json.loads(blob)
+        return read[path]
+
+    return load
+
+
+def _cli_delivery(root, out, origin, request, profile, revision):
+    # A published bundle cannot use this same-unpublished-candidate route.
+    if (out / 'semantic-plan-bundle.v1.json').exists():
+        _reject('unpublished_candidate_required')
+    state = out / 'compiler-state.v1.json'
+    if state.exists() and _json(root, state).get('state') == 'plan-ready':
+        _reject('unpublished_candidate_required')
+    rollout, prompt, value, began, ended = _cli_transcript(root, origin)
+    prepared, payload = _advice(prompt)
+    index = sc.build_source_index(root, root / request['inputs'][0],
+                                  [root / path for path in request['inputs'][1:]])
+    if payload['input'].get('frozen_source_index_sha256') != index['sha256']:
+        _reject('current_candidate_source_index_changed')
+    progress, output, stage, started, returned = _cli_call(root, out, value, began, ended)
+    cache = _file(root, out / '.compiler-cache' / sc._worker_cache_key(stage, payload))
+    if _json(root, cache) != value:
+        _reject('native_cache_binding')
+    if payload['input'].get('source_scope') != phase_scope.description(root):
+        _reject('current_source_scope_changed')
+    # The native wire domain must match. A CLI may have delivered advice to
+    # an unsuccessful draft; its final scope and semantics are still judged by
+    # normal compilation, which gets the reference rather than this answer.
+    group._project_current_output(value, group._obligation_refs(payload))
+    predecessor, events, receipt = _cli_predecessor(
+        root, out, prompt, output, started, returned, request, profile, revision)
+    witnesses = {name: {'path': _relative(root, path), 'sha256': _raw_hash(path)}
+                 for name, path in [('progress', progress), ('output', output), ('cache', cache),
+                                    ('supervisor_events', events), ('supervisor_run', receipt)]}
+    witnesses['rollout'] = {'filename': rollout.name, 'sha256': _raw_hash(rollout)}
+    witnesses['call_id'] = started['call_id']
+    return prepared, witnesses, predecessor, started['timestamp']
+
+
+def _reference(*, root, out_dir, origin, request, profile="standard", predecessor_revision=None):
     root, out = Path(root).resolve(), Path(out_dir).resolve()
     if not out.is_relative_to(root) or request.get('task_id') != _relative(root, out):
         _reject('different_task')
-    prepared, witnesses = _delivery(root, out, origin)
+    predecessor = None
+    if Path(origin).suffix == '.jsonl':
+        prepared, witnesses, predecessor, native_start = _cli_delivery(
+            root, out, origin, request, profile, predecessor_revision)
+    else:
+        if predecessor_revision is not None:
+            _reject('original_v1_predecessor_binding')
+        prepared, witnesses = _delivery(root, out, origin)
     if not isinstance(prepared, dict) or prepared.get('status') != 'prepared' or prepared.get('authorizes') != []:
         _reject('not_delivered_advice')
     query = prepared.get('query_result', {})
@@ -266,11 +515,15 @@ def _reference(*, root, out_dir, origin, request):
         'diagnostic': {'raw_status': query['diagnostic'].get('raw_status')},
         'read_set': [{key: row[key] for key in ('path', 'sha256', 'read_identity', 'origin')}
                      for row in query.get('read_set', [])]}}
+    if predecessor is not None:
+        sc.configure_v1_reuse_predecessor_plan(
+            predecessor, read_json=_frozen_v1_reader(predecessor, predecessor_revision, native_start))
+        witnesses['v1_predecessor_revision'] = predecessor_revision
     return reference, decisions
 
 
 def reference(**kwargs):
     try:
         return _reference(**kwargs)
-    except (KeyError, TypeError, AttributeError, adapter._Stop) as exc:
+    except (KeyError, TypeError, AttributeError, subprocess.SubprocessError, adapter._Stop) as exc:
         _reject('invalid_origin_or_permission:' + type(exc).__name__)

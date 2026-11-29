@@ -27,10 +27,14 @@ def inspect_candidate(sc, root, obligations, acceptances, failures, hints, *, pr
                                       "deferred": project_deferred(bundle)}
         # Carry the caller's planning input into this non-published projection.
         # The shared final validator must not confuse absence with withdrawal.
-        from semantic_phase_source_scope import description
-        scope_binding = description(root)
+        from semantic_phase_source_scope import description as source_scope_description
+        from task_bindings import description as task_bindings_description
+        scope_binding = source_scope_description(root)
         if scope_binding is not None:
             bundle['source_scope'] = scope_binding
+        task_binding = task_bindings_description(root)
+        if task_binding is not None:
+            bundle['task_bindings_ref'] = task_binding
         findings.extend(sc.feasibility(root, slices, acceptances, failures, by_acceptance)["findings"])
         findings.extend(sc.validate_semantic_bundle(bundle)[1])
         findings.extend(handoff_findings(bundle, workspace=root))

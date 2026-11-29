@@ -727,8 +727,8 @@ def check_unaffected_published_semantics(predecessor: Mapping[str, Any],
         if binding is not None:
             dependencies = [binding['path'], *(row['path'] for row in binding['inputs'])]
             for item in old_hints.values():
-                item['execution_snapshot_paths'] = list(dict.fromkeys([
-                    *item['execution_snapshot_paths'], *dependencies]))
+                item['execution_snapshot_paths'] = sorted({
+                    *item['execution_snapshot_paths'], *dependencies})
         new_hints = {item["obligation_ids"][0]: item for item in
                      project_published_v3(successor)["slice_hints"] if item["obligation_ids"][0] not in excluded_obligations}
         if old_hints != {oid: item for oid, item in new_hints.items() if oid not in additions}:
