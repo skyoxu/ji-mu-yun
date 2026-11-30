@@ -3472,7 +3472,7 @@
         },
         {
           "path": "scripts/vdd/compile_plan.py",
-          "sha256": "2460c6343ec2dd318403529182e165f8501c6e5b44131d370c5d00bc39089d53"
+          "sha256": "8fd549dbe7ffbec5ec3477b00444070539b2909c95e9eb1cc93e0ddd70f4fc37"
         },
         {
           "path": ".agents/skills/quick-dev-tdd-adapter/tools/coverage_predicates.py",

@@ -1,0 +1,76 @@
+{
+  "environment": {
+    "images": {
+      "base": "4d6f5f81a4bca11191c4c7c6b43632694d0a4ce74e068619d8fdc161d469859a",
+      "executable": "0b471133e110cfb53a061cad528ce8e517d7b9ac41a0a396c39ad795a487fc14"
+    },
+    "optimize": 0,
+    "packages": "789117e40509bbe17ef0695828a7af49de696527c2c10ee35533eb51d066bc86",
+    "platform": "Windows-2022Server-10.0.20348-SP0",
+    "utf8_mode": 1,
+    "xoptions": {}
+  },
+  "schema": "toolchain.skill-content-release.v1",
+  "skills": {
+    "quick-dev": {
+      "contract_sha256": "3a0f5685f6627c679516157ef1b9f767c10066571636ab980bc3aa0f05a9b024",
+      "core_sha256": "7e24c6eee8c5cafbc8e4075d8b877dac9e059457407c81f46308b8b5940b94c0",
+      "entry_template_sha256": "5a430ac716af3bf8706c53ca7280d0f7974036f7486e8927a3aee61128de904a",
+      "runtime_payload_sha256": "cee4a0cd87b0590468399879d25663088a76a0195c491bc272deb9234cb0eb19",
+      "source_receipt": {
+        "certificate": {
+          "path": "logs/receipt-runs/vddfix1129-full-01/certificates/8b18ea113efb26c952ea7ed2d13530ac5df7cca51370bae4c691958480cc29fe.json",
+          "sha256": "8b18ea113efb26c952ea7ed2d13530ac5df7cca51370bae4c691958480cc29fe"
+        },
+        "generation": "4905c3a984a50ffaa0817020dd5c2d544cf2c3a0ff734cd6eaf576027f47b439",
+        "head": 1661,
+        "input_fingerprint": "18e0abdb513ba20dfc03edff4899750f33ce33b6e5b8883bbbeebedac9d1e8b5",
+        "passed": 134,
+        "required": 134,
+        "run_id": "vddfix1129-full-01",
+        "scope": "full",
+        "skill": "quick-dev",
+        "status": "admitted",
+        "waived": 0
+      },
+      "source_receipt_sha256": "cf6986e0f7222cdda9e36187ae94947b0a8f1dee3ca891d18e3cfb7cb57a8617",
+      "source_startup_files": {
+        "scripts/quick_dev/run.py": "4cebf9d6ac02e9fe25865f3f9a43e4a7f322cc0d0c09d3edec7ce70d3cca9f96",
+        "scripts/skill_admission_release.py": "e5d22aa532f5e7afc63f583d549e9b274c151f3b30875bfd0b3da29263e794cc"
+      }
+    },
+    "vdd": {
+      "contract_sha256": "3a0f5685f6627c679516157ef1b9f767c10066571636ab980bc3aa0f05a9b024",
+      "core_sha256": "505fbfcc909e948856661e671ad3b6d050e004d32275a89572a4289f618538ce",
+      "entry_template_sha256": "f5a2c85a53aa5f4cf4ceda964e4995fab915af0ea0c268de7107b90043f3217e",
+      "runtime_payload_sha256": "4815fc92bcb59910e53603757a2144c018c8147e07f3fc5cd02d8c742d9cdd6a",
+      "source_receipt": {
+        "certificate": {
+          "path": "logs/receipt-runs/vddfix1129-full-01/certificates/8b18ea113efb26c952ea7ed2d13530ac5df7cca51370bae4c691958480cc29fe.json",
+          "sha256": "8b18ea113efb26c952ea7ed2d13530ac5df7cca51370bae4c691958480cc29fe"
+        },
+        "generation": "4905c3a984a50ffaa0817020dd5c2d544cf2c3a0ff734cd6eaf576027f47b439",
+        "head": 1661,
+        "input_fingerprint": "18e0abdb513ba20dfc03edff4899750f33ce33b6e5b8883bbbeebedac9d1e8b5",
+        "passed": 134,
+        "required": 134,
+        "run_id": "vddfix1129-full-01",
+        "scope": "full",
+        "skill": "vdd",
+        "status": "admitted",
+        "waived": 0
+      },
+      "source_receipt_sha256": "36563a79333fd564f970e21d5c61293b8ec7e7111e72e57dfa7f1fefd4f4dc58",
+      "source_startup_files": {
+        "scripts/skill_admission_release.py": "e5d22aa532f5e7afc63f583d549e9b274c151f3b30875bfd0b3da29263e794cc",
+        "scripts/vdd/compile_plan.py": "2460c6343ec2dd318403529182e165f8501c6e5b44131d370c5d00bc39089d53"
+      }
+    }
+  },
+  "source_qualification_sha256": "93f0905ade95bb6ce3293be737f128248cad9ed7ae98639d95ee9bb6598a5341",
+  "tools": {
+    "platform": "windows-py3.12",
+    "pytest": "9.1.1",
+    "python": "3.12.10"
+  }
+}
