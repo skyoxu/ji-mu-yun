@@ -331,15 +331,15 @@
       "implementation": [
         {
           "function": "_chunked_alignment",
-          "line": 120,
+          "line": 121,
           "path": ".agents/skills/vdd-execution-plan/scripts/semantic_alignment_repair_patch.py",
-          "sha256": "ea73de13af10011a45f8219190bd31089a9c9a97ecdba2e21011c25773248744"
+          "sha256": "17116de0b7a30160a5c0fd3cba18ada3b9c65145fa70b1ed1c8ce85b366a4e2f"
         },
         {
           "function": "_alignment_worker_result",
-          "line": 165,
+          "line": 166,
           "path": ".agents/skills/vdd-execution-plan/scripts/semantic_alignment_repair_patch.py",
-          "sha256": "ea73de13af10011a45f8219190bd31089a9c9a97ecdba2e21011c25773248744"
+          "sha256": "17116de0b7a30160a5c0fd3cba18ada3b9c65145fa70b1ed1c8ce85b366a4e2f"
         },
         {
           "function": "_chunk_obligation_payload",
