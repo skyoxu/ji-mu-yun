@@ -53,6 +53,34 @@ def test_beta():
             owner.wait(timeout=10)
 
 
+def _stop_interrupted_fixture(root, owner, unit):
+    import ctypes
+    import skill_baseline_recovery as recovery
+    from scripts.sc.skill_replay_windows_job import kernel_api
+
+    api = kernel_api()
+    descendant = baseline.read_json(root/'logs/started-child.json')['pid']
+    collector = baseline.read_json(unit/'process.json')['pid']
+    handles = []
+    try:
+        for pid in (collector, descendant):
+            handle = api.OpenProcess(0x100000, False, pid)
+            if not handle:
+                raise ctypes.WinError(ctypes.get_last_error())
+            handles.append(handle)
+            assert api.WaitForSingleObject(handle, 0) == 0x102
+        owner.kill()
+        owner.wait(timeout=10)
+        for handle in handles:
+            assert api.WaitForSingleObject(handle, 10000) == 0, 'Windows Job did not stop an owned process'
+        with recovery._stopped(baseline, descendant) as stopped_child:
+            assert stopped_child['state'] == 'pinned-terminated-process'
+    finally:
+        for handle in handles:
+            if not api.CloseHandle(handle):
+                raise ctypes.WinError(ctypes.get_last_error())
+
+
 @pytest.mark.skipif(sys.platform != 'win32', reason='Windows Job interruption contract')
 @pytest.mark.parametrize('mode,alternate_case',[
     pytest.param('clean',False,id='False'), pytest.param('clean',True,id='True'),
@@ -60,10 +88,7 @@ def test_beta():
 def test_hard_interruption_recovery_retains_unknown_cost_and_one_isolated_successor(tmp_path,mode,alternate_case):
     import skill_baseline_recovery as recovery
     with _hard_interruption_fixture(tmp_path,mode) as (root, owner, out, unit):
-        owner.kill(); owner.wait(timeout=10)
-        descendant=baseline.read_json(root/'logs/started-child.json')['pid']
-        with recovery._stopped(baseline,descendant) as stopped_child:
-            assert stopped_child['state'] in {'kernel-no-such-process','pinned-terminated-process'}
+        _stop_interrupted_fixture(root, owner, unit)
         original={p:p.read_bytes() for p in out.rglob('*') if p.is_file()}
         banks=root/'logs/workflow-unit-budgets/skill-baseline'
         original.update({p:p.read_bytes() for p in banks.rglob('*.json')})
@@ -107,15 +132,26 @@ def test_hard_interruption_recovery_retains_unknown_cost_and_one_isolated_succes
 @pytest.mark.parametrize('mode',['clean','fresh-shared'])
 def test_hard_interruption_recovery_rejects_live_owner_channel_and_changed_controls(tmp_path,mode):
     import socket
+    import time
     import skill_baseline_recovery as recovery
     with _hard_interruption_fixture(tmp_path,mode) as (root, owner, out, unit):
         with pytest.raises(ValueError,match='process-still-active-or-unknown'):
             recovery.recover(baseline,out/'run.json')
-        owner.kill();owner.wait(timeout=10)
+        _stop_interrupted_fixture(root, owner, unit)
         channel=baseline.read_json(out/'channels'/unit.name/'test-channel.json')
         with socket.socket() as occupied:
             occupied.setsockopt(socket.SOL_SOCKET,socket.SO_EXCLUSIVEADDRUSE,1)
-            occupied.bind(tuple(channel['address']));occupied.listen()
+            # Windows can release the original exclusive TCP address after the job signals.
+            deadline = time.monotonic() + 10
+            while True:
+                try:
+                    occupied.bind(tuple(channel['address']))
+                    break
+                except OSError as error:
+                    if error.winerror != 10048 or time.monotonic() >= deadline:
+                        raise
+                    time.sleep(.05)
+            occupied.listen()
             with pytest.raises(ValueError,match='channel-still-active-or-unknown'):
                 recovery.recover(baseline,out/'run.json')
         control=root/recovery.CONTROL_FILES[-1];raw=control.read_bytes()
@@ -131,7 +167,7 @@ def test_hard_interruption_recovery_rejects_live_owner_channel_and_changed_contr
 def test_recovery_claim_rejects_changed_original_and_shared_runtime(tmp_path):
     import skill_baseline_recovery as recovery
     with _hard_interruption_fixture(tmp_path) as (root, owner, out, unit):
-        owner.kill();owner.wait(timeout=10)
+        _stop_interrupted_fixture(root, owner, unit)
         receipt=Path(recovery.recover(baseline,out/'run.json')['recovery'])
         successor=orchestration_root(tmp_path/'successor',bootstrap=False)
         args=(baseline,receipt,successor,['tests/test_feature.py::test_alpha'],['quick-dev','vdd'],'new','logs/new')
