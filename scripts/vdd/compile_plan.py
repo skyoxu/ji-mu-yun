@@ -23,7 +23,30 @@ if __name__ == "__main__":
         import subprocess
         reader = Path(r"C:\jpre25\cv933-q1\scripts\skill_admission_release.py")
         decision = {"status": "legacy"}
-        if os.name == "nt" and reader.exists():
+        channel = os.environ.get("JIMUYUN_REGRESSION_CHANNEL")
+        if os.name == "nt" and channel and "--admission-receipt" not in sys.argv[1:]:
+            try:
+                ticket = json.loads(channel)
+            except ValueError:
+                ticket = {}
+            context = ticket.get("context", "") if isinstance(ticket, dict) else ""
+            if isinstance(context, str) and context.startswith(("logs/receipt-runs/v4-fixture-pilot-01/",
+                                   "logs/receipt-runs/v4accept1206-successor-01/")):
+                # ADR-0041/0062. Only an active, registered test broker can use this route.
+                fixture_reader = Path(r"C:\jpre25\v4fr\scripts\vdd_fixture_entry.py")
+                if (fixture_reader.resolve(strict=True) != fixture_reader
+                        or hashlib.sha256(fixture_reader.read_bytes()).hexdigest() != "0e34be03eb38dcc0014ee08ca76ba38d950dbff1c53a7dde0c21d998cc061bb6"):
+                    raise ValueError("SKILL_ADMISSION:split-fixture-reader-changed")
+                request = {"root": str(ROOT), "entry": str(Path(__file__).resolve()), "argv": sys.argv[1:]}
+                environment = os.environ.copy()
+                environment.pop("PYTHONPATH", None)
+                response = subprocess.run([sys.executable, "-B", "-P", str(fixture_reader), "fixture"],
+                                          input=json.dumps(request).encode("utf-8"), stdout=subprocess.PIPE,
+                                          cwd=fixture_reader.parent.parent, env=environment, check=False)
+                decision = json.loads(response.stdout)
+                if response.returncode or decision != {"status": "fixture", "skill": "vdd"}:
+                    raise ValueError(decision.get("reason", "SKILL_ADMISSION:split-fixture-read-refused"))
+        if decision["status"] == "legacy" and os.name == "nt" and reader.exists():
             if reader.resolve(strict=True) != reader or hashlib.sha256(reader.read_bytes()).hexdigest() != "19b35ba464f7252302aa06e0fe351d70b10e47a36fd9850d63583ff9642551f8":
                 raise ValueError("SKILL_ADMISSION:installed-reader-bytes-changed")
             request = {"root": str(ROOT), "entry": str(Path(__file__).resolve()), "skill": "vdd", "argv": sys.argv[1:]}
