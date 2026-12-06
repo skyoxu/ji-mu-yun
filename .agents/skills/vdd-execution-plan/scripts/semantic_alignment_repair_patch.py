@@ -15,6 +15,7 @@ from __future__ import annotations
 from typing import Any, Mapping, Sequence
 
 import json
+import re
 from pathlib import Path
 
 import semantic_compiler_gate as gate
@@ -262,6 +263,96 @@ def _repair_map(raw: Mapping[str, Any], targets: set[str]) -> dict[str, Mapping[
     if set(result) != targets:
         raise ValueError("V4 acceptance repair does not exactly cover misaligned Acceptance IDs")
     return result
+
+
+_ACCEPTANCE_REPAIR_PROMPT = (
+    "Repair only the semantic wording of the named misaligned Acceptance candidates. Return "
+    "{\"acceptance_repairs\":[{acceptance_id,given,when,then,oracle{observable,expected,forbidden[]},assertion_ids[]}]} "
+    "with exactly one item per misaligned Acceptance ID. Preserve every Acceptance obligation_ids/source_refs "
+    "binding and preserve all RED selector/family semantics, slice hints, owners and write sets. Use the frozen "
+    "obligations and V4 repair advice only to make Given/When/Then/oracle/assertions faithfully discriminate the "
+    "already-bound behavior; do not merge, split, add or remove obligations."
+)
+_SCOPED_REPAIR_PROMPT = _ACCEPTANCE_REPAIR_PROMPT + (
+    " Other Acceptance records are read-only context for shared RED bindings. "
+    "Return repairs only for misaligned_acceptance_ids."
+)
+
+
+def _scoped_repair_payload(source_index, payload, targets):
+    selected = [item for item in payload["acceptances"] if item["acceptance_id"] in targets]
+    red_ids = {rid for item in selected for rid in item.get("red_intent_ids", [])}
+    failures = [
+        item for item in payload["failure_intents"]
+        if targets.intersection(item.get("acceptance_ids", [])) or item.get("failure_intent_id") in red_ids
+    ]
+    # Keep shared RED records intact, with read-only context for their other
+    # Acceptance IDs. Such peers do not expand the approval or output scope.
+    referenced = targets | {aid for item in failures for aid in item.get("acceptance_ids", [])}
+    acceptances = [item for item in payload["acceptances"] if item["acceptance_id"] in referenced]
+    obligation_ids = {oid for item in acceptances for oid in item.get("obligation_ids", [])}
+    obligations = [item for item in payload["obligations"] if item["obligation_id"] in obligation_ids]
+    source_refs = {ref for item in (*obligations, *acceptances) for ref in item.get("source_refs", [])}
+    source_entries = [item for item in source_index.get("entries", []) if item.get("source_ref") in source_refs]
+
+    # Advice is diagnostic. If it cannot be attributed to this batch's
+    # candidate IDs or bound source, the original V4 response still records it.
+    selected_ids = targets | red_ids | {
+        str(value) for item in selected for field in ("obligation_ids", "source_refs") for value in item.get(field, [])
+    }
+    pattern = re.compile(r"(?<![\w-])(?:" + "|".join(re.escape(value) for value in sorted(selected_ids)) + r")(?![\w-])")
+    return {
+        "source_index": {"entries": source_entries},
+        "obligations": obligations,
+        "acceptances": acceptances,
+        "failure_intents": failures,
+        "misaligned_acceptance_ids": sorted(targets),
+        "v4_repairs": [
+            item for item in payload["v4_repairs"]
+            if pattern.search(json.dumps(item, ensure_ascii=False, sort_keys=True))
+        ],
+    }
+
+
+def _acceptance_repair(*, root, out_dir, source_index, obligations, acceptances, failures, advice, targets, worker_cache):
+    payload = {
+        "obligations": list(obligations),
+        "acceptances": list(acceptances),
+        "failure_intents": list(failures),
+        "misaligned_acceptance_ids": sorted(targets),
+        "v4_repairs": advice if isinstance(advice, list) else [],
+    }
+
+    def invoke(data, prompt):
+        return sc.invoke_worker(root=root, out_dir=out_dir, stage="v4-acceptance-repair",
+                                payload=data, worker_cache=worker_cache, prompt=prompt)
+
+    def fits(data, prompt):
+        size = len(json.dumps(data, ensure_ascii=False, sort_keys=True))
+        return size + len(prompt) <= _MAX_V4_ALIGNMENT_INPUT_CHARS
+
+    # ADR-0041: preserve the original request and cache for ordinary inputs.
+    # The shared worker adds a fixed role/header within the existing headroom.
+    if fits(payload, _ACCEPTANCE_REPAIR_PROMPT):
+        return invoke(payload, _ACCEPTANCE_REPAIR_PROMPT)
+
+    def partition(ids):
+        scoped = _scoped_repair_payload(source_index, payload, set(ids))
+        if fits(scoped, _SCOPED_REPAIR_PROMPT):
+            return [scoped]
+        if len(ids) == 1:
+            raise ValueError(f"V4 acceptance repair input exceeds the worker budget for {ids[0]}")
+        mid = len(ids) // 2
+        return partition(ids[:mid]) + partition(ids[mid:])
+
+    # Plan the whole repair before dispatch. An oversized indivisible target
+    # cannot consume earlier shards or lead to partially applied repairs.
+    batches = partition(sorted(targets))
+    repairs = {}
+    for batch in batches:
+        batch_targets = set(batch["misaligned_acceptance_ids"])
+        repairs.update(_repair_map(invoke(batch, _SCOPED_REPAIR_PROMPT), batch_targets))
+    return {"acceptance_repairs": [repairs[aid] for aid in sorted(repairs)]}
 
 
 def _repair_targets(
@@ -528,27 +619,10 @@ def semantic_align_with_bounded_repair(
         if not targets or not targets <= current_ids:
             return candidate
 
-        repair_payload = {
-            "obligations": list(obligations),
-            "acceptances": list(acceptances),
-            "failure_intents": list(failures),
-            "misaligned_acceptance_ids": sorted(targets),
-            "v4_repairs": list(raw_candidate.get("repairs", [])) if isinstance(raw_candidate.get("repairs"), list) else [],
-        }
-        repair_raw = sc.invoke_worker(
-            root=root,
-            out_dir=out_dir,
-            stage="v4-acceptance-repair",
-            payload=repair_payload,
-            worker_cache=worker_cache,
-            prompt=(
-                "Repair only the semantic wording of the named misaligned Acceptance candidates. Return "
-                "{\"acceptance_repairs\":[{acceptance_id,given,when,then,oracle{observable,expected,forbidden[]},assertion_ids[]}]} "
-                "with exactly one item per misaligned Acceptance ID. Preserve every Acceptance obligation_ids/source_refs "
-                "binding and preserve all RED selector/family semantics, slice hints, owners and write sets. Use the frozen "
-                "obligations and V4 repair advice only to make Given/When/Then/oracle/assertions faithfully discriminate the "
-                "already-bound behavior; do not merge, split, add or remove obligations."
-            ),
+        repair_raw = _acceptance_repair(
+            root=root, out_dir=out_dir, source_index=source_index,
+            obligations=obligations, acceptances=acceptances, failures=failures,
+            advice=raw_candidate.get("repairs"), targets=targets, worker_cache=worker_cache,
         )
         repair_map = _repair_map(repair_raw, targets)
         repaired_acceptances, repaired_failures = _apply_repairs(
