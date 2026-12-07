@@ -10,55 +10,20 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 if __name__ == "__main__":
-    from skill_admission_release import require_admission
     try:
-        # ADR-0041/0062: verify the released reader and recheck the caller's own runtime.
         import hashlib
-        import os
-        import subprocess
-        reader = Path(r"C:\jpre25\cv933-q1\scripts\skill_admission_release.py")
-        decision = {"status": "legacy"}
-        if os.name == "nt" and reader.exists():
-            if reader.resolve(strict=True) != reader or hashlib.sha256(reader.read_bytes()).hexdigest() != "19b35ba464f7252302aa06e0fe351d70b10e47a36fd9850d63583ff9642551f8":
-                raise ValueError("SKILL_ADMISSION:installed-reader-bytes-changed")
-            request = {"root": str(ROOT), "entry": str(Path(__file__).resolve()), "skill": "quick-dev", "argv": sys.argv[1:]}
-            env = os.environ.copy()
-            env.pop("PYTHONPATH", None)
-            response = subprocess.run([sys.executable, "-B", "-P", str(reader), "consume"],
-                                      input=json.dumps(request).encode("utf-8"), stdout=subprocess.PIPE,
-                                      cwd=reader.parent.parent, env=env, check=False)
-            decision = json.loads(response.stdout)
-            if response.returncode != 0:
-                raise ValueError(decision.get("reason", "SKILL_ADMISSION:installed-reader-refused"))
-        if decision["status"] == "legacy":
-            if os.name == "nt" and ROOT == Path(r"C:\jpre25\r"):
-                raise ValueError("SKILL_ADMISSION:registered-reader-required")
-            require_admission(ROOT, "quick-dev", sys.argv[1:])
-        elif decision["status"] == "admitted":
-            from skill_admission_release import selected_reader
-            caller = selected_reader()
-            scoped = decision.pop("runtime_binding", None)
-            if scoped is None:
-                caller.require_runtime_component(ROOT, "quick-dev", decision.pop("caller_runtime"))
-            else:
-                current = {
-                    "skill": "quick-dev", "run_id": decision["run_id"], "generation": decision["generation"],
-                    "root": str(ROOT), "target": decision["input_fingerprint"], "certificate": decision["certificate"],
-                    "core": caller.fingerprint(ROOT, "quick-dev")["sha256"],
-                    "runtime": caller.runtime_fingerprint(ROOT, "quick-dev")["sha256"],
-                    "contracts": caller.digest(caller.wire(caller._component_contract(ROOT, "quick-dev"))),
-                    "tools": caller.tool_versions(), "environment": caller._component_environment(),
-                }
-                if current != scoped:
-                    raise ValueError("SKILL_ADMISSION:initial-runtime-caller-binding-changed")
-        elif decision["status"] != "fixture":
-            raise ValueError("SKILL_ADMISSION:unknown-reader-result")
-        if sys.argv[1:] == ["--admission-receipt"]:
-            if decision["status"] != "admitted":
-                raise ValueError("SKILL_ADMISSION:current-full-certificate-required")
-            print(json.dumps(decision, sort_keys=True))
-            raise SystemExit(0)
-    except (OSError, ValueError, KeyError, TypeError) as exc:
+        from importlib.util import find_spec
+
+        # ADR-0041: Git ships the pinned reader alongside the public entry.
+        spec = find_spec("skill_admission_release")
+        if spec is None or not spec.origin:
+            raise ValueError("SKILL_ADMISSION:release-reader-missing")
+        reader = Path(spec.origin)
+        if reader.resolve(strict=True) != reader or hashlib.sha256(reader.read_bytes()).hexdigest() != "e32aead5d5a4d257765ad39ff195fdf9768b9b01f60118a9128ac99db270595e":
+            raise ValueError("SKILL_ADMISSION:release-reader-changed")
+        from skill_admission_release import public_startup
+        public_startup(ROOT, "quick-dev", sys.argv[1:])
+    except (OSError, ValueError, ImportError, KeyError, TypeError, SyntaxError) as exc:
         print(json.dumps({"status": "blocked", "reason": str(exc), "authorizes": []}))
         raise SystemExit(1)
     from workflow_unit_budget import public_entry
