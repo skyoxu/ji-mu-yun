@@ -1367,7 +1367,8 @@ public sealed partial class PhaseAMetadataStore
     }
 
     private async Task<string> ReadInterruptedRunRecoveryRecordsAsync(
-        SqliteConnection connection, SqliteTransaction? transaction, string runId, CancellationToken cancellationToken)
+        SqliteConnection connection, SqliteTransaction? transaction, string runId, CancellationToken cancellationToken,
+        bool verifiedLocalOperation = false)
     {
         var owner = RequestContext.Current!;
         await using var command = connection.CreateCommand();
@@ -1421,6 +1422,9 @@ public sealed partial class PhaseAMetadataStore
         if (!HasCurrentRecoveryGenerationPaths(root, paths)
             || (!reader.IsDBNull(9) && !string.Equals(reader.GetString(9), root, StringComparison.Ordinal)))
             return "current-generation";
+        if (verifiedLocalOperation)
+            return owner.IsStartupMaintenance && transaction is not null && reader.IsDBNull(5) && reader.IsDBNull(6)
+                ? InterruptedRunRecoveryEligible : "current-lease";
         if (reader.IsDBNull(5) || reader.IsDBNull(6))
             return "current-lease";
 
@@ -3858,7 +3862,12 @@ public sealed partial class PhaseAMetadataStore
         string projectId,
         string workspaceId,
         string runType,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        await GetOrCreateProjectOperationRunAsync(projectId, workspaceId, runType, null, cancellationToken);
+
+    internal async Task<RunSnapshot> GetOrCreateProjectOperationRunAsync(
+        string projectId, string workspaceId, string runType, string? localOperation,
+        CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectId);
         ArgumentException.ThrowIfNullOrWhiteSpace(workspaceId);
@@ -3903,6 +3912,8 @@ public sealed partial class PhaseAMetadataStore
         var createdUtc = DateTimeOffset.UtcNow.ToString("O");
         create.Parameters.AddWithValue("$created_utc", createdUtc);
         await create.ExecuteNonQueryAsync(cancellationToken);
+        if (localOperation is not null)
+            await RegisterLocalOperationAsync(connection, transaction, runId, localOperation, _options.NodeId!, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return new RunSnapshot(runId, projectId, workspaceId, runType, "queued", createdUtc, null, null, null, null, null, null, null);
     }

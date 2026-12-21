@@ -309,7 +309,9 @@ if (options.ProductionRoleEnabled)
             app.Services.GetRequiredService<RestoreService>().ReconcileAtStartup();
             var initializationService = app.Services.GetRequiredService<ProjectInitializationService>();
             await initializationService.ReconcileInterruptedInitializationsAsync();
-            interruptedRunCount = await metadataStore.ReconcileInterruptedRunsAsync(
+            interruptedRunCount = await metadataStore.ReconcileLocalWorkspaceOperationsAsync(
+                "Run was interrupted because the service restarted before completion.", requireRunning: false);
+            interruptedRunCount += await metadataStore.ReconcileInterruptedRunsAsync(
                 "Run was interrupted because the service restarted before completion.");
             await metadataStore.ReconcileProjectBootstrapStatusAsync();
             await initializationService.ReconcileStaleInitializationsAsync();
@@ -666,7 +668,7 @@ static async Task<IResult> HandleDurableWorkspaceOperationAsync(
     store.DemandCurrentNodeOperation(project.AccountId, project.ProjectId, requestContext, write: true);
     var operationType = ResolveDurableWorkspaceOperationType(context.Request.Path);
     var runType = $"{operationType}:{request.OperationKey.Trim()}";
-    var run = await store.GetOrCreateProjectOperationRunAsync(project.ProjectId, project.WorkspaceId, runType, cancellationToken);
+    var run = await store.GetOrCreateProjectOperationRunAsync(project.ProjectId, project.WorkspaceId, runType, operationType, cancellationToken);
     if (string.Equals(run.Status, "queued", StringComparison.Ordinal))
     {
         // The HTTP request only admits durable work.  The queue owns execution;
@@ -683,7 +685,7 @@ static async Task<IResult> HandleDurableWorkspaceOperationAsync(
                     operationType,
                     async (start, token) =>
                     {
-                        if (!await store.TryMarkRunStartedAsync(run.RunId, start.QueuePositionAtStart, token))
+                        if (!await store.TryMarkRunStartedAsync(run.RunId, start.QueuePositionAtStart, operationType, token))
                         {
                             return false;
                         }
@@ -4413,7 +4415,26 @@ public partial class Program
         {
             var store = new PhaseAMetadataStore(connectionString, options);
             var verified = await ReadPriorSchedulerCleanupAsync(store, readActiveProcesses, cancellationToken);
-            if (verified is not { Count: > 0 }) throw;
+            if (verified is not { Count: > 0 })
+            {
+                if (!await store.HasOnlyLocalRunningOperationsAsync(cancellationToken)) throw;
+                // ADR-0061 AD18/19: no Runner proof can cover an in-process operation.
+                // Only a complete, separately registered local set may be reconciled here.
+                try
+                {
+                    using var localOwner = RequestContext.UseCurrent(
+                        await store.ResolveStartupMaintenanceContextAsync(cancellationToken));
+                    if (await store.ReconcileLocalWorkspaceOperationsAsync(
+                        "Run was interrupted because the service restarted before completion.",
+                        requireRunning: true, cancellationToken) == 0) throw;
+                }
+                catch (UnauthorizedAccessException unauthorized)
+                {
+                    throw new InvalidOperationException(PriorSchedulerCleanupUnverified, unauthorized);
+                }
+                await PhaseAMetadataStore.ValidateCompletedNodeBindingAsync(connectionString, cancellationToken);
+                return;
+            }
 
             int recovered;
             try

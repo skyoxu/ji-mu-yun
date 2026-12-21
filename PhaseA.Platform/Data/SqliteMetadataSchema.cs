@@ -1415,6 +1415,20 @@ public static class SqliteMetadataSchema
             fence INTEGER NOT NULL
         );
         """,
+        // ADR-0061 AD18/19: trusted in-process admissions, never inferred for old runs.
+        """
+        CREATE TABLE IF NOT EXISTS local_workspace_operations (
+            run_id TEXT PRIMARY KEY NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+            project_id TEXT NOT NULL,
+            workspace_id TEXT NOT NULL,
+            account_id TEXT NOT NULL,
+            node_id TEXT NOT NULL,
+            run_type TEXT NOT NULL,
+            created_utc TEXT NOT NULL,
+            started_utc TEXT NULL,
+            generation_root TEXT NOT NULL
+        );
+        """,
         // ADR-0061 AD18: existing leases and locks do not imply native attachment.
         """
         CREATE TABLE IF NOT EXISTS runner_native_attachments (

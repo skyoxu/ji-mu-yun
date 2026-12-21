@@ -117,10 +117,10 @@ public sealed class S14BoundaryTests
                 "FAILURE-O-11DDC0AAE540", "Snapshot operation did not produce a persisted business result.");
 
             var queuedBeforeRestart = await store.GetOrCreateProjectOperationRunAsync(
-                project.ProjectId!, project.WorkspaceId!, "workspace-snapshot:s14-restart-queued");
+                project.ProjectId!, project.WorkspaceId!, "workspace-snapshot:s14-restart-queued", "workspace-snapshot", default);
             var runningBeforeRestart = await store.GetOrCreateProjectOperationRunAsync(
-                project.ProjectId!, project.WorkspaceId!, "workspace-restore:s14-restart-running");
-            await store.MarkRunStartedAsync(runningBeforeRestart.RunId);
+                project.ProjectId!, project.WorkspaceId!, "workspace-restore:s14-restart-running", "workspace-restore", default);
+            Assert.True(await store.TryMarkRunStartedAsync(runningBeforeRestart.RunId, null, "workspace-restore", default));
             Require(queuedBeforeRestart.Status == "queued" &&
                     (await store.GetRunSnapshotAsync(runningBeforeRestart.RunId))?.Status == "running",
                 "FAILURE-O-11DDC0AAE540", "Restart fixture did not persist both interrupted operation states.");
