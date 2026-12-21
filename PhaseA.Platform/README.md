@@ -33,6 +33,12 @@ captured source bytes; `Workspaces/WorkspaceGenerationPaths.cs` keeps historical
 exports under the registered storage root. `Runs/ProjectBusinessChainStatus.cs`
 checks current stored evidence without dispatching another acceptance workflow.
 
+The authenticated GET /api/session response includes an `endpointPurposes`
+object populated from the server's validated login, workbench, and active
+content configuration. The existing identity and ownership fields remain
+available to clients. The active content purpose is marked ineligible for a
+platform session.
+
 ## Runtime Flow
 
 ```text

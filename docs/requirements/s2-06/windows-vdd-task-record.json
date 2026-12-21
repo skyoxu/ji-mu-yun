@@ -1,0 +1,24 @@
+{
+  "task_id": "S2-06",
+  "workspace": "C:\\jmy-s206-rebuild",
+  "branch": "rebuild/s2-06-windows-20261129",
+  "user_request": "现在从main分支重建一个新的S2-06分支，保留老的S2-06分支用于参考。新的S2-06分支里新清理掉所有的关于S2-06和vdd和quick dev tdd产物。然后用vdd skill根据bmad系列skill(prd,spec,architecture)的产物重建S2-06的vdd需求目录，这次是windows环境。完成后直接进行切片的依赖链和实施顺序分析并注入。",
+  "authorized_stages": [
+    "VDD",
+    "Quick Dev TDD"
+  ],
+  "stage_actions": {
+    "VDD": [
+      "plan-create",
+      "source-bound-dependency-revision"
+    ],
+    "Quick Dev TDD": [
+      "inspect-selection-read-only"
+    ]
+  },
+  "scope_limits": [
+    "Phase and support paths in the source scope describe bounded plan ownership only.",
+    "No product implementation, tests, Windows resources, deployment, remote publication or changes in the old S2-06 or certified worktree are authorized by this record."
+  ],
+  "authorizes": []
+}

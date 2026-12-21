@@ -202,3 +202,446 @@ public sealed class WorkspaceRecoveryBehaviorTests
         finally { source.Delete(true); destination.Delete(true); }
     }
 }
+
+
+/// <summary>ADR-0061 AD19: observe ordinary writes in isolated, owned workspaces.</summary>
+public sealed class S92LocalWorkspaceEvidenceTests(Xunit.Abstractions.ITestOutputHelper output)
+{
+    [Fact]
+    public async Task LocalWriteUsesCurrentPhysicalBinding()
+    {
+        const string local = "s92-local";
+        const string alternate = "s92-independent";
+        const string accountId = "s92-owner";
+        const string projectId = "s92-project";
+        var original = "ordinary original bytes"u8.ToArray();
+        var replacement = "ordinary replacement bytes"u8.ToArray();
+        var remoteCalls = 0;
+        var subscriptions = new System.Collections.Concurrent.ConcurrentBag<IDisposable>();
+        using var observer = System.Diagnostics.DiagnosticListener.AllListeners.Subscribe(
+            new S92Observer<System.Diagnostics.DiagnosticListener>(listener =>
+            {
+                if (listener.Name == "HttpHandlerDiagnosticListener")
+                    subscriptions.Add(listener.Subscribe(new S92Observer<KeyValuePair<string, object?>>(entry =>
+                    {
+                        if (entry.Key == "System.Net.Http.HttpRequestOut.Start")
+                            Interlocked.Increment(ref remoteCalls);
+                    })));
+            }));
+
+        try
+        {
+            var observations = new List<object>();
+            foreach (var (label, home, projectNode, actualNode) in new[]
+            {
+                ("matched", local, local, local),
+                ("home", alternate, local, local),
+                ("project", local, alternate, local),
+                ("actual", local, local, alternate),
+            })
+            {
+                var root = S206TestSupport.CreateOwnedFixtureRoot("s92-local-write-");
+                var workspace = Path.Combine(root, "workspaces");
+                var layout = WorkspaceLayoutBuilder.Build(workspace, accountId, projectId);
+                Directory.CreateDirectory(layout.RepoPath);
+                var path = Path.Combine(layout.RepoPath, "ordinary.txt");
+                await File.WriteAllBytesAsync(path, original);
+                var before = Convert.ToHexString(await File.ReadAllBytesAsync(path));
+
+                PhaseA.Platform.Configuration.PhaseAPlatformOptions Options(string node) =>
+                    S206TestSupport.OwnedNodeOptions(new()
+                    {
+                        ["HOSTED_WORKSPACE_ROOT"] = workspace,
+                        ["PHASEA_NODE_ID"] = node,
+                    });
+
+                var connection = new SqliteConnectionStringBuilder
+                {
+                    DataSource = Path.Combine(root, "metadata.sqlite3"),
+                    Pooling = false,
+                }.ToString();
+                var options = Options(local);
+                await SqliteMetadataSchema.InitializeSingleNodeTestAsync(connection, options);
+                var credential = PhaseAAuth.HashTokenForStorage(Guid.NewGuid().ToString("N"));
+                await using (var database = new SqliteConnection(connection))
+                {
+                    await database.OpenAsync();
+                    await using var seed = database.CreateCommand();
+                    seed.CommandText = """
+                        INSERT INTO accounts(id,username,token_hash,created_utc,home_node_id)
+                        VALUES($account,$account,$credential,$now,$home);
+                        INSERT INTO projects(id,account_id,name,game_name,game_type_source,template_rule_id,created_utc,node_id)
+                        VALUES($project,$account,'Local workspace','Local workspace','manual','fixture',$now,$projectNode);
+                        """;
+                    seed.Parameters.AddWithValue("$account", accountId);
+                    seed.Parameters.AddWithValue("$credential", credential);
+                    seed.Parameters.AddWithValue("$now", DateTimeOffset.UtcNow.ToString("O"));
+                    seed.Parameters.AddWithValue("$home", home);
+                    seed.Parameters.AddWithValue("$project", projectId);
+                    seed.Parameters.AddWithValue("$projectNode", projectNode);
+                    Assert.Equal(2, await seed.ExecuteNonQueryAsync());
+                }
+
+                var context = await S206TestSupport.FixtureContextAsync(new PhaseAMetadataStore(connection, options), credential);
+                var queue = new PhaseA.Platform.Runs.HeavyRunnerQueueService(null, 1,
+                    new PhaseAMetadataStore(connection, Options(actualNode)));
+                var callsBeforeAdmission = Volatile.Read(ref remoteCalls);
+                var admissions = 0;
+                var reads = 0;
+                var writes = 0;
+                var executions = 0;
+                string? returned = null;
+                string? denial = null;
+                using (S206TestSupport.EnterCurrentContext(context))
+                {
+                    try
+                    {
+                        returned = await queue.ExecuteAuthorizedAsync("s92-local-write", accountId, projectId,
+                            "s92-ordinary", context, (_, _) =>
+                            {
+                                admissions++;
+                                return Task.FromResult(true);
+                            },
+                            async token =>
+                            {
+                                executions++;
+                                reads++;
+                                var previous = await File.ReadAllBytesAsync(path, token);
+                                writes++;
+                                await File.WriteAllBytesAsync(path, replacement, token);
+                                return Convert.ToHexString(previous);
+                            });
+                    }
+                    catch (UnauthorizedAccessException error)
+                    {
+                        denial = error.Message;
+                    }
+                }
+
+                observations.Add(new
+                {
+                    label, home, projectNode, actualNode, denial, admissions, reads, writes, executions, returned, before,
+                    after = Convert.ToHexString(await File.ReadAllBytesAsync(path)),
+                    remoteCalls = Volatile.Read(ref remoteCalls) - callsBeforeAdmission,
+                });
+            }
+
+            output.WriteLine("S206_S92_LOCAL_WRITE:" + System.Text.Json.JsonSerializer.Serialize(observations));
+        }
+        finally
+        {
+            foreach (var subscription in subscriptions)
+                subscription.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task LogicalWorkspaceIdentitySurvivesOwnedPlacementAndRunnerChanges()
+    {
+        // ADR-0061 AD-5: compare logical identity across independently owned local placements.
+        const string accountId = "s92-placement-owner";
+        const string projectId = "s92-placement-project";
+        const string workspaceId = "s92-logical-workspace";
+        const string originalNode = "s92-placement-node-a";
+        var root = S206TestSupport.CreateOwnedFixtureRoot("s92-placement-");
+        var workspaceRoot = Path.Combine(root, "workspaces");
+        var observations = new List<object>();
+
+        foreach (var (variant, placement, node) in new[]
+        {
+            ("baseline", "placement-a", originalNode),
+            ("path", "placement-b", originalNode),
+            ("node", "placement-a", "s92-placement-node-b"),
+        })
+        {
+            var layout = WorkspaceLayoutBuilder.Build(Path.Combine(workspaceRoot, placement), accountId, projectId);
+            Directory.CreateDirectory(layout.RepoPath);
+            var connectionString = new SqliteConnectionStringBuilder
+            {
+                DataSource = Path.Combine(root, variant + ".sqlite3"),
+                Pooling = false,
+            }.ToString();
+            var options = S206TestSupport.OwnedNodeOptions(new()
+            {
+                ["HOSTED_WORKSPACE_ROOT"] = workspaceRoot,
+                ["PHASEA_NODE_ID"] = node,
+            });
+            await SqliteMetadataSchema.InitializeSingleNodeTestAsync(connectionString, options);
+            await using (var database = new SqliteConnection(connectionString))
+            {
+                await database.OpenAsync();
+                await using var command = database.CreateCommand();
+                command.CommandText = """
+                    INSERT INTO accounts(id,username,created_utc,home_node_id)
+                    VALUES($account,$account,$now,$node);
+                    INSERT INTO projects(id,account_id,name,game_name,game_type_source,template_rule_id,created_utc,node_id)
+                    VALUES($project,$account,'Placement fixture','Placement fixture','manual','fixture',$now,$node);
+                    INSERT INTO workspaces(id,project_id,root_path,repo_path,runtime_path,meta_path,created_utc)
+                    VALUES($workspace,$project,$root,$repo,$runtime,$meta,$now);
+                    """;
+                command.Parameters.AddWithValue("$account", accountId);
+                command.Parameters.AddWithValue("$project", projectId);
+                command.Parameters.AddWithValue("$workspace", workspaceId);
+                command.Parameters.AddWithValue("$node", node);
+                command.Parameters.AddWithValue("$root", layout.RootPath);
+                command.Parameters.AddWithValue("$repo", layout.RepoPath);
+                command.Parameters.AddWithValue("$runtime", layout.RuntimePath);
+                command.Parameters.AddWithValue("$meta", layout.MetaPath);
+                command.Parameters.AddWithValue("$now", DateTimeOffset.UtcNow.ToString("O"));
+                Assert.Equal(3, await command.ExecuteNonQueryAsync());
+            }
+
+            var store = new PhaseAMetadataStore(connectionString, options);
+            store.DemandNodeCapability();
+            var observedNode = options.ReadLocalNodeCapacity(null).NodeId;
+            Assert.Equal(node, observedNode);
+            var initial = Assert.IsType<ProjectSnapshot>(await store.GetProjectSnapshotAsync(projectId));
+            Assert.Equal((accountId, projectId, workspaceId, layout.RepoPath),
+                (initial.AccountId, initial.ProjectId, initial.WorkspaceId, initial.RepoPath));
+
+            // Runner ownership changes through ordinary persisted leases. No process is started.
+            var runs = new List<string>();
+            for (var index = 0; index < 2; index++)
+            {
+                var runId = await store.CreateRunAsync(projectId, initial.WorkspaceId, "s92-placement");
+                Assert.True(await store.TryAcquireRunnerLockAsync(projectId, runId));
+                try
+                {
+                    var active = Assert.IsType<ProjectSnapshot>(await store.GetProjectSnapshotAsync(projectId));
+                    var run = Assert.IsType<RunSnapshot>(await store.GetRunSnapshotAsync(runId));
+                    Assert.Equal((initial.ProjectId, initial.WorkspaceId, initial.RepoPath),
+                        (active.ProjectId, active.WorkspaceId, active.RepoPath));
+                    Assert.Equal((projectId, workspaceId), (run.ProjectId, run.WorkspaceId));
+                    runs.Add(runId);
+                }
+                finally
+                {
+                    await store.ReleaseRunnerLockAsync(projectId, runId);
+                }
+
+                Assert.False(await store.HasRunnerLockAsync(projectId));
+            }
+
+            Assert.NotEqual(runs[0], runs[1]);
+            var final = Assert.IsType<ProjectSnapshot>(await store.GetProjectSnapshotAsync(projectId));
+            Assert.Equal((initial.AccountId, initial.ProjectId, initial.WorkspaceId),
+                (final.AccountId, final.ProjectId, final.WorkspaceId));
+            observations.Add(new
+            {
+                variant, node = observedNode, placement, project = final.ProjectId, workspace = final.WorkspaceId,
+                physicalPath = final.RepoPath, runnerLeaseCount = runs.Count,
+            });
+        }
+
+        output.WriteLine("S206_S92_LOGICAL_WORKSPACE:" + System.Text.Json.JsonSerializer.Serialize(observations));
+    }
+
+    [Fact]
+    public async Task OwnedReadRequiresCurrentHomeAndOwner()
+    {
+        const string otherHome = "s92-other-fixture-node";
+        var observations = new List<object>();
+        foreach (var label in new[]
+        {
+            "matching", "unassigned-home", "different-home", "unconfirmed-projection",
+            "unassigned-owner", "unknown-project", "unavailable-node",
+        })
+        {
+            var fixture = await CreateOwnedAuthorityFixtureAsync(
+                label == "unassigned-home" ? null : label == "different-home" ? otherHome : AuthorityNode,
+                label == "unassigned-owner" ? null : AuthorityNode);
+            if (label == "unconfirmed-projection")
+                ExecuteFixtureChange(fixture.Connection, "UPDATE account_node_projections SET home_node_id = 's92-other-fixture-node' WHERE account_id = 's92-evidence-owner';");
+            if (label == "unavailable-node")
+                ExecuteFixtureChange(fixture.Connection, "DELETE FROM node_binding WHERE singleton_key = 1;");
+
+            NodeProjectMetadata node = fixture.Store;
+            var projectKey = label == "unknown-project" ? "absent-owned-fixture-project" : AuthorityProject;
+            string? denial = null;
+            string? content = null;
+            var reads = 0;
+            using (S206TestSupport.EnterCurrentContext(fixture.Context))
+            {
+                try
+                {
+                    var project = await node.GetProjectSnapshotAsync(projectKey);
+                    Assert.NotNull(project);
+                    Assert.Equal(fixture.RepoPath, project.RepoPath);
+                    reads++;
+                    content = await File.ReadAllTextAsync(Path.Combine(project.RepoPath, AuthorityFile));
+                }
+                catch (UnauthorizedAccessException error)
+                {
+                    denial = error.Message;
+                }
+            }
+
+            observations.Add(new { label, denial, reads, content });
+        }
+
+        output.WriteLine("S206_S92_OWNED_READ:" + System.Text.Json.JsonSerializer.Serialize(observations));
+    }
+
+    [Fact]
+    public async Task OwnedSnapshotRequiresCurrentAuthorityAtCommit()
+    {
+        var observations = new List<object>();
+        var priorKeyRoot = Environment.GetEnvironmentVariable("PHASEA_SNAPSHOT_KEY_ROOT");
+        try
+        {
+            foreach (var label in new[]
+            {
+                "matching", "role-closed", "account-disabled", "projection-unavailable",
+                "projection-home-changed", "node-unavailable", "workspace-changed",
+            })
+            {
+                var fixture = await CreateOwnedAuthorityFixtureAsync(AuthorityNode, AuthorityNode);
+                Environment.SetEnvironmentVariable("PHASEA_SNAPSHOT_KEY_ROOT", Path.Combine(fixture.RootPath, "keys"));
+                var backend = new CentralWorkspaceStorageBackend(fixture.Connection);
+                var checks = 0;
+                var storage = new WorkspaceStorageService(backend, fixture.Store.DemandNodeCapability, (context, account, project, write) =>
+                {
+                    var current = fixture.Store;
+                    if (++checks == 2)
+                    {
+                        switch (label)
+                        {
+                            case "role-closed":
+                                current = new PhaseAMetadataStore(fixture.Connection, fixture.Options with
+                                {
+                                    EnabledRoles = new HashSet<string> { "entry" },
+                                });
+                                break;
+                            case "account-disabled":
+                                ExecuteFixtureChange(fixture.Connection, "UPDATE accounts SET is_disabled = 1 WHERE id = 's92-evidence-owner';");
+                                break;
+                            case "projection-unavailable":
+                                ExecuteFixtureChange(fixture.Connection, "DELETE FROM account_node_projections WHERE account_id = 's92-evidence-owner';");
+                                break;
+                            case "projection-home-changed":
+                                ExecuteFixtureChange(fixture.Connection, "UPDATE account_node_projections SET home_node_id = 's92-other-fixture-node' WHERE account_id = 's92-evidence-owner';");
+                                break;
+                            case "node-unavailable":
+                                ExecuteFixtureChange(fixture.Connection, "DELETE FROM node_binding WHERE singleton_key = 1;");
+                                break;
+                            case "workspace-changed":
+                                var nextRepo = Path.Combine(Path.GetDirectoryName(fixture.RepoPath)!, "next-repo");
+                                Directory.CreateDirectory(nextRepo);
+                                ExecuteFixtureChange(fixture.Connection,
+                                    "UPDATE workspaces SET repo_path = $repoPath WHERE id = 's92-evidence-workspace';", nextRepo);
+                                break;
+                        }
+                    }
+                    current.DemandCurrentNodeOperation(account, project, context, write);
+                });
+
+                string? denial = null;
+                string? returned = null;
+                const string snapshotId = "s92-commit-control";
+                try
+                {
+                    returned = storage.CreateSnapshot(fixture.Context, fixture.RepoPath, snapshotId,
+                        AuthorityWorkspace, AuthorityProject, "fixture", new HashSet<string>()).Manifest.SnapshotId;
+                }
+                catch (UnauthorizedAccessException error)
+                {
+                    denial = error.Message;
+                }
+
+                observations.Add(new
+                {
+                    label, checks, denial, returned,
+                    published = backend.ListSnapshots(AuthorityAccount, AuthorityProject).Count,
+                    manifests = Directory.GetFiles(fixture.RepoPath, ".snapshots-*").Length,
+                    sourceUnchanged = await File.ReadAllTextAsync(Path.Combine(fixture.RepoPath, AuthorityFile)) == AuthorityText,
+                });
+            }
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("PHASEA_SNAPSHOT_KEY_ROOT", priorKeyRoot);
+        }
+
+        output.WriteLine("S206_S92_OWNED_COMMIT:" + System.Text.Json.JsonSerializer.Serialize(observations));
+    }
+
+    private const string AuthorityNode = "s92-evidence-local";
+    private const string AuthorityAccount = "s92-evidence-owner";
+    private const string AuthorityProject = "s92-evidence-project";
+    private const string AuthorityWorkspace = "s92-evidence-workspace";
+    private const string AuthorityFile = "ordinary.txt";
+    private const string AuthorityText = "ordinary owned workspace text";
+
+    private sealed record OwnedAuthorityFixture(
+        string RootPath, string RepoPath, string Connection,
+        PhaseA.Platform.Configuration.PhaseAPlatformOptions Options,
+        PhaseAMetadataStore Store, RequestContext Context);
+
+    private static async Task<OwnedAuthorityFixture> CreateOwnedAuthorityFixtureAsync(string? home, string? projectNode)
+    {
+        var root = S206TestSupport.CreateOwnedFixtureRoot("s92-authority-");
+        var workspace = Path.Combine(root, "workspaces");
+        var layout = WorkspaceLayoutBuilder.Build(workspace, AuthorityAccount, AuthorityProject);
+        Directory.CreateDirectory(layout.RepoPath);
+        await File.WriteAllTextAsync(Path.Combine(layout.RepoPath, AuthorityFile), AuthorityText);
+        var connection = new SqliteConnectionStringBuilder
+        {
+            DataSource = Path.Combine(root, "metadata.sqlite3"),
+            Pooling = false,
+        }.ToString();
+        var options = S206TestSupport.OwnedNodeOptions(new()
+        {
+            ["HOSTED_WORKSPACE_ROOT"] = workspace,
+            ["PHASEA_NODE_ID"] = AuthorityNode,
+        });
+        await SqliteMetadataSchema.InitializeSingleNodeTestAsync(connection, options);
+        var credential = PhaseAAuth.HashTokenForStorage(Guid.NewGuid().ToString("N"));
+        await using (var database = new SqliteConnection(connection))
+        {
+            await database.OpenAsync();
+            await using var seed = database.CreateCommand();
+            seed.CommandText = """
+                INSERT INTO accounts(id,username,token_hash,created_utc,home_node_id)
+                VALUES($account,$account,$credential,$now,$home);
+                INSERT INTO projects(id,account_id,name,game_name,game_type_source,template_rule_id,created_utc,node_id)
+                VALUES($project,$account,'Authority fixture','Authority fixture','manual','fixture',$now,$projectNode);
+                INSERT INTO workspaces(id,project_id,root_path,repo_path,runtime_path,meta_path,created_utc)
+                VALUES($workspace,$project,$root,$repo,$runtime,$meta,$now);
+                """;
+            seed.Parameters.AddWithValue("$account", AuthorityAccount);
+            seed.Parameters.AddWithValue("$credential", credential);
+            seed.Parameters.AddWithValue("$project", AuthorityProject);
+            seed.Parameters.AddWithValue("$workspace", AuthorityWorkspace);
+            seed.Parameters.AddWithValue("$home", (object?)home ?? DBNull.Value);
+            seed.Parameters.AddWithValue("$projectNode", (object?)projectNode ?? DBNull.Value);
+            seed.Parameters.AddWithValue("$root", layout.RootPath);
+            seed.Parameters.AddWithValue("$repo", layout.RepoPath);
+            seed.Parameters.AddWithValue("$runtime", layout.RuntimePath);
+            seed.Parameters.AddWithValue("$meta", layout.MetaPath);
+            seed.Parameters.AddWithValue("$now", DateTimeOffset.UtcNow.ToString("O"));
+            Assert.Equal(3, await seed.ExecuteNonQueryAsync());
+        }
+
+        var store = new PhaseAMetadataStore(connection, options);
+        var context = await S206TestSupport.FixtureContextAsync(store, credential);
+        return new OwnedAuthorityFixture(root, layout.RepoPath, connection, options, store, context);
+    }
+
+    private static void ExecuteFixtureChange(string connection, string sql, string? repoPath = null)
+    {
+        using var database = new SqliteConnection(connection);
+        database.Open();
+        using var command = database.CreateCommand();
+        command.CommandText = sql;
+        if (repoPath is not null)
+            command.Parameters.AddWithValue("$repoPath", repoPath);
+        Assert.Equal(1, command.ExecuteNonQuery());
+    }
+
+    private sealed class S92Observer<T>(Action<T> onNext) : IObserver<T>
+    {
+        public void OnCompleted() { }
+        public void OnError(Exception error) { }
+        public void OnNext(T value) => onNext(value);
+    }
+}

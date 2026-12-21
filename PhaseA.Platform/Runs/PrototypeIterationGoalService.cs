@@ -610,7 +610,7 @@ public sealed class PrototypeIterationGoalService
         var planHash = ReadIterationPlanString(iterationPlanState, "plan_hash");
         var stableSourceHashRef = string.IsNullOrWhiteSpace(sourceHashRef) ? "no-source" : sourceHashRef;
         var stablePlanHash = string.IsNullOrWhiteSpace(planHash) ? "no-plan" : planHash;
-        var existing = await _metadataStore.ListProjectDiagnosticSpoolForAdminAsync(
+        var existing = await _metadataStore.ListCurrentProjectPlanningDiagnosticsAsync(
             new ProjectDiagnosticSpoolQuery(
                 "unresolved",
                 project.AccountId,
@@ -660,7 +660,7 @@ public sealed class PrototypeIterationGoalService
         var planHash = ReadIterationPlanString(iterationPlanState, "plan_hash");
         var stableSourceHashRef = string.IsNullOrWhiteSpace(sourceHashRef) ? "no-source" : sourceHashRef;
         var stablePlanHash = string.IsNullOrWhiteSpace(planHash) ? "no-plan" : planHash;
-        var existing = await _metadataStore.ListProjectDiagnosticSpoolForAdminAsync(
+        var existing = await _metadataStore.ListCurrentProjectPlanningDiagnosticsAsync(
             new ProjectDiagnosticSpoolQuery("unresolved", project.AccountId, project.ProjectId, "execute-next-goal", domainCode, "P1", 100),
             cancellationToken);
         if (existing.Any(row => HasDiagnosticScope(row.SourceRefsJson, stableSourceHashRef, stablePlanHash)))

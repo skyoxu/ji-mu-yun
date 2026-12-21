@@ -24,6 +24,557 @@ namespace PhaseA.Platform.Tests.NodeIdentity;
 // ADR-0061 AD14: inspect actual Program objects, not an alternate test DI graph.
 public sealed class NodeAuthorityTests(ITestOutputHelper output)
 {
+    // ADR-0061 AD14/19: compare normal project and central account policy on an owned entry host.
+    [Fact]
+    public async Task OrdinaryCentralAccountStatusBoundary()
+    {
+        const string nodeId = "s44-account-fixture";
+        var root = S206TestSupport.CreateOwnedFixtureRoot("s44-account-");
+        Directory.CreateDirectory(root);
+        var adminToken = Guid.NewGuid().ToString("N");
+        var options = S206TestSupport.OwnedNodeOptions(new()
+        {
+            ["HOSTED_WORKSPACE_ROOT"] = Path.Combine(root, "workspaces"),
+            ["PHASEA_NODE_ID"] = nodeId,
+            ["PHASEA_ADMIN_TOKEN_HASH"] = PhaseAAuth.HashTokenForStorage(adminToken),
+        });
+        var connection = new SqliteConnectionStringBuilder
+        {
+            DataSource = Path.Combine(root, "metadata.sqlite3"), Pooling = false,
+        }.ToString();
+        await SqliteMetadataSchema.InitializeSingleNodeTestAsync(connection, options);
+        var store = new PhaseAMetadataStore(connection, options);
+        var owner = await store.CreateUserAccountAsync("s44-project-owner", 1);
+        var target = await store.CreateUserAccountAsync("s44-status-control", 1);
+        await store.SetUserDisabledAsync(owner.AccountId, true);
+        await store.SetUserDisabledAsync(owner.AccountId, false);
+        await using var db = new SqliteConnection(connection);
+        await db.OpenAsync();
+        await using (var setup = db.CreateCommand())
+        {
+            setup.CommandText = """
+                INSERT INTO projects(id,account_id,name,game_name,game_type_source,template_rule_id,created_utc,node_id)
+                VALUES('s44-ordinary-project',$owner,'Example','Example','manual','fixture',$now,$node);
+                CREATE TABLE fixture_status_observations(account_id TEXT NOT NULL, disabled INTEGER NOT NULL);
+                CREATE TRIGGER fixture_observe_account_status AFTER UPDATE OF is_disabled ON accounts
+                BEGIN
+                    INSERT INTO fixture_status_observations VALUES(NEW.id,NEW.is_disabled);
+                END;
+                CREATE TABLE fixture_projection_observations(account_id TEXT NOT NULL, enabled INTEGER NOT NULL);
+                CREATE TRIGGER fixture_observe_projection AFTER UPDATE ON account_node_projections
+                BEGIN
+                    INSERT INTO fixture_projection_observations VALUES(NEW.account_id,NEW.is_enabled);
+                END;
+                """;
+            setup.Parameters.AddWithValue("$owner", owner.AccountId);
+            setup.Parameters.AddWithValue("$now", DateTimeOffset.UtcNow.ToString("O"));
+            setup.Parameters.AddWithValue("$node", nodeId);
+            await setup.ExecuteNonQueryAsync();
+        }
+
+        await using var host = await S206OwnedHost.StartAsync(root, adminToken, nodeId: nodeId, enabledRoles: "entry");
+        Assert.True(host.Started, "The owned entry host must start through its normal guards.");
+        using var central = host.Client();
+        using var project = host.Client(owner.Token);
+        using var subject = host.Client(target.Token);
+        using var anonymous = new HttpClient { BaseAddress = new Uri(host.Url), Timeout = TimeSpan.FromSeconds(5) };
+
+        async Task<List<object?[]>> RowsAsync(string sql)
+        {
+            await using var command = db.CreateCommand();
+            command.CommandText = sql;
+            await using var reader = await command.ExecuteReaderAsync();
+            var rows = new List<object?[]>();
+            while (await reader.ReadAsync())
+                rows.Add(Enumerable.Range(0, reader.FieldCount).Select(i => reader.IsDBNull(i) ? null : reader.GetValue(i)).ToArray());
+            return rows;
+        }
+
+        async Task<JsonElement> AuthorityAsync()
+        {
+            using var response = await project.GetAsync("/api/session");
+            response.EnsureSuccessStatusCode();
+            using var data = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            var session = data.RootElement;
+            var ownership = session.GetProperty("ownership");
+            return JsonSerializer.SerializeToElement(new
+            {
+                role = session.GetProperty("role").GetString(),
+                node = ownership.GetProperty("nodeId").GetString(),
+                home = ownership.GetProperty("homeNodeId").GetString(),
+                roles = ownership.GetProperty("enabledRoles").Clone(),
+                endpoints = session.GetProperty("endpointPurposes").Clone(),
+                projects = await RowsAsync("SELECT id, account_id, node_id FROM projects ORDER BY id;"),
+                accounts = await RowsAsync("SELECT id, home_node_id, is_admin, is_disabled, authority_revision FROM accounts ORDER BY id;"),
+                projections = await RowsAsync("SELECT account_id, home_node_id, is_enabled, authority_revision FROM account_node_projections ORDER BY account_id;"),
+            });
+        }
+
+        async Task<(int Status, string? Error)> SessionAsync(HttpClient client)
+        {
+            using var response = await client.GetAsync("/api/session");
+            using var data = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            return ((int)response.StatusCode, data.RootElement.TryGetProperty("error", out var error)
+                ? error.GetString() : null);
+        }
+
+        var before = await AuthorityAsync();
+        var initialWrites = await RowsAsync("SELECT account_id, disabled FROM fixture_status_observations ORDER BY rowid;");
+        const string projectionWrites = "SELECT account_id, enabled FROM fixture_projection_observations ORDER BY rowid;";
+        var initialProjections = await RowsAsync(projectionWrites);
+        var active = await SessionAsync(subject);
+        var missing = await SessionAsync(anonymous);
+        var resource = "/api/admin/users/" + target.AccountId + "/status";
+        using var denied = await project.PostAsync(resource,
+            new StringContent("{\"disabled\":true}", Encoding.UTF8, "application/json"));
+        var after = await AuthorityAsync();
+        var deniedWrites = await RowsAsync("SELECT account_id, disabled FROM fixture_status_observations ORDER BY rowid;");
+        var deniedProjections = await RowsAsync(projectionWrites);
+        using var accepted = await central.PostAsync(resource,
+            new StringContent("{\"disabled\":true}", Encoding.UTF8, "application/json"));
+        var admittedWrites = await RowsAsync("SELECT account_id, disabled FROM fixture_status_observations ORDER BY rowid;");
+        var admittedProjections = await RowsAsync(projectionWrites);
+        var inactive = await SessionAsync(subject);
+
+
+        async Task<object> ObservePublicReadAsync(HttpClient client, string route, string? label = null)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, route);
+            if (label is not null)
+                request.Headers.UserAgent.ParseAdd(label);
+
+            using var response = await client.SendAsync(request);
+            var raw = await response.Content.ReadAsStringAsync();
+            using var document = JsonDocument.Parse(raw);
+            var body = document.RootElement;
+            var ownership = body.TryGetProperty("ownership", out var value) ? value : default;
+            var capacity = ownership.ValueKind == JsonValueKind.Object
+                && ownership.TryGetProperty("capacity", out var nestedCapacity) ? nestedCapacity : default;
+            var endpoints = body.TryGetProperty("endpointPurposes", out var purposes) ? purposes : default;
+            var details = body.TryGetProperty("details", out var detail) ? detail : default;
+
+            static string[] Fields(JsonElement item) => item.ValueKind == JsonValueKind.Object
+                ? item.EnumerateObject().Select(field => field.Name).Order(StringComparer.Ordinal).ToArray() : [];
+            static string? Text(JsonElement item, string key) =>
+                item.ValueKind == JsonValueKind.Object && item.TryGetProperty(key, out var field)
+                    && field.ValueKind == JsonValueKind.String ? field.GetString() : null;
+
+            var privateMarkers = new[] { root, options.HostedWorkspaceRoot, adminToken, owner.Token, target.Token };
+            var leaked = privateMarkers.Any(marker =>
+                raw.Contains(marker, StringComparison.OrdinalIgnoreCase)
+                || raw.Contains(JsonSerializer.Serialize(marker).Trim('"'), StringComparison.OrdinalIgnoreCase));
+            return new
+            {
+                status = (int)response.StatusCode,
+                noStore = response.Headers.CacheControl?.NoStore == true,
+                fields = Fields(body),
+                ownershipFields = Fields(ownership),
+                capacityFields = Fields(capacity),
+                endpointFields = Fields(endpoints),
+                detailFields = Fields(details),
+                privateMarkerPresent = leaked,
+                account = Text(body, "accountId"),
+                home = Text(ownership, "homeNodeId"),
+                node = Text(ownership, "nodeId") ?? Text(body, "nodeId"),
+                role = Text(body, "role"),
+                error = Text(body, "error"),
+                code = Text(body, "code"),
+                scope = Text(body, "initializationScope"),
+                requestIdPresent = !string.IsNullOrWhiteSpace(Text(body, "requestId")),
+            };
+        }
+
+        var session = await ObservePublicReadAsync(project, "/api/session");
+        var labelledSession = await ObservePublicReadAsync(project, "/api/session", "S44-ordinary-client/1.0");
+        var diagnostic = await ObservePublicReadAsync(central, "/api/admin/node-binding");
+        var ordinaryDiagnostic = await ObservePublicReadAsync(project, "/api/admin/node-binding");
+        var anonymousSession = await ObservePublicReadAsync(anonymous, "/api/session");
+        var inactiveSession = await ObservePublicReadAsync(subject, "/api/session");
+
+        const string ownerProjection = """
+            SELECT account_id,home_node_id,is_enabled,authority_revision
+            FROM account_node_projections WHERE account_id=$id;
+            """;
+        await using var projection = db.CreateCommand();
+        projection.CommandText = ownerProjection;
+        projection.Parameters.AddWithValue("$id", owner.AccountId);
+        var originalProjection = new List<object?>();
+        await using (var reader = await projection.ExecuteReaderAsync())
+        {
+            Assert.True(await reader.ReadAsync());
+            for (int index = 0; index < reader.FieldCount; index++)
+                originalProjection.Add(reader.GetValue(index));
+            Assert.False(await reader.ReadAsync());
+        }
+
+        // A deliberately old projection is test data in this private database.
+        // Keep the real authority row and all observed application inputs fixed.
+        projection.CommandText = "UPDATE account_node_projections SET authority_revision=$revision WHERE account_id=$id;";
+        var revision = Assert.IsType<long>(originalProjection[3]);
+        projection.Parameters.AddWithValue("$revision", revision - 1);
+        Assert.Equal(1, await projection.ExecuteNonQueryAsync());
+        object unavailableSession;
+        try
+        {
+            unavailableSession = await ObservePublicReadAsync(project, "/api/session");
+        }
+        finally
+        {
+            projection.Parameters["$revision"].Value = revision;
+            Assert.Equal(1, await projection.ExecuteNonQueryAsync());
+        }
+        var restoredSession = await ObservePublicReadAsync(project, "/api/session");
+
+        output.WriteLine("S206_S44_CENTRAL_STATUS:" + JsonSerializer.Serialize(new
+        {
+            before, after, nodeId, owner = owner.AccountId, target = target.AccountId,
+            port = new Uri(host.Url).Port,
+            projectEndpoint = new { node = nodeId, port = project.BaseAddress!.Port },
+            centralEndpoint = new { node = nodeId, port = central.BaseAddress!.Port },
+            denied = (int)denied.StatusCode, allowed = (int)accepted.StatusCode,
+            initialWrites, deniedWrites, admittedWrites,
+            initialProjections, deniedProjections, admittedProjections,
+            active = new { active.Status, active.Error },
+            missing = new { missing.Status, missing.Error },
+            inactive = new { inactive.Status, inactive.Error },
+            session, labelledSession, diagnostic, ordinaryDiagnostic, anonymousSession, inactiveSession,
+            unavailableSession, restoredSession, originalProjection,
+        }));
+    }
+
+    // ADR-0061 AD17/19: each disposable row varies one binding at the actual queue entrance.
+    [Fact]
+    public async Task OrdinaryPhysicalBindingsAtLocalQueueAdmission()
+    {
+        const string localNode = "s44-queue-local";
+        const string otherNode = "s44-queue-other";
+        const string accountId = "s44-queue-owner";
+        const string projectId = "s44-queue-project";
+        const string text = "Owned queue test content";
+        var credential = PhaseAAuth.HashTokenForStorage(Guid.NewGuid().ToString("N"));
+        var serviceRequests = 0;
+        using var subscription = DiagnosticListener.AllListeners.Subscribe(
+            new CallbackObserver<DiagnosticListener>(listener =>
+            {
+                if (listener.Name == "HttpHandlerDiagnosticListener")
+                    listener.Subscribe(new CallbackObserver<KeyValuePair<string, object?>>(entry =>
+                    {
+                        if (entry.Key == "System.Net.Http.HttpRequestOut.Start")
+                            Interlocked.Increment(ref serviceRequests);
+                    }));
+            }));
+
+        var findings = new List<object>();
+        foreach (var (label, home, projectNode, actualNode) in new[]
+        {
+            ("matched", localNode, localNode, localNode),
+            ("home", otherNode, localNode, localNode),
+            ("project", localNode, otherNode, localNode),
+            ("actual", localNode, localNode, otherNode),
+        })
+        {
+            var root = S206TestSupport.CreateOwnedFixtureRoot("s44-queue-");
+            Directory.CreateDirectory(root);
+            PhaseAPlatformOptions Options(string node) => S206TestSupport.OwnedNodeOptions(new()
+            {
+                ["HOSTED_WORKSPACE_ROOT"] = Path.Combine(root, "workspaces"),
+                ["PHASEA_NODE_ID"] = node,
+            });
+            var connection = new SqliteConnectionStringBuilder
+            {
+                DataSource = Path.Combine(root, "metadata.sqlite3"),
+                Pooling = false,
+            }.ToString();
+            var options = Options(localNode);
+            await SqliteMetadataSchema.InitializeSingleNodeTestAsync(connection, options);
+            await using (var db = new SqliteConnection(connection))
+            {
+                await db.OpenAsync();
+                await using var seed = db.CreateCommand();
+                seed.CommandText = """
+                    INSERT INTO accounts(id,username,token_hash,created_utc,home_node_id)
+                    VALUES($account,$account,$credential,$now,$home);
+                    INSERT INTO projects(id,account_id,name,game_name,game_type_source,template_rule_id,created_utc,node_id)
+                    VALUES($project,$account,'Example','Example','manual','fixture',$now,$projectNode);
+                    """;
+                seed.Parameters.AddWithValue("$account", accountId);
+                seed.Parameters.AddWithValue("$credential", credential);
+                seed.Parameters.AddWithValue("$now", DateTimeOffset.UtcNow.ToString("O"));
+                seed.Parameters.AddWithValue("$home", home);
+                seed.Parameters.AddWithValue("$project", projectId);
+                seed.Parameters.AddWithValue("$projectNode", projectNode);
+                Assert.Equal(2, await seed.ExecuteNonQueryAsync());
+            }
+
+            var initialStore = new PhaseAMetadataStore(connection, options);
+            var context = await S206TestSupport.FixtureContextAsync(initialStore, credential);
+            var dispatcher = new HeavyRunnerQueueService(null, 1, new PhaseAMetadataStore(connection, Options(actualNode)));
+            var contentPath = Path.Combine(root, "ordinary.txt");
+            await File.WriteAllTextAsync(contentPath, text);
+            var initialRequests = Volatile.Read(ref serviceRequests);
+            var admitted = 0;
+            var reads = 0;
+            var executions = 0;
+            string? returned = null;
+            string? denial = null;
+            using (S206TestSupport.EnterCurrentContext(context))
+            {
+                try
+                {
+                    returned = await dispatcher.ExecuteAuthorizedAsync("s44-ordinary", accountId, projectId,
+                        "s44-ordinary-queue", context, (_, _) =>
+                        {
+                            admitted++;
+                            return Task.FromResult(true);
+                        },
+                        async token =>
+                        {
+                            reads++;
+                            var observed = await File.ReadAllTextAsync(contentPath, token);
+                            executions++;
+                            return "local:" + observed;
+                        });
+                }
+                catch (UnauthorizedAccessException error)
+                {
+                    denial = error.Message;
+                }
+            }
+            findings.Add(new
+            {
+                label, home, projectNode, actualNode, returned, denial, admitted, reads, executions,
+                serviceRequests = Volatile.Read(ref serviceRequests) - initialRequests,
+                unchanged = await File.ReadAllTextAsync(contentPath) == text,
+            });
+        }
+        output.WriteLine("S206_S44_ORDINARY_QUEUE:" + JsonSerializer.Serialize(findings));
+    }
+
+    [Fact]
+    public async Task LocalProjectionAndAuthorityReadbackObservations()
+    {
+        const string projectId = "s46";
+        var fixture = await S206QueueFixture.CreateAsync(projectId, administrator: true);
+        using var current = S206TestSupport.EnterCurrentContext(fixture.Context);
+        var project = await fixture.Store.GetProjectSnapshotAsync(projectId)
+            ?? throw new InvalidOperationException("Owned readback fixture unavailable.");
+        var host = Path.GetDirectoryName(Path.GetDirectoryName(project.WorkspaceRootPath)!)!;
+        var database = Path.Combine(Path.GetDirectoryName(host)!, "metadata.sqlite3");
+        Assert.True(File.Exists(database));
+        var connection = new SqliteConnectionStringBuilder { DataSource = database, Pooling = false }.ToString();
+        var eligible = await fixture.Store.GetCurrentNodeProjectionAsync(fixture.Context);
+        var otherBinding = S206TestSupport.OwnedNodeOptions(new()
+        {
+            ["PHASEA_NODE_ID"] = "not-the-current-node",
+            ["HOSTED_WORKSPACE_ROOT"] = host,
+            ["PHASEA_METADATA_DB_PATH"] = database,
+        });
+        var unavailable = await new PhaseAMetadataStore(connection, otherBinding)
+            .GetCurrentNodeProjectionAsync(fixture.Context);
+        var recovery = fixture.Store.CreateRestoreService();
+        var noLease = recovery.GetAuthoritativeLease(fixture.AccountId, projectId);
+        var run = await fixture.Store.CreateRunAsync(projectId, project.WorkspaceId, "s46-normal-local");
+        Assert.True(await fixture.Store.TryAcquireRunnerLockAsync(projectId, run));
+        RunnerLease? held;
+        try { held = recovery.GetAuthoritativeLease(fixture.AccountId, projectId); }
+        finally { await fixture.Store.ReleaseRunnerLockAsync(projectId, run); }
+        var route = new RouteRecoveryAuthorityResolver(connection).Resolve(fixture.AccountId, projectId);
+        // ADR-0061 AD14/19: independently read the minimal tuple from the owned test database.
+        await using var db = new SqliteConnection(new SqliteConnectionStringBuilder(connection)
+        {
+            Mode = SqliteOpenMode.ReadOnly,
+        }.ToString());
+        await db.OpenAsync();
+        await using var columns = db.CreateCommand();
+        columns.CommandText = "SELECT name FROM pragma_table_info('account_node_projections') ORDER BY name;";
+        var projectionColumns = new List<string>();
+        await using (var names = await columns.ExecuteReaderAsync())
+            while (await names.ReadAsync())
+                projectionColumns.Add(names.GetString(0));
+
+        async Task<NodeAccountProjection> ReadTupleAsync(string query)
+        {
+            await using var command = db.CreateCommand();
+            command.CommandText = query;
+            command.Parameters.AddWithValue("$id", fixture.AccountId);
+            await using var row = await command.ExecuteReaderAsync();
+            Assert.True(await row.ReadAsync());
+            var tuple = new NodeAccountProjection(row.GetString(0), row.GetString(1), row.GetBoolean(2), row.GetInt64(3));
+            Assert.False(await row.ReadAsync());
+            return tuple;
+        }
+        var storedProjection = await ReadTupleAsync("""
+            SELECT account_id, home_node_id, is_enabled, authority_revision
+            FROM account_node_projections WHERE account_id=$id;
+            """);
+        var authorityTuple = await ReadTupleAsync("""
+            SELECT id, home_node_id, is_disabled=0, authority_revision FROM accounts WHERE id=$id;
+            """);
+        output.WriteLine("S206_S46_REDACTED:" + JsonSerializer.Serialize(new
+        {
+            eligible, unavailable, noLease, held, route, run, projectId,
+            account = fixture.AccountId, nodeId = eligible?.HomeNodeId,
+            projectionColumns, storedProjection, authorityTuple,
+        }, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+    }
+
+
+    [Fact]
+    public async Task LocalNoticeAuthorityRegressionObservations()
+    {
+        const string projectId = "s57-authority";
+        var fixture = await S206QueueFixture.CreateAsync(projectId);
+        var admin = await S206QueueFixture.CreateAsync("s57-authority-admin", administrator: true);
+        var store = fixture.Store;
+        var owner = fixture.Context;
+        using var current = S206TestSupport.EnterCurrentContext(owner);
+        var project = await store.GetProjectSnapshotAsync(projectId)
+            ?? throw new InvalidOperationException("Owned authority fixture unavailable.");
+        var workspaces = Path.GetDirectoryName(Path.GetDirectoryName(project.WorkspaceRootPath)!)!;
+        var database = Path.Combine(Path.GetDirectoryName(workspaces)!, "metadata.sqlite3");
+        var connection = new SqliteConnectionStringBuilder { DataSource = database, Pooling = false }.ToString();
+        var home = (await store.GetCurrentNodeProjectionAsync(owner))?.HomeNodeId
+            ?? throw new InvalidOperationException("Owned fixture home unavailable.");
+        var originalRun = await store.CreateRunAsync(projectId, project.WorkspaceId, "s57-baseline");
+        await store.AddArtifactAsync(new ArtifactCreationCommand(
+            originalRun, projectId, "project-package-zip", "exports/s57-fixture.zip", "Fixture package"));
+
+        async Task ExecuteFixtureSqlAsync(string sql, params (string Name, object Value)[] arguments)
+        {
+            await using var db = new SqliteConnection(connection);
+            await db.OpenAsync();
+            await using var command = db.CreateCommand();
+            command.CommandText = sql;
+            foreach (var argument in arguments)
+                command.Parameters.AddWithValue(argument.Name, argument.Value);
+            await command.ExecuteNonQueryAsync();
+        }
+
+        var now = DateTimeOffset.UtcNow.ToString("O");
+        await ExecuteFixtureSqlAsync("""
+            INSERT INTO packages(id,account_id,project_id,created_utc) VALUES('s57-package',$account,$project,$now);
+            INSERT INTO snapshots(id,account_id,project_id,created_utc) VALUES('s57-snapshot',$account,$project,$now);
+            """, ("$account", owner.AccountId), ("$project", projectId), ("$now", now));
+
+        async Task<RequestContext> SeedLegacyHomeAsync(string id, string? storedHome)
+        {
+            var credential = PhaseAAuth.HashTokenForStorage(Guid.NewGuid().ToString("N"));
+            await ExecuteFixtureSqlAsync("""
+                INSERT INTO accounts(id,username,token_hash,created_utc,home_node_id)
+                VALUES($id,$id,$credential,$now,$home);
+                INSERT INTO projects(id,account_id,name,game_name,game_type_source,template_rule_id,created_utc,node_id)
+                VALUES($project,$id,$project,$project,'manual','default',$now,$local);
+                """, ("$id", id), ("$credential", credential), ("$now", now),
+                ("$home", (object?)storedHome ?? DBNull.Value), ("$project", id + "-project"), ("$local", home));
+            return await S206TestSupport.FixtureContextAsync(store, credential);
+        }
+
+        var absent = await SeedLegacyHomeAsync("s57-absent-home", null);
+        var different = await SeedLegacyHomeAsync("s57-foreign-home", "another-fixture-node");
+        var labelled = await SeedLegacyHomeAsync("s57-display-only", null);
+
+        async Task<string[][]> ReadRowsAsync(string sql)
+        {
+            await using var db = new SqliteConnection(connection);
+            await db.OpenAsync();
+            await using var command = db.CreateCommand();
+            command.CommandText = sql;
+            await using var rows = await command.ExecuteReaderAsync();
+            var result = new List<string[]>();
+            while (await rows.ReadAsync())
+                result.Add(Enumerable.Range(0, rows.FieldCount)
+                    .Select(index => rows.IsDBNull(index) ? "" : Convert.ToString(rows.GetValue(index),
+                        System.Globalization.CultureInfo.InvariantCulture)!).ToArray());
+            return result.ToArray();
+        }
+
+        async Task<object> ReadOwnershipAsync() => new
+        {
+            accounts = await ReadRowsAsync("SELECT id,home_node_id FROM accounts ORDER BY id;"),
+            projects = await ReadRowsAsync("SELECT id,account_id,node_id FROM projects ORDER BY id;"),
+            packages = await ReadRowsAsync("SELECT id,account_id,project_id FROM packages ORDER BY id;"),
+            snapshots = await ReadRowsAsync("SELECT id,account_id,project_id FROM snapshots ORDER BY id;"),
+            runs = await ReadRowsAsync("SELECT id,project_id,workspace_id FROM runs ORDER BY id;"),
+        };
+
+        var queue = new HeavyRunnerQueueService(null, 1, store);
+        async Task<object> ObserveAsync(string name, RequestContext context)
+        {
+            var selectedProject = context.AccountId == owner.AccountId ? projectId : context.AccountId + "-project";
+            var selectedWorkspace = context.AccountId == owner.AccountId ? project.WorkspaceId : null;
+            var before = await ReadOwnershipAsync();
+            var resolved = await store.GetCurrentNodeProjectionAsync(context);
+            int callbacks = 0;
+            bool rejected = false;
+            using (S206TestSupport.EnterCurrentContext(context))
+            {
+                try
+                {
+                    await queue.ExecuteAsync("s57-" + name, context.AccountId, selectedProject, "s57-in-memory",
+                        async token =>
+                        {
+                            callbacks++;
+                            return await store.CreateRunAsync(selectedProject, selectedWorkspace, "s57-in-memory", token);
+                        });
+                }
+                catch (UnauthorizedAccessException) { rejected = true; }
+            }
+            return new { name, resolved, rejected, callbacks, account = context.AccountId,
+                project = selectedProject, before, after = await ReadOwnershipAsync() };
+        }
+
+        var variants = new[]
+        {
+            await ObserveAsync("missing", absent),
+            await ObserveAsync("different", different),
+            await ObserveAsync("display-label", labelled.ForBackground("displayed-home-" + home)),
+            await ObserveAsync("matching", owner),
+        };
+
+        await store.SetUserDisabledAsync(owner.AccountId, true);
+        await store.SetUserDisabledAsync(owner.AccountId, false);
+        var currentProjection = await store.GetCurrentNodeProjectionAsync(owner)
+            ?? throw new InvalidOperationException("Current projection control unavailable.");
+        await ExecuteFixtureSqlAsync("""
+            UPDATE account_node_projections SET authority_revision=authority_revision-1 WHERE account_id=$id;
+            """, ("$id", owner.AccountId));
+        const string projectionRows = """
+            SELECT p.account_id,p.home_node_id,p.is_enabled,p.authority_revision,a.authority_revision
+            FROM account_node_projections p JOIN accounts a ON a.id=p.account_id ORDER BY p.account_id;
+            """;
+        var staleBefore = await ReadRowsAsync(projectionRows);
+        var stale = await store.GetCurrentNodeProjectionAsync(owner);
+        var staleAfter = await ReadRowsAsync(projectionRows);
+        await ExecuteFixtureSqlAsync("DELETE FROM account_node_projections WHERE account_id=$id;", ("$id", owner.AccountId));
+        var missingBefore = await ReadRowsAsync(projectionRows);
+        var missing = await store.GetCurrentNodeProjectionAsync(owner);
+        var missingAfter = await ReadRowsAsync(projectionRows);
+
+        using var adminContext = S206TestSupport.EnterCurrentContext(admin.Context);
+        var adminProject = await admin.Store.GetProjectSnapshotAsync("s57-authority-admin")
+            ?? throw new InvalidOperationException("Owned administrative control unavailable.");
+        var adminWorkspaces = Path.GetDirectoryName(Path.GetDirectoryName(adminProject.WorkspaceRootPath)!)!;
+        var adminDatabase = Path.Combine(Path.GetDirectoryName(adminWorkspaces)!, "metadata.sqlite3");
+        var otherOptions = S206TestSupport.OwnedNodeOptions(new()
+        {
+            ["PHASEA_NODE_ID"] = "another-admin-fixture-node",
+            ["HOSTED_WORKSPACE_ROOT"] = adminWorkspaces,
+            ["PHASEA_METADATA_DB_PATH"] = adminDatabase,
+        });
+        var wrongAdminNode = await new PhaseAMetadataStore(new SqliteConnectionStringBuilder
+        {
+            DataSource = adminDatabase,
+            Pooling = false,
+        }.ToString(), otherOptions).GetCurrentNodeProjectionAsync(admin.Context);
+        var currentAdmin = await admin.Store.GetCurrentNodeProjectionAsync(admin.Context);
+        output.WriteLine("S206_S57_LOCAL_AUTHORITY:" + JsonSerializer.Serialize(new
+        {
+            variants, home, owner = owner.AccountId, currentProjection,
+            staleBefore, stale, staleAfter, missingBefore, missing, missingAfter, currentAdmin, wrongAdminNode,
+        }, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+    }
+
+
     [Fact]
     public async Task O_2F129B75AF64()
     {
@@ -887,5 +1438,274 @@ public sealed class NodeAuthorityTests(ITestOutputHelper output)
         public void OnNext(T value)=>action(value);
         public void OnError(Exception error) {}
         public void OnCompleted() {}
+    }
+}
+
+public sealed class R13OrdinaryCurrentAuthentication(ITestOutputHelper output)
+{
+    // ADR-0061 AD17: observe normal authentication on an owned, isolated entry service.
+    [Fact]
+    public async Task PriorSyntheticAuthorizationIsRevokedWhileLocalProjectionRemains()
+    {
+        var root = S206TestSupport.CreateOwnedFixtureRoot("s44-ordinary-revocation-");
+        Directory.CreateDirectory(root);
+        var controllerToken = Guid.NewGuid().ToString("N");
+        var options = S206TestSupport.OwnedNodeOptions(new()
+        {
+            ["HOSTED_WORKSPACE_ROOT"] = Path.Combine(root, "workspaces"),
+            ["PHASEA_NODE_ID"] = "s44-revocation-fixture",
+            ["PHASEA_ADMIN_TOKEN_HASH"] = PhaseAAuth.HashTokenForStorage(controllerToken),
+        });
+        var connectionString = new SqliteConnectionStringBuilder
+        {
+            DataSource = Path.Combine(root, "metadata.sqlite3"),
+            Pooling = false,
+        }.ToString();
+        await SqliteMetadataSchema.InitializeSingleNodeTestAsync(connectionString, options);
+        var store = new PhaseAMetadataStore(connectionString, options);
+        var original = await store.CreateUserAccountAsync("s44-revocation-owner", 1);
+        var oldHash = PhaseAAuth.HashTokenForStorage(original.Token);
+        var before = await ReadProjectionAsync(connectionString, original.AccountId);
+        Assert.True(before.IsEnabled);
+
+        await using var host = await S206OwnedHost.StartAsync(root, controllerToken,
+            nodeId: "s44-revocation-fixture", enabledRoles: "entry");
+        Assert.True(host.Started);
+        using var prior = host.Client(original.Token);
+        using var anonymous = new HttpClient { BaseAddress = new Uri(host.Url), Timeout = TimeSpan.FromSeconds(5) };
+        using var validSession = await prior.GetAsync("/api/session");
+        using var missingSession = await anonymous.GetAsync("/api/session");
+        var oldVerified = await store.ResolveAccountByTokenHashAsync(oldHash);
+        Assert.Equal(original.AccountId, oldVerified?.AccountId);
+        Assert.Equal(HttpStatusCode.OK, validSession.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, missingSession.StatusCode);
+        Assert.Equal(original.AccountId, await ReadOwnerAsync(validSession));
+
+        var replacement = await store.RotateUserTokenAsync(original.AccountId);
+        Assert.NotNull(replacement);
+        using var revokedSession = await prior.GetAsync("/api/session");
+        using var current = host.Client(replacement!.Token);
+        using var currentSession = await current.GetAsync("/api/session");
+        var after = await ReadProjectionAsync(connectionString, original.AccountId);
+        var revokedVerifier = await store.ResolveAccountByTokenHashAsync(oldHash);
+        Assert.Null(revokedVerifier);
+        Assert.Equal(HttpStatusCode.Unauthorized, revokedSession.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, currentSession.StatusCode);
+        Assert.Equal(original.AccountId, await ReadOwnerAsync(currentSession));
+        Assert.Equal(before.AccountId, after.AccountId);
+        Assert.Equal(before.HomeNodeId, after.HomeNodeId);
+        Assert.True(after.IsEnabled);
+        Assert.True(after.AuthorityRevision >= before.AuthorityRevision);
+        output.WriteLine("S206_R13_OWNED_AUTHENTICATION:" + JsonSerializer.Serialize(new
+        {
+            valid = (int)validSession.StatusCode,
+            missing = (int)missingSession.StatusCode,
+            revoked = (int)revokedSession.StatusCode,
+            current = (int)currentSession.StatusCode,
+            oldVerifierRejected = revokedVerifier is null,
+            retainedEligibleProjection = after.IsEnabled,
+            sameServerOwner = true,
+        }));
+    }
+
+    private static async Task<string?> ReadOwnerAsync(HttpResponseMessage response)
+    {
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        return body.RootElement.GetProperty("accountId").GetString();
+    }
+
+    private static async Task<NodeAccountProjection> ReadProjectionAsync(string connectionString, string account)
+    {
+        await using var database = new SqliteConnection(new SqliteConnectionStringBuilder(connectionString)
+        {
+            Mode = SqliteOpenMode.ReadOnly,
+        }.ToString());
+        await database.OpenAsync();
+        await using var command = database.CreateCommand();
+        command.CommandText = """
+            SELECT account_id, home_node_id, is_enabled, authority_revision
+            FROM account_node_projections WHERE account_id=$account;
+            """;
+        command.Parameters.AddWithValue("$account", account);
+        await using var rows = await command.ExecuteReaderAsync();
+        Assert.True(await rows.ReadAsync());
+        var projection = new NodeAccountProjection(rows.GetString(0), rows.GetString(1), rows.GetBoolean(2), rows.GetInt64(3));
+        Assert.False(await rows.ReadAsync());
+        return projection;
+    }
+}
+
+// ADR-0061 AD19/20: measure ordinary local reads and a configuration-mismatch refusal.
+public sealed class R13OwnedReadback(ITestOutputHelper output)
+{
+    [Fact]
+    public async Task FourOrdinaryReadConsumersShareTheCurrentPhysicalNodeDecision()
+    {
+        const string nodeId = "s29-readback-fixture";
+        const string projectId = "s29-readback-project";
+        var root = S206TestSupport.CreateOwnedFixtureRoot("s29-ordinary-readback-");
+        Directory.CreateDirectory(root);
+        var workspace = Path.Combine(root, "workspaces");
+        var settings = new Dictionary<string, string?>
+        {
+            ["HOSTED_WORKSPACE_ROOT"] = workspace,
+            ["PHASEA_NODE_ID"] = nodeId,
+        };
+        var options = S206TestSupport.OwnedNodeOptions(settings);
+        var path = Path.Combine(root, "metadata.sqlite3");
+        var connection = new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString();
+        await SqliteMetadataSchema.InitializeSingleNodeTestAsync(connection, options);
+        var store = new PhaseAMetadataStore(connection, options);
+        var owner = await store.CreateUserAccountAsync("s29-readback-owner", 1);
+        var verified = await S206TestSupport.FixtureContextAsync(store, PhaseAAuth.HashTokenForStorage(owner.Token));
+        using var ownedContext = S206TestSupport.EnterCurrentContext(verified);
+        var layout = WorkspaceLayoutBuilder.Build(workspace, owner.AccountId, projectId);
+        var added = await store.CreateProjectAsync(new(projectId, owner.AccountId, "Ordinary readback", "Fixture",
+            "manual", "default", false, [], layout.RootPath, layout.RepoPath, layout.RuntimePath, layout.MetaPath));
+        Assert.True(added.Succeeded);
+        var project = await store.GetProjectSnapshotAsync(projectId);
+        Assert.NotNull(project);
+        Directory.CreateDirectory(project!.RepoPath);
+        var sentinel = Path.Combine(project.RepoPath, "ordinary.txt");
+        await File.WriteAllTextAsync(sentinel, "owned product readback");
+        var runId = await store.CreateRunAsync(projectId, project.WorkspaceId, "s29-readback");
+        var storage = store.CreateWorkspaceStorageService();
+        storage.CreateSnapshot(verified, project.RepoPath, "ordinary-snapshot", project.WorkspaceId, projectId,
+            "s29-readback", new HashSet<string>());
+        var originalRuns = await store.ListRunsForProjectAsync(projectId);
+        var originalSnapshots = storage.ListSnapshots(owner.AccountId, projectId);
+        Assert.Single(originalSnapshots);
+
+        var process = new UnusedProcess();
+        async Task<Dictionary<string, bool>> ReadAsync(PhaseAMetadataStore selected, PhaseAPlatformOptions configuration)
+        {
+            NodeProjectMetadata metadata = selected;
+            var queue = new HeavyRunnerQueueService(TimeSpan.FromSeconds(1), 1, metadata);
+            var runReadback = new ArtifactReadbackService(metadata, configuration, queue, queue, queue, queue);
+            return new()
+            {
+                ["project"] = await PresentAsync(async () => (await metadata.GetProjectSnapshotAsync(projectId))?.ProjectId == projectId),
+                ["run"] = await PresentAsync(async () => (await runReadback.GetRunForAccountAsync(owner.AccountId, runId))?.RunId == runId),
+                ["package"] = await PresentAsync(async () =>
+                {
+                    var packages = new ProjectPackageService(metadata, configuration, queue, processRunner: process);
+                    return (await packages.ListPackagesAsync(owner.AccountId, projectId))?.ProjectId == projectId;
+                }),
+                ["snapshot"] = await PresentAsync(() => Task.FromResult(selected.CreateWorkspaceStorageService()
+                    .ListSnapshots(owner.AccountId, projectId).Any(item => item.Manifest.SnapshotId == "ordinary-snapshot"))),
+            };
+        }
+
+        var eligible = await ReadAsync(store, options);
+        Assert.All(eligible.Values, decision => Assert.True(decision));
+        var otherNode = S206TestSupport.OwnedNodeOptions(new(settings) { ["PHASEA_NODE_ID"] = "s29-other-fixture-node" });
+        var mismatched = await ReadAsync(new PhaseAMetadataStore(connection, otherNode), otherNode);
+        Assert.All(mismatched.Values, decision => Assert.False(decision));
+        Assert.Equal(originalRuns, await store.ListRunsForProjectAsync(projectId));
+        Assert.Equal(originalSnapshots, storage.ListSnapshots(owner.AccountId, projectId));
+        Assert.Equal("owned product readback", await File.ReadAllTextAsync(sentinel));
+        Assert.Equal(0, process.Calls);
+        output.WriteLine("S206_R13_OWNED_READBACK:" + JsonSerializer.Serialize(new
+        {
+            eligible, mismatched, unchangedFixture = true, externalProcessCalls = process.Calls,
+        }));
+    }
+
+    private static async Task<bool> PresentAsync(Func<Task<bool>> read)
+    {
+        try { return await read(); }
+        catch (UnauthorizedAccessException) { return false; }
+    }
+
+    private sealed class UnusedProcess : IHostedProcessRunner
+    {
+        public int Calls { get; private set; }
+
+        public Task<HostedProcessResult> RunAsync(HostedProcessCommand command, CancellationToken cancellationToken = default)
+        {
+            Calls++;
+            throw new InvalidOperationException("An ordinary read started a process.");
+        }
+    }
+}
+
+public sealed class R13TrustedAccountControls(ITestOutputHelper output)
+{
+    // ADR-0061 AD14/17: only the owned fixture uses its trusted account-management service.
+    [Fact]
+    public async Task ExistingCentralServiceCommitsTheOwnedAccountLifecycle()
+    {
+        const string node = "s44-central-control-fixture";
+        var root = S206TestSupport.CreateOwnedFixtureRoot("s44-trusted-account-");
+        Directory.CreateDirectory(root);
+        var options = S206TestSupport.OwnedNodeOptions(new()
+        {
+            ["HOSTED_WORKSPACE_ROOT"] = Path.Combine(root, "workspaces"),
+            ["PHASEA_NODE_ID"] = node,
+        });
+        var connectionString = new SqliteConnectionStringBuilder
+        {
+            DataSource = Path.Combine(root, "metadata.sqlite3"),
+            Pooling = false,
+        }.ToString();
+        await SqliteMetadataSchema.InitializeSingleNodeTestAsync(connectionString, options);
+        var central = new PhaseAMetadataStore(connectionString, options);
+        var owner = await S206TestSupport.FixtureContextAsync(central, options.AdminTokenHash!);
+        using var context = S206TestSupport.EnterCurrentContext(owner);
+        Assert.DoesNotContain(await ReadAuthorityAsync(connectionString), row => row.HomeNodeId != node);
+        var account = await central.CreateUserAccountAsync("s44-central-fixture-user", 1);
+        var seeded = Assert.Single(await ReadAuthorityAsync(connectionString), row => row.AccountId == account.AccountId);
+        Assert.Equal(node, seeded.HomeNodeId);
+        Assert.True(seeded.IsEnabled);
+
+        await central.SetUserDisabledAsync(account.AccountId, true);
+        var disabled = Assert.Single(await ReadAuthorityAsync(connectionString), row => row.AccountId == account.AccountId);
+        Assert.False(disabled.IsEnabled);
+        Assert.Equal(seeded.HomeNodeId, disabled.HomeNodeId);
+        Assert.True(disabled.AuthorityRevision > seeded.AuthorityRevision);
+
+        await central.SetUserDisabledAsync(account.AccountId, false);
+        var oldHash = PhaseAAuth.HashTokenForStorage(account.Token);
+        Assert.Equal(account.AccountId, (await central.ResolveAccountByTokenHashAsync(oldHash))?.AccountId);
+        var rotated = await central.RotateUserTokenAsync(account.AccountId);
+        Assert.NotNull(rotated);
+        var now = Assert.Single(await ReadAuthorityAsync(connectionString), row => row.AccountId == account.AccountId);
+        Assert.True(now.IsEnabled);
+        Assert.Equal(seeded.HomeNodeId, now.HomeNodeId);
+        Assert.True(now.AuthorityRevision > disabled.AuthorityRevision);
+        Assert.Null(await central.ResolveAccountByTokenHashAsync(oldHash));
+        Assert.Equal(account.AccountId, (await central.ResolveAccountByTokenHashAsync(
+            PhaseAAuth.HashTokenForStorage(rotated!.Token)))?.AccountId);
+
+        output.WriteLine("S206_R13_TRUSTED_ACCOUNT_CONTROLS:" + JsonSerializer.Serialize(new
+        {
+            creationCommitted = seeded.IsEnabled,
+            homeAssigned = seeded.HomeNodeId == node,
+            disabledReadback = !disabled.IsEnabled,
+            activatedReadback = now.IsEnabled,
+            homeRetained = seeded.HomeNodeId == now.HomeNodeId,
+            revisionAdvanced = now.AuthorityRevision > disabled.AuthorityRevision &&
+                disabled.AuthorityRevision > seeded.AuthorityRevision,
+            independentCommittedSuccess = true,
+        }));
+    }
+
+    private static async Task<IReadOnlyList<NodeAccountProjection>> ReadAuthorityAsync(string connectionString)
+    {
+        await using var connection = new SqliteConnection(new SqliteConnectionStringBuilder(connectionString)
+        {
+            Mode = SqliteOpenMode.ReadOnly,
+        }.ToString());
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT id, home_node_id, is_disabled=0, authority_revision
+            FROM accounts WHERE home_node_id IS NOT NULL ORDER BY id;
+            """;
+        await using var rows = await command.ExecuteReaderAsync();
+        var result = new List<NodeAccountProjection>();
+        while (await rows.ReadAsync())
+            result.Add(new(rows.GetString(0), rows.GetString(1), rows.GetBoolean(2), rows.GetInt64(3)));
+        return result;
     }
 }

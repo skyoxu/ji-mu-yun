@@ -765,3 +765,119 @@ def test_o_116ac63f1ffb(tmp_path):
     if errors:
         print('FAILURE_ID:FAILURE-O-116AC63F1FFB')
     assert not errors, errors
+
+
+# ADR-0061 AD15/AD23: exact configuration and ordinary entry readback.
+import os
+
+
+
+def _s38r1_results(tmp_path_factory):
+    root = Path(__file__).resolve().parents[2]
+    scratch = tmp_path_factory.mktemp("s38-r1")
+    results = scratch / "results"
+    results.mkdir()
+    return root, scratch, results
+
+
+@pytest.fixture(scope="module")
+def s38r1_configuration(tmp_path_factory):
+    root, scratch, results = _s38r1_results(tmp_path_factory)
+    completed = subprocess.run(
+        ["dotnet", "test", "PhaseA.Platform.Tests/PhaseA.Platform.Tests.csproj", "--no-restore",
+         "--filter", "FullyQualifiedName=PhaseA.Platform.Tests.NodeIdentity.NodeConfigurationTests.ProtectedEndpointStartupConfigurationObservation",
+         "--logger", "trx", "--results-directory", str(results)],
+        cwd=root, shell=False, capture_output=True, text=True, encoding="utf-8", errors="replace",
+        timeout=160, env={**os.environ, "S206_OWNED_FIXTURE_ROOT": str(scratch)},
+    )
+    observed = read_observations(completed, results, "PhaseA.Platform.Tests.NodeIdentity.NodeConfigurationTests.ProtectedEndpointStartupConfigurationObservation", "S206_S38_PROTECTED_CONFIG:")
+    return {row["name"]: row for row in observed}
+
+
+@pytest.fixture(scope="module")
+def s38r1_readback(tmp_path_factory):
+    root, scratch, results = _s38r1_results(tmp_path_factory)
+    completed = subprocess.run(
+        ["dotnet", "test", "PhaseA.Platform.Tests/PhaseA.Platform.Tests.csproj", "--no-restore",
+         "--filter", "FullyQualifiedName=PhaseA.Platform.Tests.NodeIdentity.NodeConfigurationTests.OrdinaryEndpointPurposesOperatorReadback",
+         "--logger", "trx", "--results-directory", str(results)],
+        cwd=root, shell=False, capture_output=True, text=True, encoding="utf-8", errors="replace",
+        timeout=160, env={**os.environ, "S206_OWNED_FIXTURE_ROOT": str(scratch)},
+    )
+    observed = read_observations(completed, results, "PhaseA.Platform.Tests.NodeIdentity.NodeConfigurationTests.OrdinaryEndpointPurposesOperatorReadback", "S206_S38_PURPOSE_READBACK:")
+    return observed
+
+
+def _verify_s38r1(condition, failure_id, observations):
+    if not condition:
+        print("FAILURE_ID:" + failure_id)
+    assert condition, observations
+
+
+@pytest.mark.cer_assertion("S206_ENDPOINT_ROLES_HAVE_EXPLICIT_PROTECTED_INDEPENDENT_PURPOSES_DECISION")
+def test_endpoint_roles_have_explicit_protected_independent_purposes(s38r1_configuration, s38r1_readback):
+    from urllib.parse import urlsplit
+
+    cfg, row = s38r1_configuration, s38r1_readback
+    protected = (
+        cfg["insecure-purpose"]["rejected"] and cfg["missing-purpose"]["rejected"]
+        and all(cfg[name]["rejected"] for name in (
+            "content-with-path", "content-login-origin", "content-workbench-origin", "content-public-origin"))
+        and row["configured"] == row["readback"]
+    )
+    if protected:
+        purposes = {name: urlsplit(url) for name, url in row["readback"].items()}
+        protected = (
+            all(value.scheme == "https" and value.username is None and value.password is None
+                for value in purposes.values())
+            and len({(value.hostname, value.port) for value in purposes.values()}) == 3
+            and row["contentSession"] is False and not row["responseSetsSession"]
+        )
+    _verify_s38r1(protected, "S206_ENDPOINT_ROLES_HAVE_EXPLICIT_PROTECTED_INDEPENDENT_PURPOSES", row)
+
+
+@pytest.mark.cer_assertion("S206_ENDPOINT_ROLES_HAVE_EXPLICIT_PROTECTED_INDEPENDENT_PURPOSES_BOUNDARY")
+def test_startup_purpose_and_role_invariants_remain_independent(s38r1_configuration, s38r1_readback):
+    cfg, row = s38r1_configuration, s38r1_readback
+    original, changed = cfg["distinct"], cfg["changed-workbench"]
+    independent = (
+        original["NodeId"] == changed["NodeId"] == "s38-config-node"
+        and original["EntryRoleEnabled"] == changed["EntryRoleEnabled"] is True
+        and original["ProductionRoleEnabled"] == changed["ProductionRoleEnabled"] is True
+        and original["workbench"] != changed["workbench"]
+        and original["login"] == changed["login"] and original["content"] == changed["content"]
+        and row["nodeId"] == row["homeNodeId"] == "test-physical-node"
+        and row["roles"] == ["entry"] and row["authenticated"] and row["noStore"]
+        and row["configured"] == row["readback"]
+    )
+    _verify_s38r1(independent, "S206_ENDPOINT_ROLES_HAVE_EXPLICIT_PROTECTED_INDEPENDENT_PURPOSES", (cfg, row))
+
+
+@pytest.mark.cer_assertion(
+    "S206_ENDPOINT_PURPOSE_CONTENT", "S206_ENDPOINT_PURPOSE_LOGIN", "S206_ENDPOINT_PURPOSE_WORKBENCH",
+)
+def test_endpoint_purposes_remain_distinct(s38r1_readback):
+    configured = {
+        "loginEndpoint": "https://login.example.invalid/",
+        "workbenchEndpoint": "https://workbench.example.invalid/",
+        "activeContentOrigin": "https://content.example.invalid/",
+    }
+    row = s38r1_readback
+    _verify_s38r1(row["configured"] == row["readback"] == configured,
+                "S206_ENDPOINT_PURPOSE_MISMATCH", row)
+
+
+@pytest.mark.cer_assertion(
+    "S206_STARTUP_ROLES_ARE_EXPLICIT_AND_NOT_INFERRED_FROM_PHASE_BOUNDARY",
+    "S206_STARTUP_ROLES_ARE_EXPLICIT_AND_NOT_INFERRED_FROM_PHASE_DECISION",
+)
+def test_startup_roles_are_explicit_and_not_inferred_from_phase(s38r1_configuration):
+    cfg = s38r1_configuration
+    controls = (
+        not cfg["distinct"]["rejected"]
+        and cfg["distinct"]["EntryRoleEnabled"] and cfg["distinct"]["ProductionRoleEnabled"]
+        and cfg["missing-roles"]["rejected"] and cfg["unsupported-topology"]["rejected"]
+        and all(not cfg[name]["rejected"] and cfg[name]["EntryRoleEnabled"] and not cfg[name]["ProductionRoleEnabled"]
+                for name in ("development-entry", "production-state-entry"))
+    )
+    _verify_s38r1(controls, "S206_STARTUP_ROLES_ARE_EXPLICIT_AND_NOT_INFERRED_FROM_PHASE", cfg)

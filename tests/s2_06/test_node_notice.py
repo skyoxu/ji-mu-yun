@@ -477,3 +477,123 @@ def test_o_c11143a9f8a7(tmp_path):
     except AssertionError:
         print('FAILURE_ID:S206_C11143A9F8A7')
         raise
+
+
+@pytest.mark.cer_assertion(
+    "S206_ORDINARY_PUBLISH_REAUTHORIZES_VIA_EXISTING_TRUSTED_INPROCESS_ADAPTER_BOUNDARY",
+    "S206_ORDINARY_PUBLISH_REAUTHORIZES_VIA_EXISTING_TRUSTED_INPROCESS_ADAPTER_DECISION",
+)
+def test_ordinary_publish_reauthorizes_via_existing_trusted_inprocess_adapter(tmp_path):
+    """ADR-0061 AD25. Compare a current publisher with the same fixture after expiry."""
+    case = "PhaseA.Platform.Tests.NodeIdentity.S44NoticePublicationTests.CentralPublicationUsesCurrentAccountValidity"
+    results = tmp_path / "notice-current-trx"
+    results.mkdir()
+    completed = subprocess.run(
+        ["dotnet", "test", "PhaseA.Platform.Tests/PhaseA.Platform.Tests.csproj", "--no-restore",
+         "--filter", "FullyQualifiedName=PhaseA.Platform.Tests.NodeIdentity.S44NoticePublicationTests.CentralPublicationUsesCurrentAccountValidity",
+         "--logger", "trx", "--results-directory", str(results)],
+        cwd=".", shell=False, check=False, capture_output=True, text=True,
+        encoding="utf-8", errors="replace", timeout=180,
+    )
+    observed = read_observations(completed, results, case, "S206_S44_NOTICE_CURRENT:")
+    expected = {
+        "activePublished": True,
+        "positiveWrites": 1,
+        "descriptiveProjectionStillEnabled": True,
+        "currentVerifierDeclined": True,
+        "expiredPublicationAdmitted": False,
+        "expiredPublicationDenied": True,
+        "extraWrites": 0,
+    }
+    if observed != expected:
+        print("FAILURE_ID:S206_ORDINARY_PUBLISH_REAUTHORIZES_VIA_EXISTING_TRUSTED_INPROCESS_ADAPTER")
+    assert observed == expected
+
+
+def test_s44_ordinary_notice_serializes_public_fields_without_persisted_effects(tmp_path):
+    """ADR-0061 AD25. Observe literal product readback and its persisted effects."""
+    case = "PhaseA.Platform.Tests.NodeIdentity.S44NoticePublicationTests.OrdinaryNoticeSerializationExposesOnlyPublicFields"
+    results = tmp_path / "notice-public-fields-trx"
+    results.mkdir()
+    completed = subprocess.run(
+        ["dotnet", "test", "PhaseA.Platform.Tests/PhaseA.Platform.Tests.csproj", "--no-restore",
+         "--filter", "FullyQualifiedName=PhaseA.Platform.Tests.NodeIdentity.S44NoticePublicationTests.OrdinaryNoticeSerializationExposesOnlyPublicFields",
+         "--logger", "trx", "--results-directory", str(results)],
+        cwd=".", shell=False, check=False, capture_output=True, text=True,
+        encoding="utf-8", errors="replace", timeout=180,
+    )
+    observed = read_observations(completed, results, case, "S206_S44_NOTICE_PUBLIC_FIELDS:")
+    assert observed == {
+        "unchangedText": True,
+        "fields": ["Body", "ChangeRef", "ChangeRevision", "NoticeId", "Read", "Revision"],
+        "noPrivateFixtureAnnotation": True,
+        "noFixtureAccountToken": True,
+        "consistentList": True,
+        "unread": 1,
+        "databaseUnchanged": True,
+        "workspaceUnchanged": True,
+        "privateMarkerUnchanged": True,
+    }
+
+
+@pytest.mark.cer_assertion(
+    "S206_ORDINARY_DESCRIPTIVE_LABELS_NEVER_GRANT_PUBLISHER_CAPABILITY_BOUNDARY",
+    "S206_ORDINARY_DESCRIPTIVE_LABELS_NEVER_GRANT_PUBLISHER_CAPABILITY_DECISION",
+)
+def test_ordinary_descriptive_labels_never_grant_publisher_capability(tmp_path):
+    """ADR-0061 AD25. Use ordinary local settings and a valid central control."""
+    case = "PhaseA.Platform.Tests.NodeIdentity.S44NoticePublicationTests.DescriptiveSettingsDoNotChangeOrdinaryPublicationAuthority"
+    results = tmp_path / "notice-labels-trx"
+    results.mkdir()
+    completed = subprocess.run(
+        ["dotnet", "test", "PhaseA.Platform.Tests/PhaseA.Platform.Tests.csproj", "--no-restore",
+         "--filter", "FullyQualifiedName=PhaseA.Platform.Tests.NodeIdentity.S44NoticePublicationTests.DescriptiveSettingsDoNotChangeOrdinaryPublicationAuthority",
+         "--logger", "trx", "--results-directory", str(results)],
+        cwd=".", shell=False, check=False, capture_output=True, text=True,
+        encoding="utf-8", errors="replace", timeout=180,
+    )
+    diagnostics = read_observations(completed, results, case, "S206_S44_NOTICE_LABELS:")
+    labels = {"browser-port", "local-endpoint", "ordinary-project-context", "control-reference-label"}
+    rows = diagnostics["rows"]
+    complete = len(rows) == len(labels) and {row["label"] for row in rows} == labels
+    denied = all(row["denied"] and row["factsAndProjectionUnchanged"] for row in rows)
+    if not (complete and denied and diagnostics["retainedAuthorizedRevision"]):
+        print("FAILURE_ID:S206_ORDINARY_DESCRIPTIVE_LABELS_NEVER_GRANT_PUBLISHER_CAPABILITY")
+    assert complete and denied and diagnostics["retainedAuthorizedRevision"], diagnostics
+
+
+@pytest.mark.cer_assertion(
+    "S206_PUBLICATION_CHECKS_CURRENT_INPROCESS_VERIFIER_DECISION_BOUNDARY",
+    "S206_PUBLICATION_CHECKS_CURRENT_INPROCESS_VERIFIER_DECISION_DECISION",
+)
+def test_publication_checks_current_inprocess_verifier_decision(tmp_path):
+    """ADR-0061 AD25. Check ordinary authority transitions in private, synthetic SQLite."""
+    case = "PhaseA.Platform.Tests.NodeIdentity.S44NoticePublicationTests.PublicationDeclinesUnavailableLocalAuthorityWithoutChangingNotice"
+    results = tmp_path / "notice-authority-trx"
+    results.mkdir()
+    completed = subprocess.run(
+        ["dotnet", "test", "PhaseA.Platform.Tests/PhaseA.Platform.Tests.csproj", "--no-restore",
+         "--filter", "FullyQualifiedName=PhaseA.Platform.Tests.NodeIdentity.S44NoticePublicationTests.PublicationDeclinesUnavailableLocalAuthorityWithoutChangingNotice",
+         "--logger", "trx", "--results-directory", str(results)],
+        cwd=".", shell=False, check=False, capture_output=True, text=True,
+        encoding="utf-8", errors="replace", timeout=180,
+    )
+    rows = read_observations(completed, results, case, "S206_S44_NOTICE_AUTHORITY_STATES:")
+    expected = {
+        "inactive": False,
+        "revoked": False,
+        "expired": False,
+        "stale-local-revision": True,
+        "other-local-node": True,
+        "production-only": True,
+        "no-request-context": True,
+    }
+    matrix = {row["scenario"]: row["verifierAdmitsOriginalAccount"] for row in rows}
+    protected = all(
+        row["denied"] and row["factsAndProjectionUnchanged"]
+        and row["controlWrites"] == 2 and row["additionalWrites"] == 0
+        for row in rows
+    )
+    if len(rows) != len(expected) or matrix != expected or not protected:
+        print("FAILURE_ID:S206_PUBLICATION_CHECKS_CURRENT_INPROCESS_VERIFIER_DECISION")
+    assert len(rows) == len(expected) and matrix == expected and protected, rows

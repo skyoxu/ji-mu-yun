@@ -1,5 +1,8 @@
 using System.Diagnostics;
 using System.ComponentModel;
+using System.Globalization;
+using System.IO.Pipes;
+using System.Text.Json;
 using Microsoft.Win32.SafeHandles;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -15,11 +18,18 @@ public sealed class HostedProcessRunner : IHostedProcessRunner
     private readonly Func<Process, Task> _cleanupProcess;
     private int _cleanupFailureObserved;
     private readonly NodeProjectMetadata? _authority;
+    private readonly RunnerJobCleanupObserver? _runnerJobObserver;
 
     public HostedProcessRunner(RunCancellationService? runCancellation = null,NodeProjectMetadata? authority=null)
         : this(runCancellation, StopProcessAsync)
     {
         _authority=authority;
+    }
+
+    internal HostedProcessRunner(RunCancellationService runCancellation, NodeProjectMetadata authority,
+        RunnerJobCleanupObserver? runnerJobObserver) : this(runCancellation, authority)
+    {
+        _runnerJobObserver = runnerJobObserver;
     }
 
     internal HostedProcessRunner(RunCancellationService? runCancellation, Func<Process, Task> cleanupProcess)
@@ -32,6 +42,7 @@ public sealed class HostedProcessRunner : IHostedProcessRunner
     public async Task<HostedProcessResult> RunAsync(HostedProcessCommand command, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(command);
+        using var ownedRun = SchedulerOwnedWork.BeginCurrent();
         var registeredProject=RunnerIsolationPolicy.TryGetWorkspaceDescriptor(command.WorkingDirectory,out var projectBinding);
         if(command.RequireIsolation || registeredProject)
         {
@@ -41,7 +52,7 @@ public sealed class HostedProcessRunner : IHostedProcessRunner
             catch(UnauthorizedAccessException)
             { return new HostedProcessResult(403,string.Empty,"current local project authority is required"); }
         }
-        if (Volatile.Read(ref _cleanupFailureObserved) != 0)
+        if (Volatile.Read(ref _cleanupFailureObserved) != 0 || RunCancellationService.HasFailedCleanup(command.RunId))
         {
             return new HostedProcessResult(409, string.Empty, "runner dispatch is blocked after a prior cleanup failure");
         }
@@ -105,9 +116,24 @@ public sealed class HostedProcessRunner : IHostedProcessRunner
         {
             return new HostedProcessResult(403, string.Empty, "runner workspace security drift detected");
         }
-        using var nativeProcess = hasIsolation
-            ? WindowsIsolatedProcess.Start(command, isolationDescriptor!, RunnerCredentialStore.Read(RunnerIsolationPolicy.CredentialTarget(isolationDescriptor!)), startInfo.Environment)
-            : null;
+        using var cleanup = RunCancellationService.TrackProcessCleanup(command.RunId);
+        WindowsIsolatedProcess? launched = null;
+        if (hasIsolation)
+        {
+            try
+            {
+                launched = WindowsIsolatedProcess.Start(command, isolationDescriptor!,
+                    RunnerCredentialStore.Read(RunnerIsolationPolicy.CredentialTarget(isolationDescriptor!)), startInfo.Environment);
+            }
+            catch
+            {
+                cleanup?.RetainUnverified();
+                SchedulerOwnedWork.MarkCurrentUnverified();
+                throw;
+            }
+        }
+        using var nativeProcess = launched;
+        var processStarted = nativeProcess is not null;
         using var process = nativeProcess?.Process ?? new Process { StartInfo = startInfo };
         var stdout = new StringBuilder();
         var stderr = new StringBuilder();
@@ -115,6 +141,8 @@ public sealed class HostedProcessRunner : IHostedProcessRunner
         var lastActivityAt = startedAt;
         string? timeoutReason = null;
 
+        OwnedRunnerDispatchAttachment? confirmedAttachment = null;
+        string? enrolledAttachment = null;
         Task? nativeStdoutPump = null;
         Task? nativeStderrPump = null;
         if (nativeProcess is null)
@@ -146,14 +174,44 @@ public sealed class HostedProcessRunner : IHostedProcessRunner
         {
             if (nativeProcess is null)
             {
-                process.Start();
+                processStarted = process.Start();
             }
             startedAt = DateTimeOffset.UtcNow;
             startInfo.PasswordInClearText = null;
             try
             {
-                processIsolation?.AttachProcess(process);
-                nativeProcess?.Resume();
+                var pendingAttachment = nativeProcess is not null && _authority is not null && !string.IsNullOrWhiteSpace(command.RunId)
+                    ? await _authority.TryPrepareOwnedRunnerDispatchAsync(isolationDescriptor!.AccountId,
+                        isolationDescriptor.ProjectId, command.RunId, effectiveCancellationToken)
+                    : null;
+                if (pendingAttachment is not null && _runnerJobObserver is { } observer)
+                {
+                    if (!observer.IsAvailable ||
+                        !processIsolation!.TryAttachRecoverableProcess(process, pendingAttachment.AttachmentId))
+                        throw new InvalidOperationException("Recoverable Runner Job enrollment is unavailable.");
+
+                    await ConfirmObservedAttachmentAndResumeAsync(pendingAttachment, async (identity, token) =>
+                    {
+                        if (!await observer.EnrollAsync(identity, process, token)) return false;
+                        enrolledAttachment = identity;
+                        return observer.IsAvailable;
+                    }, () =>
+                    {
+                        confirmedAttachment = pendingAttachment;
+                        if (!observer.IsAvailable)
+                            throw new InvalidOperationException("The Runner Job observer exited before resume.");
+                        nativeProcess!.Resume();
+                    }, effectiveCancellationToken);
+                }
+                else if (await AttachAndResumeOwnedRunnerAsync(pendingAttachment, identity =>
+                {
+                    if (identity is not null) return processIsolation!.TryAttachRecoverableProcess(process, identity);
+                    processIsolation?.AttachProcess(process);
+                    return false;
+                }, () => nativeProcess?.Resume(), effectiveCancellationToken))
+                {
+                    confirmedAttachment = pendingAttachment;
+                }
             }
             catch
             {
@@ -240,10 +298,27 @@ public sealed class HostedProcessRunner : IHostedProcessRunner
             {
                 // ADR-0035/0061: only an observed cleanup failure fences reuse.
                 await _cleanupProcess(process);
+                if (processStarted && OperatingSystem.IsWindows())
+                {
+                    if (!await VerifyAndRetireOwnedRunnerAsync(processIsolation, confirmedAttachment))
+                    {
+                        if (hasIsolation)
+                            throw new InvalidOperationException("Runner cleanup could not be verified.");
+                        SchedulerOwnedWork.MarkCurrentUnverified();
+                    }
+                    else if (enrolledAttachment is not null)
+                    {
+                        // Recovery is already retired under the scheduler's own verified Job.
+                        // Observer loss cannot invalidate that native cleanup.
+                        await _runnerJobObserver!.ReleaseAsync(enrolledAttachment, CancellationToken.None);
+                    }
+                }
             }
             catch
             {
+                cleanup?.RetainUnverified();
                 Interlocked.Exchange(ref _cleanupFailureObserved, 1);
+                SchedulerOwnedWork.MarkCurrentUnverified();
                 throw;
             }
             finally
@@ -254,6 +329,32 @@ public sealed class HostedProcessRunner : IHostedProcessRunner
         }
 
         return new HostedProcessResult(process.ExitCode, stdout.ToString(), stderr.ToString());
+    }
+
+    internal static async Task ConfirmObservedAttachmentAndResumeAsync(OwnedRunnerDispatchAttachment attachment,
+        Func<string, CancellationToken, Task<bool>> enroll, Action resume, CancellationToken cancellationToken)
+    {
+        if (!await enroll(attachment.AttachmentId, cancellationToken) || !await attachment.ConfirmAsync(cancellationToken))
+            throw new InvalidOperationException("The owned Runner Job attachment could not be confirmed before resume.");
+        resume();
+    }
+
+    internal static async Task<bool> AttachAndResumeOwnedRunnerAsync(OwnedRunnerDispatchAttachment? attachment,
+        Func<string?, bool> attach, Action resume, CancellationToken cancellationToken)
+    {
+        var attached = attach(attachment?.AttachmentId);
+        if (attachment is not null && attached && !await attachment.ConfirmAsync(cancellationToken))
+            throw new InvalidOperationException("The owned Runner Job attachment could not be confirmed before resume.");
+
+        resume();
+        return attachment is not null && attached;
+    }
+
+    internal static async Task<bool> VerifyAndRetireOwnedRunnerAsync(RunnerIsolationHandle? isolation,
+        OwnedRunnerDispatchAttachment? attachment)
+    {
+        if (isolation is null || !isolation.HasVerifiedNoActiveProcesses()) return false;
+        return attachment is null || await attachment.RetireAfterVerifiedEmptyAsync();
     }
 
     private static async Task StopProcessAsync(Process process)
@@ -809,4 +910,233 @@ internal sealed class WindowsIsolatedProcess : IDisposable
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern uint ResumeThread(IntPtr thread);
+}
+
+// The scheduler gives its own helper the private client ends before it starts serving work.
+// Only this local protocol is reachable in child mode; it does not initialize the application.
+internal sealed class RunnerJobCleanupObserver : IDisposable
+{
+    internal const string ChildArgument = "--internal-runner-job-cleanup-observer";
+    private const string Ready = "runner-job-observer-ready-v1";
+    private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan HandoffRetention = TimeSpan.FromSeconds(30);
+
+    private readonly Process _child;
+    private readonly StreamWriter _requests;
+    private readonly StreamReader _responses;
+    private readonly SemaphoreSlim _requestGate = new(1, 1);
+    private int _unavailable;
+
+    private RunnerJobCleanupObserver(Process child, StreamWriter requests, StreamReader responses)
+    {
+        _child = child;
+        _requests = requests;
+        _responses = responses;
+    }
+
+    internal bool IsAvailable => Volatile.Read(ref _unavailable) == 0 && !_child.HasExited;
+
+    internal static async Task<RunnerJobCleanupObserver> StartAsync(string executable, CancellationToken cancellationToken)
+    {
+        using var scheduler = Process.GetCurrentProcess();
+        var requests = new AnonymousPipeServerStream(PipeDirection.Out, HandleInheritability.Inheritable);
+        var responses = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.Inheritable);
+        var start = new ProcessStartInfo(executable) { UseShellExecute = false, CreateNoWindow = true };
+        start.Environment.Clear();
+        if (Environment.GetEnvironmentVariable("SystemRoot") is { Length: > 0 } systemRoot)
+            start.Environment["SystemRoot"] = systemRoot;
+        var loadedRuntime = new DirectoryInfo(RuntimeEnvironment.GetRuntimeDirectory());
+        if (loadedRuntime.Parent is { Name: "Microsoft.NETCore.App", Parent: { Name: "shared", Parent: { } runtimeRoot } })
+            start.Environment["DOTNET_ROOT"] = runtimeRoot.FullName;
+        if (string.Equals(Path.GetFileNameWithoutExtension(executable), "dotnet", StringComparison.OrdinalIgnoreCase))
+            start.ArgumentList.Add(typeof(RunnerJobCleanupObserver).Assembly.Location);
+        start.ArgumentList.Add(ChildArgument);
+        start.ArgumentList.Add(requests.GetClientHandleAsString());
+        start.ArgumentList.Add(responses.GetClientHandleAsString());
+        start.ArgumentList.Add(scheduler.Id.ToString(CultureInfo.InvariantCulture));
+        start.ArgumentList.Add(scheduler.StartTime.ToUniversalTime().Ticks.ToString(CultureInfo.InvariantCulture));
+
+        Process? child = null;
+        try
+        {
+            child = Process.Start(start) ?? throw new InvalidOperationException("The Runner Job observer did not start.");
+            requests.DisposeLocalCopyOfClientHandle();
+            responses.DisposeLocalCopyOfClientHandle();
+            var writer = new StreamWriter(requests) { AutoFlush = true };
+            var reader = new StreamReader(responses);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(RequestTimeout);
+            if (await reader.ReadLineAsync(timeout.Token).AsTask().WaitAsync(timeout.Token) != Ready || child.HasExited)
+                throw new InvalidOperationException("The Runner Job observer did not confirm readiness.");
+            return new RunnerJobCleanupObserver(child, writer, reader);
+        }
+        catch
+        {
+            requests.Dispose();
+            responses.Dispose();
+            if (child is not null)
+            {
+                using (child)
+                {
+                    try { if (!child.HasExited) child.Kill(); }
+                    catch (InvalidOperationException) when (child.HasExited) { }
+                }
+            }
+            throw;
+        }
+    }
+
+    internal Task<bool> EnrollAsync(string identity, Process runner, CancellationToken cancellationToken)
+    {
+        if (!IsAvailable) return Task.FromResult(false);
+        return ExchangeAsync(new Request(identity, false, runner.Id, runner.StartTime.ToUniversalTime().Ticks),
+            cancellationToken);
+    }
+
+    internal Task<bool> ReleaseAsync(string identity, CancellationToken cancellationToken) =>
+        ExchangeAsync(new Request(identity, true, 0, 0), cancellationToken);
+
+    private async Task<bool> ExchangeAsync(Request request, CancellationToken cancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(RequestTimeout);
+        try
+        {
+            await _requestGate.WaitAsync(timeout.Token);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return false;
+        }
+        try
+        {
+            if (!IsAvailable) return false;
+            await _requests.WriteLineAsync(JsonSerializer.Serialize(request).AsMemory(), timeout.Token);
+            var line = await _responses.ReadLineAsync(timeout.Token).AsTask().WaitAsync(timeout.Token);
+            if (line is not null && JsonSerializer.Deserialize<Reply>(line) is { } reply &&
+                string.Equals(request.Identity, reply.Identity, StringComparison.Ordinal))
+                return reply.Accepted;
+
+            Interlocked.Exchange(ref _unavailable, 1);
+            return false;
+        }
+        catch (Exception error) when (error is IOException or JsonException or OperationCanceledException or ObjectDisposedException)
+        {
+            Interlocked.Exchange(ref _unavailable, 1);
+            cancellationToken.ThrowIfCancellationRequested();
+            return false;
+        }
+        finally
+        {
+            _requestGate.Release();
+        }
+    }
+
+    public void Dispose()
+    {
+        Interlocked.Exchange(ref _unavailable, 1);
+        try { _requests.Dispose(); }
+        finally
+        {
+            _responses.Dispose();
+            _child.Dispose();
+        }
+    }
+
+    private sealed record Request(string Identity, bool Release, int RunnerPid, long StartedUtcTicks);
+    private sealed record Reply(string Identity, bool Accepted);
+
+    internal static async Task<int> RunChildAsync(string[] args)
+    {
+        if (!OperatingSystem.IsWindows() || args.Length != 5 ||
+            !int.TryParse(args[3], NumberStyles.None, CultureInfo.InvariantCulture, out var schedulerId) ||
+            !long.TryParse(args[4], NumberStyles.None, CultureInfo.InvariantCulture, out var schedulerStarted))
+            return 2;
+
+        var jobs = new Dictionary<string, RunnerIsolationHandle.RetainedRunnerJob>(StringComparer.Ordinal);
+        try
+        {
+            using var scheduler = Process.GetProcessById(schedulerId);
+            if (scheduler.HasExited || scheduler.StartTime.ToUniversalTime().Ticks != schedulerStarted) return 2;
+            using var input = new StreamReader(new AnonymousPipeClientStream(PipeDirection.In, args[1]));
+            using var output = new StreamWriter(new AnonymousPipeClientStream(PipeDirection.Out, args[2])) { AutoFlush = true };
+            var schedulerExited = scheduler.WaitForExitAsync();
+            try
+            {
+                await output.WriteLineAsync(Ready);
+                while (!schedulerExited.IsCompleted)
+                {
+                    var next = input.ReadLineAsync();
+                    if (await Task.WhenAny(next, schedulerExited) != next || schedulerExited.IsCompleted) break;
+                    var line = await next;
+                    if (line is null) break;
+                    if (JsonSerializer.Deserialize<Request>(line) is not { } request ||
+                        !Guid.TryParseExact(request.Identity, "N", out var identity) || identity == Guid.Empty ||
+                        identity.ToString("N") != request.Identity) break;
+                    var accepted = request.Release
+                        ? Release(jobs, request.Identity)
+                        : Enroll(jobs, scheduler, request);
+                    await output.WriteLineAsync(JsonSerializer.Serialize(new Reply(request.Identity, accepted)));
+                }
+            }
+            catch (Exception error) when (error is IOException or JsonException)
+            {
+                // A channel failure cannot prove scheduler exit or authorize additional enrollment.
+            }
+
+            if (jobs.Count == 0) return 0;
+            await schedulerExited;
+            var retained = jobs.ToArray();
+            var knownEmpty = await Task.WhenAll(retained.Select(pair =>
+                Task.Run(pair.Value.TryStopAfterSchedulerExit)));
+            for (var index = 0; index < retained.Length; index++)
+            {
+                if (!knownEmpty[index])
+                {
+                    retained[index].Value.Dispose();
+                    jobs.Remove(retained[index].Key);
+                }
+            }
+            if (jobs.Count != 0) await Task.Delay(HandoffRetention);
+            return knownEmpty.All(empty => empty) ? 0 : 1;
+        }
+        catch (Exception error) when (error is ArgumentException or IOException or InvalidOperationException or Win32Exception)
+        {
+            return 2;
+        }
+        finally
+        {
+            foreach (var job in jobs.Values) job.Dispose();
+        }
+    }
+
+    private static bool Enroll(Dictionary<string, RunnerIsolationHandle.RetainedRunnerJob> jobs,
+        Process scheduler, Request request)
+    {
+        if (request.RunnerPid <= 0 || request.RunnerPid == scheduler.Id || jobs.ContainsKey(request.Identity))
+            return false;
+
+        try
+        {
+            using var runner = Process.GetProcessById(request.RunnerPid);
+            if (runner.HasExited || runner.StartTime.ToUniversalTime().Ticks != request.StartedUtcTicks)
+                return false;
+            var retained = RunnerIsolationHandle.TryRetainEnrolledJobForCleanup(request.Identity, scheduler, runner);
+            if (retained is null) return false;
+            jobs.Add(request.Identity, retained);
+            return true;
+        }
+        catch (Exception error) when (error is ArgumentException or InvalidOperationException or Win32Exception)
+        {
+            return false;
+        }
+    }
+
+    private static bool Release(Dictionary<string, RunnerIsolationHandle.RetainedRunnerJob> jobs, string identity)
+    {
+        if (!jobs.TryGetValue(identity, out var job) || job.ReadActiveProcessCount() != 0) return false;
+        job.Dispose();
+        jobs.Remove(identity);
+        return true;
+    }
 }

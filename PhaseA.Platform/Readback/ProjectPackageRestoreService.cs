@@ -59,7 +59,7 @@ public sealed class ProjectPackageRestoreService(
                 return new(null, "project_busy");
             }
             var cleanup = await store.CapturePackageRestoreCleanupAsync(run.RunId, token);
-            _ = Task.Run(() => ExecuteAsync(context.ForBackground(run.RunId), project, package, run.RunId, cleanup));
+            _ = SchedulerOwnedWork.Run(() => ExecuteAsync(context.ForBackground(run.RunId), project, package, run.RunId, cleanup));
             return new(run.RunId);
         }
         finally { gate.Release(); }

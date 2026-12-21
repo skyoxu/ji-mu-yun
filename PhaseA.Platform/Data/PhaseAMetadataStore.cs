@@ -41,8 +41,77 @@ public sealed partial class PhaseAMetadataStore
     public RestoreService CreateRestoreService(RouteRecoveryAuthorityResolver? routeAuthorityResolver=null)
     {
         DemandNodeCapability();
-        return new RestoreService(new CentralRestoreBackend(_connectionString,routeAuthorityResolver),DemandNodeCapability,
-            (context,account,project,write)=>DemandCurrentNodeOperation(account,project,context,write));
+        return new RestoreService(
+            new CentralRestoreBackend(_connectionString, routeAuthorityResolver, HasCurrentLocalRestoreAuthority),
+            DemandNodeCapability,
+            (context, account, project, write) => DemandCurrentNodeOperation(account, project, context, write));
+    }
+
+    internal async Task<string> ReadCurrentLocalWorkspaceRootAsync(RequestContext context, string accountId,
+        string projectId, string? workspaceId, CancellationToken cancellationToken)
+    {
+        DemandCurrentNodeOperation(accountId, projectId, context, write: true);
+        await using var connection = await OpenConnectionAsync(cancellationToken);
+        await using var command = CreateCurrentWorkspaceRootCommand(connection, accountId, projectId, workspaceId);
+        var root = await command.ExecuteScalarAsync(cancellationToken) as string;
+        DemandCurrentNodeOperation(accountId, projectId, context, write: true);
+        if (string.IsNullOrWhiteSpace(root) || !Path.IsPathFullyQualified(root) ||
+            !WorkspacePathPolicy.IsUnderRoot(_options.HostedWorkspaceRoot, root))
+            throw new UnauthorizedAccessException("current_workspace_binding_required");
+        return root;
+    }
+
+    private SqliteCommand CreateCurrentWorkspaceRootCommand(SqliteConnection connection, string accountId,
+        string projectId, string? workspaceId)
+    {
+        var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT w.root_path
+            FROM workspaces w JOIN projects p ON p.id=w.project_id
+            WHERE w.id=$workspace AND p.id=$project AND p.account_id=$account AND p.node_id=$node
+              AND NOT EXISTS (SELECT 1 FROM project_delete_tombstones t WHERE t.project_id=p.id);
+            """;
+        command.Parameters.AddWithValue("$workspace", (object?)workspaceId ?? DBNull.Value);
+        command.Parameters.AddWithValue("$project", projectId);
+        command.Parameters.AddWithValue("$account", accountId);
+        command.Parameters.AddWithValue("$node", _options.NodeId!);
+        return command;
+    }
+
+    private bool HasCurrentLocalRestoreAuthority(string accountId, string projectId, string workspaceId, string? target)
+    {
+        if (RequestContext.Current is not { IsStartupMaintenance: true } context ||
+            string.IsNullOrWhiteSpace(target) || !Path.IsPathFullyQualified(target))
+            return false;
+
+        try
+        {
+            DemandCurrentNodeOperation(accountId, projectId, context, write: true);
+            using var connection = new SqliteConnection(_connectionString);
+            connection.Open();
+            using var command = CreateCurrentWorkspaceRootCommand(connection, accountId, projectId, workspaceId);
+
+            if (command.ExecuteScalar() is not string root || !Path.IsPathFullyQualified(root) ||
+                !WorkspacePathPolicy.AreAllUnderRoot(_options.HostedWorkspaceRoot, root, target) ||
+                !Directory.Exists(target) ||
+                !RunnerIsolationPolicy.TryGetWorkspaceDescriptor(target, out var registration) ||
+                registration.AccountId != accountId || registration.ProjectId != projectId ||
+                !WorkspacePathPolicy.IsUnderRoot(_options.HostedWorkspaceRoot, registration.WorkspaceRoot) ||
+                !WorkspacePathPolicy.IsUnderRoot(registration.WorkspaceRoot, target) ||
+                !RunnerIsolationPolicy.HasExpectedWorkspaceSecurity(registration))
+                return false;
+
+            // A version restore may journal at the stable registered root.
+            return WorkspacePathPolicy.IsUnderRoot(root, target) ||
+                (WorkspacePathPolicy.IsUnderRoot(target, root) &&
+                 string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(target)),
+                    Path.TrimEndingDirectorySeparator(registration.WorkspaceRoot),
+                     OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal));
+        }
+        catch (Exception error) when (error is UnauthorizedAccessException or IOException or ArgumentException or NotSupportedException)
+        {
+            return false;
+        }
     }
 
     internal void DemandNodeCapability()
@@ -244,6 +313,140 @@ public sealed partial class PhaseAMetadataStore
             """;
         if(Convert.ToInt64(await command.ExecuteScalarAsync(token))!=0)
             throw new InvalidOperationException("completed_node_binding_integrity_required");
+
+        // ADR-0061 AD18: the caller owns the fixed scheduler handle. An outstanding
+        // commitment on dirty startup cannot establish that its native cleanup stopped.
+        command.CommandText = """
+            SELECT EXISTS (
+                SELECT 1 FROM node_binding WHERE scheduler_clean_shutdown = 0
+            ) AND (
+                EXISTS (SELECT 1 FROM runner_locks)
+                OR EXISTS (SELECT 1 FROM runs WHERE status = 'running')
+            );
+            """;
+        if (Convert.ToInt64(await command.ExecuteScalarAsync(token)) != 0)
+            throw new InvalidOperationException("scheduler_previous_cleanup_unverified");
+    }
+
+    internal async Task<IReadOnlyList<StartupRunnerCleanupBinding>?> ReadVerifiedStartupRunnerCleanupAsync(
+        Func<string, uint?>? readActiveProcesses = null, CancellationToken cancellationToken = default)
+    {
+        if (!UsesOwnedRunnerAttachmentStore) return null;
+        readActiveProcesses ??= RunnerIsolationHandle.ReadOwnedJobActiveProcessCount;
+
+        var settings = new SqliteConnectionStringBuilder(_connectionString) { Mode = SqliteOpenMode.ReadOnly, Pooling = false };
+        await using var connection = new SqliteConnection(settings.ToString());
+        await connection.OpenAsync(cancellationToken);
+        await using var transaction = connection.BeginTransaction(deferred: true);
+        var qualified = await ReadCurrentStartupRunnerCleanupBindingsAsync(connection, transaction, cancellationToken);
+        if (qualified is null) return null;
+
+        // A missing name or nonzero count cannot supply cleanup for any member of this exact set.
+        foreach (var binding in qualified)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (readActiveProcesses(binding.AttachmentId) != 0) return null;
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+        return qualified;
+    }
+
+    private async Task<IReadOnlyList<StartupRunnerCleanupBinding>?> ReadCurrentStartupRunnerCleanupBindingsAsync(
+        SqliteConnection connection, SqliteTransaction transaction, CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            SELECT COUNT(*) FROM sqlite_master
+            WHERE type = 'table'
+              AND name IN ('node_binding','accounts','projects','runs','runner_locks','runner_leases','runner_native_attachments');
+            """;
+        if (Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken)) != 7) return null;
+
+        command.CommandText = """
+            SELECT scheduler_clean_shutdown FROM node_binding
+            WHERE singleton_key = 1 AND node_id = $node AND binding_version = 1
+              AND initialization_scope = 'single_node_test';
+            """;
+        command.Parameters.AddWithValue("$node", _options.NodeId);
+        if (await command.ExecuteScalarAsync(cancellationToken) is not long cleanShutdown) return null;
+        if (cleanShutdown == 1) return [];
+        if (cleanShutdown != 0) return null;
+
+        command.Parameters.Clear();
+        var outstanding = new List<(string Project, string Run)>();
+        command.CommandText = """
+            SELECT project_id, id FROM runs WHERE status = 'running'
+            UNION
+            SELECT project_id, run_id FROM runner_locks
+            ORDER BY 1, 2;
+            """;
+        await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
+        {
+            while (await reader.ReadAsync(cancellationToken))
+                outstanding.Add((reader.GetString(0), reader.GetString(1)));
+        }
+
+        var qualified = new List<StartupRunnerCleanupBinding>(outstanding.Count);
+        command.Parameters.AddWithValue("$node", _options.NodeId);
+        var projectParameter = command.Parameters.Add("$project", SqliteType.Text);
+        var runParameter = command.Parameters.Add("$run", SqliteType.Text);
+        command.CommandText = $$"""
+            SELECT a.fence, a.attachment_id
+            FROM runner_native_attachments a
+            JOIN runs r ON r.id = a.run_id AND r.status = 'running'
+            WHERE a.project_id = $project AND a.run_id = $run AND a.node_id = $node AND a.confirmed = 1
+              AND a.fence = (SELECT fence FROM runner_leases WHERE lease_id = $run AND project_id = $project)
+              AND {{LocalRunnerAttachmentCommitment}};
+            """;
+        foreach (var (project, run) in outstanding)
+        {
+            projectParameter.Value = project;
+            runParameter.Value = run;
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            if (!await reader.ReadAsync(cancellationToken)) return null;
+            qualified.Add(new StartupRunnerCleanupBinding(_options.NodeId!, project, run, reader.GetInt64(0), reader.GetString(1)));
+        }
+        return qualified;
+    }
+
+    // ADR-0061: startup and admin diagnostics read the same persisted singleton without repair.
+    internal async Task<(string NodeId, long Version, string Scope, bool CleanShutdown)?> ReadPersistedNodeBindingAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var settings = new SqliteConnectionStringBuilder(_connectionString) { Mode = SqliteOpenMode.ReadOnly };
+        await using var connection = new SqliteConnection(settings.ToString());
+        await connection.OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT node_id, binding_version, initialization_scope, scheduler_clean_shutdown "
+            + "FROM node_binding WHERE singleton_key = 1 AND node_id = $node "
+            + "AND binding_version = 1 AND initialization_scope = 'single_node_test';";
+        command.Parameters.AddWithValue("$node", _options.NodeId);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken))
+            return null;
+        return (reader.GetString(0), reader.GetInt64(1), reader.GetString(2), reader.GetBoolean(3));
+    }
+
+    // ADR-0061 AD18: one atomic write by the still-owning stopped production scheduler.
+    internal async Task<bool> TryMarkSchedulerCleanAsync(SchedulerOwnedWork work, CancellationToken token)
+    {
+        if (!_options.ProductionRoleEnabled || !work.IsVerifiedComplete)
+            return false;
+
+        await using var connection = await OpenConnectionAsync(token);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE node_binding
+            SET scheduler_clean_shutdown = 1
+            WHERE singleton_key = 1 AND node_id = $node
+              AND binding_version = 1 AND initialization_scope = 'single_node_test'
+              AND NOT EXISTS (SELECT 1 FROM runner_locks)
+              AND NOT EXISTS (SELECT 1 FROM runs WHERE status = 'running');
+            """;
+        command.Parameters.AddWithValue("$node", _options.NodeId);
+        return await command.ExecuteNonQueryAsync(token) == 1;
     }
 
     internal string ResolveNodeReference(string table,string id)
@@ -1081,7 +1284,14 @@ public sealed partial class PhaseAMetadataStore
     public async Task<IReadOnlyList<InterruptedRunSnapshot>> ListInterruptedRunsAsync(CancellationToken cancellationToken = default)
     {
         await using var connection = await OpenConnectionAsync(cancellationToken);
+        return await ReadInterruptedRunsAsync(connection, null, cancellationToken);
+    }
+
+    private static async Task<IReadOnlyList<InterruptedRunSnapshot>> ReadInterruptedRunsAsync(
+        SqliteConnection connection, SqliteTransaction? transaction, CancellationToken cancellationToken)
+    {
         await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText =
             """
             SELECT id, project_id, run_type, status, created_utc, started_utc, progress_updated_utc
@@ -1107,11 +1317,129 @@ public sealed partial class PhaseAMetadataStore
         return runs;
     }
 
+    private const string InterruptedRunRecoveryEligible = "eligible";
+
+    private bool HasCurrentRecoveryGenerationPaths(string root, string[] paths)
+    {
+        if (!Path.IsPathFullyQualified(root) || paths.Any(path => !Path.IsPathFullyQualified(path)))
+            return false;
+
+        try
+        {
+            return WorkspacePathPolicy.IsUnderRoot(_options.HostedWorkspaceRoot, root)
+                && WorkspacePathPolicy.AreAllUnderRoot(root, paths);
+        }
+        catch (Exception invalidPath) when (invalidPath is ArgumentException or IOException or NotSupportedException)
+        {
+            return false;
+        }
+    }
+
+    internal async Task<string> ReadInterruptedRunRecoveryEligibilityAsync(
+        string runId, CancellationToken cancellationToken = default)
+    {
+        var ownerDenial = GetInterruptedRunRecoveryOwnerDenial();
+        if (ownerDenial is not null)
+            return ownerDenial;
+
+        var database = new SqliteConnectionStringBuilder(_connectionString) { Mode = SqliteOpenMode.ReadOnly };
+        await using var connection = new SqliteConnection(database.ToString());
+        await connection.OpenAsync(cancellationToken);
+        return await ReadInterruptedRunRecoveryRecordsAsync(connection, null, runId, cancellationToken);
+    }
+
+    private string? GetInterruptedRunRecoveryOwnerDenial()
+    {
+        if (!_options.ProductionRoleEnabled)
+            return "production-role";
+
+        try
+        {
+            DemandCurrentNodeAdminOperation();
+            return null;
+        }
+        catch (UnauthorizedAccessException denied)
+        {
+            return denied.Message is "node_binding_unavailable" or "current_node_authority_required"
+                ? "current-home"
+                : "recovery-owner";
+        }
+    }
+
+    private async Task<string> ReadInterruptedRunRecoveryRecordsAsync(
+        SqliteConnection connection, SqliteTransaction? transaction, string runId, CancellationToken cancellationToken)
+    {
+        var owner = RequestContext.Current!;
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            SELECT CASE WHEN p.node_id=$node AND a.home_node_id=$node AND pr.home_node_id=$node
+                             AND a.is_disabled=0 AND (a.valid_until_utc IS NULL OR a.valid_until_utc>$now)
+                             AND pr.is_enabled=1 AND pr.authority_revision=a.authority_revision
+                             AND ($maintenance OR a.id=$owner)
+                             AND NOT EXISTS (SELECT 1 FROM project_delete_tombstones t WHERE t.project_id=p.id)
+                        THEN 1 ELSE 0 END,
+                   w.root_path, w.repo_path, w.runtime_path, w.meta_path,
+                   held.run_id, lease.fence,
+                   (SELECT MAX(history.fence) FROM runner_leases history WHERE history.project_id=p.id),
+                   (SELECT COUNT(*) FROM runner_leases history WHERE history.project_id=p.id AND history.fence=lease.fence),
+                   activation.generation_root, activationLease.fence
+            FROM runs r
+            LEFT JOIN projects p ON p.id=r.project_id
+            LEFT JOIN accounts a ON a.id=p.account_id
+            LEFT JOIN account_node_projections pr ON pr.account_id=a.id
+            LEFT JOIN workspaces w ON w.project_id=p.id AND w.id=r.workspace_id
+            LEFT JOIN runner_locks held ON held.project_id=p.id AND held.run_id=r.id
+            LEFT JOIN runner_leases lease ON lease.lease_id=r.id AND lease.project_id=p.id AND lease.account_id=a.id
+            LEFT JOIN project_workspace_activations activation ON activation.run_id=(
+                SELECT recorded.run_id FROM project_workspace_activations recorded
+                WHERE recorded.project_id=p.id
+                ORDER BY recorded.activated_utc DESC, recorded.run_id DESC LIMIT 1
+            )
+            LEFT JOIN runner_leases activationLease ON activationLease.lease_id=activation.run_id
+               AND activationLease.project_id=p.id AND activationLease.account_id=a.id
+            WHERE r.id=$run AND r.status IN ('queued', 'running');
+            """;
+        command.Parameters.AddWithValue("$run", runId);
+        command.Parameters.AddWithValue("$node", _options.NodeId!);
+        command.Parameters.AddWithValue("$now", DateTimeOffset.UtcNow.ToString("O"));
+        command.Parameters.AddWithValue("$owner", owner.AccountId);
+        command.Parameters.AddWithValue("$maintenance", owner.IsStartupMaintenance);
+
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken))
+            return "run-not-pending";
+        if (reader.GetInt32(0) == 0)
+            return "current-home";
+
+        // The run references the active workspace row. A prior restore also has
+        // to agree with its active path and precede this run's fenced lease.
+        if (reader.IsDBNull(1))
+            return "current-generation";
+        var root = reader.GetString(1);
+        var paths = new[] { reader.GetString(2), reader.GetString(3), reader.GetString(4) };
+        if (!HasCurrentRecoveryGenerationPaths(root, paths)
+            || (!reader.IsDBNull(9) && !string.Equals(reader.GetString(9), root, StringComparison.Ordinal)))
+            return "current-generation";
+        if (reader.IsDBNull(5) || reader.IsDBNull(6))
+            return "current-lease";
+
+        var fence = reader.GetInt64(6);
+        if (fence <= 0 || fence != reader.GetInt64(7) || reader.GetInt64(8) != 1)
+            return "current-fence";
+        if (!reader.IsDBNull(9) && (reader.IsDBNull(10) || reader.GetInt64(10) >= fence))
+            return "current-generation";
+
+        return InterruptedRunRecoveryEligible;
+    }
+
     public async Task<int> ReconcileInterruptedRunsAsync(
         string failureMessage,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(failureMessage);
+        if (GetInterruptedRunRecoveryOwnerDenial() is { } denied)
+            throw new UnauthorizedAccessException(denied);
 
         var interruptedRuns = await ListInterruptedRunsAsync(cancellationToken);
         if (interruptedRuns.Count == 0)
@@ -1122,157 +1450,204 @@ public sealed partial class PhaseAMetadataStore
         await using var connection = await OpenConnectionAsync(cancellationToken);
         await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken);
         var finishedUtc = DateTimeOffset.UtcNow.ToString("O");
-        var evidenceJson = JsonSerializer.Serialize(new
-        {
-            failure_code = "interrupted_by_service_restart",
-            reason = "service_restart_recovery"
-        });
-
+        var recovered = 0;
         foreach (var run in interruptedRuns)
         {
-            await using (var command = connection.CreateCommand())
-            {
-                command.Transaction = transaction;
-                command.CommandText =
-                    """
-                    UPDATE runs
-                    SET status = 'failed',
-                        finished_utc = $finished_utc,
-                        exit_code = COALESCE(exit_code, 500),
-                        stderr_text = CASE
-                            WHEN stderr_text IS NULL OR stderr_text = '' THEN $stderr_text
-                            ELSE stderr_text || char(10) || $stderr_text
-                        END,
-                        evidence_json = CASE
-                            WHEN evidence_json IS NULL OR evidence_json = '' THEN $evidence_json
-                            ELSE evidence_json
-                        END
-                    WHERE id = $id
-                      AND status IN ('queued', 'running');
-                    """;
-                command.Parameters.AddWithValue("$id", run.RunId);
-                command.Parameters.AddWithValue("$finished_utc", finishedUtc);
-                command.Parameters.AddWithValue("$stderr_text", failureMessage);
-                command.Parameters.AddWithValue("$evidence_json", evidenceJson);
-                await command.ExecuteNonQueryAsync(cancellationToken);
-            }
-
-            await using (var lockCommand = connection.CreateCommand())
-            {
-                lockCommand.Transaction = transaction;
-                lockCommand.CommandText =
-                    """
-                    DELETE FROM runner_locks
-                    WHERE project_id = $project_id
-                       OR run_id = $run_id;
-                    """;
-                lockCommand.Parameters.AddWithValue("$project_id", run.ProjectId);
-                lockCommand.Parameters.AddWithValue("$run_id", run.RunId);
-                await lockCommand.ExecuteNonQueryAsync(cancellationToken);
-            }
-
-            if (string.Equals(run.RunType, "prototype-iteration-goal", StringComparison.Ordinal))
-            {
-                const string goalSummary = "本轮目标执行因服务重启中断，已恢复为可重新执行状态。";
-                await using (var goalCommand = connection.CreateCommand())
-                {
-                    goalCommand.Transaction = transaction;
-                    goalCommand.CommandText =
-                        """
-                        UPDATE project_iteration_goals
-                        SET status = 'pending',
-                            result_summary = CASE
-                                WHEN result_summary IS NULL OR result_summary = '' THEN $goal_summary
-                                ELSE result_summary
-                            END,
-                            updated_utc = $finished_utc,
-                            completed_utc = NULL
-                        WHERE status = 'running'
-                          AND session_id IN (
-                              SELECT id
-                              FROM project_iteration_sessions
-                              WHERE project_id = $project_id
-                                AND status = 'running'
-                          )
-                          AND (
-                              id IN (
-                                  SELECT goal_id
-                                  FROM project_iteration_goal_runs
-                                  WHERE run_id = $run_id
-                                    AND run_type = 'prototype-iteration-goal'
-                              )
-                              OR NOT EXISTS (
-                                  SELECT 1
-                                  FROM project_iteration_goal_runs
-                                  WHERE run_id = $run_id
-                                    AND run_type = 'prototype-iteration-goal'
-                              )
-                          );
-                        """;
-                    goalCommand.Parameters.AddWithValue("$project_id", run.ProjectId);
-                    goalCommand.Parameters.AddWithValue("$run_id", run.RunId);
-                    goalCommand.Parameters.AddWithValue("$goal_summary", goalSummary);
-                    goalCommand.Parameters.AddWithValue("$finished_utc", finishedUtc);
-                    await goalCommand.ExecuteNonQueryAsync(cancellationToken);
-                }
-
-                await using (var sessionCommand = connection.CreateCommand())
-                {
-                    sessionCommand.Transaction = transaction;
-                    sessionCommand.CommandText =
-                        """
-                        UPDATE project_iteration_sessions
-                        SET status = 'paused_for_review',
-                            current_goal_index = COALESCE(
-                                (
-                                    SELECT g.goal_index
-                                    FROM project_iteration_goals g
-                                    INNER JOIN project_iteration_goal_runs gr ON gr.goal_id = g.id
-                                    WHERE gr.run_id = $run_id
-                                      AND gr.run_type = 'prototype-iteration-goal'
-                                    ORDER BY g.goal_index ASC
-                                    LIMIT 1
-                                ),
-                                (
-                                    SELECT g.goal_index
-                                    FROM project_iteration_goals g
-                                    WHERE g.session_id = project_iteration_sessions.id
-                                      AND g.status = 'pending'
-                                    ORDER BY g.goal_index ASC
-                                    LIMIT 1
-                                ),
-                                current_goal_index),
-                            latest_summary = $goal_summary,
-                            updated_utc = $finished_utc,
-                            completed_utc = NULL
-                        WHERE project_id = $project_id
-                          AND status = 'running'
-                          AND (
-                              id IN (
-                                  SELECT session_id
-                                  FROM project_iteration_goal_runs
-                                  WHERE run_id = $run_id
-                                    AND run_type = 'prototype-iteration-goal'
-                              )
-                              OR NOT EXISTS (
-                                  SELECT 1
-                                  FROM project_iteration_goal_runs
-                                  WHERE run_id = $run_id
-                                    AND run_type = 'prototype-iteration-goal'
-                              )
-                          );
-                        """;
-                    sessionCommand.Parameters.AddWithValue("$project_id", run.ProjectId);
-                    sessionCommand.Parameters.AddWithValue("$run_id", run.RunId);
-                    sessionCommand.Parameters.AddWithValue("$goal_summary", goalSummary);
-                    sessionCommand.Parameters.AddWithValue("$finished_utc", finishedUtc);
-                    await sessionCommand.ExecuteNonQueryAsync(cancellationToken);
-                }
-            }
+            if (RunCancellationService.HasCleanupHold(run.RunId)
+                || await ReadInterruptedRunRecoveryRecordsAsync(connection, transaction, run.RunId, cancellationToken)
+                    != InterruptedRunRecoveryEligible
+                || RunCancellationService.HasCleanupHold(run.RunId))
+                continue;
+            if (await WriteInterruptedRunRecoveryAsync(connection, transaction, run, finishedUtc, failureMessage,
+                requireExactLock: false, cancellationToken))
+                recovered++;
         }
 
         await transaction.CommitAsync(cancellationToken);
-        return interruptedRuns.Count;
+        return recovered;
+    }
+
+    internal async Task<int> ReconcileVerifiedStartupRunnerCleanupAsync(
+        IReadOnlyList<StartupRunnerCleanupBinding>? evidence, string failureMessage,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(failureMessage);
+        if (RequestContext.Current?.IsStartupMaintenance != true || SchedulerOwnedWork.HasProductionHost ||
+            GetInterruptedRunRecoveryOwnerDenial() is not null)
+            throw new UnauthorizedAccessException("startup_recovery_owner_required");
+
+        if (!UsesOwnedRunnerAttachmentStore || evidence is not { Count: > 0 }) return 0;
+        var verified = evidence.ToHashSet();
+        if (verified.Count != evidence.Count) return 0;
+
+        await using var connection = await OpenConnectionAsync(cancellationToken);
+        await using var transaction = connection.BeginTransaction(deferred: false);
+        var current = await ReadCurrentStartupRunnerCleanupBindingsAsync(connection, transaction, cancellationToken);
+        if (current is null || !verified.SetEquals(current)) return 0;
+
+        var runs = (await ReadInterruptedRunsAsync(connection, transaction, cancellationToken))
+            .ToDictionary(run => run.RunId, StringComparer.Ordinal);
+        foreach (var binding in current)
+        {
+            if (!runs.TryGetValue(binding.RunId, out var run) || run.ProjectId != binding.ProjectId ||
+                run.Status != "running" || RunCancellationService.HasCleanupHold(run.RunId) ||
+                await ReadInterruptedRunRecoveryRecordsAsync(connection, transaction, run.RunId, cancellationToken)
+                    != InterruptedRunRecoveryEligible)
+                return 0;
+        }
+
+        var finishedUtc = DateTimeOffset.UtcNow.ToString("O");
+        foreach (var binding in current)
+        {
+            var run = runs[binding.RunId];
+            if (RunCancellationService.HasCleanupHold(run.RunId) ||
+                !await TryArchiveOwnedRunnerAttachmentAsync(connection, transaction,
+                    binding.ProjectId, binding.RunId, binding.Fence, binding.AttachmentId, cancellationToken) ||
+                !await WriteInterruptedRunRecoveryAsync(connection, transaction, run, finishedUtc, failureMessage,
+                    requireExactLock: true, cancellationToken))
+                return 0;
+        }
+
+        if (current.Any(binding => RunCancellationService.HasCleanupHold(binding.RunId))) return 0;
+        await transaction.CommitAsync(cancellationToken);
+        return current.Count;
+    }
+
+    private static async Task<bool> WriteInterruptedRunRecoveryAsync(
+        SqliteConnection connection, SqliteTransaction transaction, InterruptedRunSnapshot run, string finishedUtc,
+        string failureMessage, bool requireExactLock, CancellationToken cancellationToken)
+    {
+        const string evidenceJson = """{"failure_code":"interrupted_by_service_restart","reason":"service_restart_recovery"}""";
+        await using (var command = connection.CreateCommand())
+        {
+            command.Transaction = transaction;
+            command.CommandText =
+                """
+                UPDATE runs
+                SET status = 'failed',
+                    finished_utc = $finished_utc,
+                    exit_code = COALESCE(exit_code, 500),
+                    stderr_text = CASE
+                        WHEN stderr_text IS NULL OR stderr_text = '' THEN $stderr_text
+                        ELSE stderr_text || char(10) || $stderr_text
+                    END,
+                    evidence_json = CASE
+                        WHEN evidence_json IS NULL OR evidence_json = '' THEN $evidence_json
+                        ELSE evidence_json
+                    END
+                WHERE id = $id
+                  AND status IN ('queued', 'running');
+                """;
+            command.Parameters.AddWithValue("$id", run.RunId);
+            command.Parameters.AddWithValue("$finished_utc", finishedUtc);
+            command.Parameters.AddWithValue("$stderr_text", failureMessage);
+            command.Parameters.AddWithValue("$evidence_json", evidenceJson);
+            if (await command.ExecuteNonQueryAsync(cancellationToken) != 1)
+                return false;
+        }
+
+        var released = await ReleaseRunnerLockForRunAsync(connection, transaction, run.ProjectId, run.RunId, cancellationToken);
+        if (requireExactLock && released != 1) return false;
+
+        if (string.Equals(run.RunType, "prototype-iteration-goal", StringComparison.Ordinal))
+        {
+            const string goalSummary = "本轮目标执行因服务重启中断，已恢复为可重新执行状态。";
+            await using (var goalCommand = connection.CreateCommand())
+            {
+                goalCommand.Transaction = transaction;
+                goalCommand.CommandText =
+                    """
+                    UPDATE project_iteration_goals
+                    SET status = 'pending',
+                        result_summary = CASE
+                            WHEN result_summary IS NULL OR result_summary = '' THEN $goal_summary
+                            ELSE result_summary
+                        END,
+                        updated_utc = $finished_utc,
+                        completed_utc = NULL
+                    WHERE status = 'running'
+                      AND session_id IN (
+                          SELECT id
+                          FROM project_iteration_sessions
+                          WHERE project_id = $project_id
+                            AND status = 'running'
+                      )
+                      AND (
+                          id IN (
+                              SELECT goal_id
+                              FROM project_iteration_goal_runs
+                              WHERE run_id = $run_id
+                                AND run_type = 'prototype-iteration-goal'
+                          )
+                          OR NOT EXISTS (
+                              SELECT 1
+                              FROM project_iteration_goal_runs
+                              WHERE run_id = $run_id
+                                AND run_type = 'prototype-iteration-goal'
+                          )
+                      );
+                    """;
+                goalCommand.Parameters.AddWithValue("$project_id", run.ProjectId);
+                goalCommand.Parameters.AddWithValue("$run_id", run.RunId);
+                goalCommand.Parameters.AddWithValue("$goal_summary", goalSummary);
+                goalCommand.Parameters.AddWithValue("$finished_utc", finishedUtc);
+                await goalCommand.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            await using (var sessionCommand = connection.CreateCommand())
+            {
+                sessionCommand.Transaction = transaction;
+                sessionCommand.CommandText =
+                    """
+                    UPDATE project_iteration_sessions
+                    SET status = 'paused_for_review',
+                        current_goal_index = COALESCE(
+                            (
+                                SELECT g.goal_index
+                                FROM project_iteration_goals g
+                                INNER JOIN project_iteration_goal_runs gr ON gr.goal_id = g.id
+                                WHERE gr.run_id = $run_id
+                                  AND gr.run_type = 'prototype-iteration-goal'
+                                ORDER BY g.goal_index ASC
+                                LIMIT 1
+                            ),
+                            (
+                                SELECT g.goal_index
+                                FROM project_iteration_goals g
+                                WHERE g.session_id = project_iteration_sessions.id
+                                  AND g.status = 'pending'
+                                ORDER BY g.goal_index ASC
+                                LIMIT 1
+                            ),
+                            current_goal_index),
+                        latest_summary = $goal_summary,
+                        updated_utc = $finished_utc,
+                        completed_utc = NULL
+                    WHERE project_id = $project_id
+                      AND status = 'running'
+                      AND (
+                          id IN (
+                              SELECT session_id
+                              FROM project_iteration_goal_runs
+                              WHERE run_id = $run_id
+                                AND run_type = 'prototype-iteration-goal'
+                          )
+                          OR NOT EXISTS (
+                              SELECT 1
+                              FROM project_iteration_goal_runs
+                              WHERE run_id = $run_id
+                                AND run_type = 'prototype-iteration-goal'
+                          )
+                      );
+                    """;
+                sessionCommand.Parameters.AddWithValue("$project_id", run.ProjectId);
+                sessionCommand.Parameters.AddWithValue("$run_id", run.RunId);
+                sessionCommand.Parameters.AddWithValue("$goal_summary", goalSummary);
+                sessionCommand.Parameters.AddWithValue("$finished_utc", finishedUtc);
+                await sessionCommand.ExecuteNonQueryAsync(cancellationToken);
+            }
+        }
+        return true;
     }
 
     public async Task<int> ReconcileAbandonedRunsAsync(
@@ -1310,6 +1685,8 @@ public sealed partial class PhaseAMetadataStore
 
         foreach (var run in abandonedRuns)
         {
+            if (RunCancellationService.HasCleanupHold(run.RunId))
+                continue;
             var failureMessage = failureMessageSelector(run);
             var evidenceJson = JsonSerializer.Serialize(new
             {
@@ -1344,19 +1721,7 @@ public sealed partial class PhaseAMetadataStore
                 await command.ExecuteNonQueryAsync(cancellationToken);
             }
 
-            await using (var lockCommand = connection.CreateCommand())
-            {
-                lockCommand.Transaction = transaction;
-                lockCommand.CommandText =
-                    """
-                    DELETE FROM runner_locks
-                    WHERE project_id = $project_id
-                       OR run_id = $run_id;
-                    """;
-                lockCommand.Parameters.AddWithValue("$project_id", run.ProjectId);
-                lockCommand.Parameters.AddWithValue("$run_id", run.RunId);
-                await lockCommand.ExecuteNonQueryAsync(cancellationToken);
-            }
+            await ReleaseRunnerLockForRunAsync(connection, transaction, run.ProjectId, run.RunId, cancellationToken);
         }
 
         await transaction.CommitAsync(cancellationToken);
@@ -1762,6 +2127,49 @@ public sealed partial class PhaseAMetadataStore
             create.AllowedWorkflows);
     }
 
+    internal async Task<(ProjectCreationResult Result, Func<string, Task<bool>>? Rollback)>
+        AllocateProjectForProvisioningAsync(ProjectCreationCommand create, CancellationToken cancellationToken)
+    {
+        DemandCurrentNodeOperation(accountId: create.AccountId, write: true);
+        var nodeId = _options.NodeId!;
+        var result = await CreateProjectAsync(create, cancellationToken);
+        if (!result.Succeeded)
+            return (result, null);
+
+        // Only this authorized allocation may be rolled back after admission closes.
+        var workspaceId = result.WorkspaceId!;
+        return (result, reason => RollbackProjectProvisioningAsync(create, nodeId, workspaceId, reason));
+    }
+
+    private async Task<bool> RollbackProjectProvisioningAsync(
+        ProjectCreationCommand create, string nodeId, string workspaceId, string reason)
+    {
+        var cancellationToken = CancellationToken.None;
+        await using var connection = await OpenConnectionAsync(cancellationToken);
+        await using var transaction = connection.BeginTransaction(deferred: false);
+        var count = await ExecuteScalarLongInsideTransactionAsync(connection, transaction,
+            """
+            SELECT COUNT(*)
+            FROM projects p JOIN workspaces w ON w.project_id = p.id
+            WHERE p.id = $project AND p.account_id = $account AND p.node_id = $node
+              AND w.id = $workspace AND w.root_path = $root AND p.bootstrap_status = 'running'
+              AND NOT EXISTS (SELECT 1 FROM project_delete_tombstones t WHERE t.project_id = p.id)
+              AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.project_id = p.id)
+              AND NOT EXISTS (SELECT 1 FROM runner_locks l WHERE l.project_id = p.id);
+            """,
+            cancellationToken, ("$project", create.ProjectId), ("$account", create.AccountId),
+            ("$node", nodeId), ("$workspace", workspaceId), ("$root", create.WorkspaceRootPath));
+        if (count != 1)
+            return false;
+
+        await InsertProjectCreationFailureAsync(connection, transaction, new ProjectCreationFailureCommand(
+            create.AccountId, create.ProjectId, create.ProjectName, create.GameName, create.GameTypeSource,
+            create.TemplateRuleId, create.WorkspaceRootPath, reason), cancellationToken);
+        await DeleteProjectInsideTransactionAsync(connection, transaction, create.ProjectId, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return true;
+    }
+
     // ADR-0061 AD16/17: caller/game fields never supply project-node authority.
     private async Task<string?> ResolveNewProjectNodeAsync(SqliteConnection connection,
         SqliteTransaction transaction, string accountId, CancellationToken cancellationToken)
@@ -2161,13 +2569,19 @@ public sealed partial class PhaseAMetadataStore
 
         await using var connection = await OpenConnectionAsync(cancellationToken);
         await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken);
+        await DeleteProjectInsideTransactionAsync(connection, transaction, projectId, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    private async Task DeleteProjectInsideTransactionAsync(SqliteConnection connection, SqliteTransaction transaction,
+        string projectId, CancellationToken cancellationToken)
+    {
         await RecordProjectDeleteTombstoneInsideTransactionAsync(connection, transaction, projectId, cancellationToken);
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = "DELETE FROM projects WHERE id = $project_id;";
         command.Parameters.AddWithValue("$project_id", projectId);
         await command.ExecuteNonQueryAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
     }
 
     public Task SoftDeleteProjectAsync(string projectId, CancellationToken cancellationToken = default) =>
@@ -3161,7 +3575,14 @@ public sealed partial class PhaseAMetadataStore
         ArgumentException.ThrowIfNullOrWhiteSpace(failure.FailureError);
 
         await using var connection = await OpenConnectionAsync(cancellationToken);
+        await InsertProjectCreationFailureAsync(connection, null, failure, cancellationToken);
+    }
+
+    private static async Task InsertProjectCreationFailureAsync(SqliteConnection connection, SqliteTransaction? transaction,
+        ProjectCreationFailureCommand failure, CancellationToken cancellationToken)
+    {
         await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText =
             """
             INSERT INTO project_creation_failures (
@@ -3606,14 +4027,38 @@ public sealed partial class PhaseAMetadataStore
         {
             await UpsertRunDurationMetricAsync(connection, transaction, runId, finishedUtc, cancellationToken);
             await PruneRunDurationMetricsAsync(connection, transaction, cancellationToken);
-            var projectId = await GetRunProjectIdAsync(connection, runId, cancellationToken);
+        }
+
+        // Cancellation keeps its published status and evidence. The trusted
+        // worker's finally may release the exact run lock after cleanup.
+        if (updated > 0 || await GetRunStatusAsync(connection, runId, cancellationToken, transaction) == "cancel")
+        {
+            var projectId = await GetRunProjectIdAsync(connection, runId, cancellationToken, transaction);
             if (!string.IsNullOrWhiteSpace(projectId))
-            {
                 await ReleaseRunnerLockForRunAsync(connection, transaction, projectId, runId, cancellationToken);
-            }
         }
 
         await transaction.CommitAsync(cancellationToken);
+    }
+
+    // ADR-0061 AD20: a verified owned process may finish its cancelled run's
+    // cleanup during shutdown without reopening ordinary production writes.
+    internal bool CanFinalizeStoppedCleanup(string runId) =>
+        _options.ProductionRoleEnabled && _options.NodeProductionStopping &&
+        RunCancellationService.HasVerifiedStoppedCleanup(runId);
+
+    internal async Task FinalizeStoppedCleanupAsync(string projectId, string runId, CancellationToken token)
+    {
+        if (!CanFinalizeStoppedCleanup(runId))
+            throw new UnauthorizedAccessException("production_admission_closed");
+        DemandCurrentNodeControlOperation(projectId: projectId, write: true);
+        await using var connection = await OpenConnectionAsync(token);
+        await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(token);
+        if (await GetRunStatusAsync(connection, runId, token, transaction) != "cancel")
+            throw new UnauthorizedAccessException("production_admission_closed");
+        await ReleaseRunnerLockForRunAsync(connection, transaction, projectId, runId, token);
+        await transaction.CommitAsync(token);
+        RunCancellationService.ForgetVerifiedStoppedCleanup(runId);
     }
 
     public async Task<RunCancelResult> CancelRunAsync(
@@ -3657,17 +4102,11 @@ public sealed partial class PhaseAMetadataStore
             return RunCancelResult.NotActive;
         }
 
-        await using var lockCommand = connection.CreateCommand();
-        lockCommand.Transaction = transaction;
-        lockCommand.CommandText =
-            """
-            DELETE FROM runner_locks
-            WHERE project_id = $project_id
-              AND run_id = $run_id;
-            """;
-        lockCommand.Parameters.AddWithValue("$project_id", existing.ProjectId);
-        lockCommand.Parameters.AddWithValue("$run_id", runId);
-        await lockCommand.ExecuteNonQueryAsync(cancellationToken);
+        // The production owner, or a caller with a registered process, keeps
+        // running work fenced until the ordinary worker's cleanup completes.
+        if (releaseQueuedLock ||
+            (!SchedulerOwnedWork.HasProductionHost && !RunCancellationService.HasCleanupHold(runId)))
+            await ReleaseRunnerLockForRunAsync(connection, transaction, existing.ProjectId, runId, cancellationToken);
 
         await UpsertRunDurationMetricAsync(connection, transaction, runId, finishedUtc, cancellationToken);
         await PruneRunDurationMetricsAsync(connection, transaction, cancellationToken);
@@ -3791,9 +4230,10 @@ public sealed partial class PhaseAMetadataStore
     private static async Task<string?> GetRunStatusAsync(
         SqliteConnection connection,
         string runId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, SqliteTransaction? transaction = null)
     {
         await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText = "SELECT status FROM runs WHERE id = $id;";
         command.Parameters.AddWithValue("$id", runId);
         var value = await command.ExecuteScalarAsync(cancellationToken);
@@ -3803,9 +4243,10 @@ public sealed partial class PhaseAMetadataStore
     private static async Task<string?> GetRunProjectIdAsync(
         SqliteConnection connection,
         string runId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, SqliteTransaction? transaction = null)
     {
         await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText = "SELECT project_id FROM runs WHERE id = $id;";
         command.Parameters.AddWithValue("$id", runId);
         var value = await command.ExecuteScalarAsync(cancellationToken);
@@ -3818,6 +4259,9 @@ public sealed partial class PhaseAMetadataStore
         string runId,
         CancellationToken cancellationToken)
     {
+        if (RunCancellationService.HasCleanupHold(runId))
+            return;
+
         await using var command = connection.CreateCommand();
         command.CommandText =
             """
@@ -3830,13 +4274,16 @@ public sealed partial class PhaseAMetadataStore
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
-    private static async Task ReleaseRunnerLockForRunAsync(
+    private static async Task<int> ReleaseRunnerLockForRunAsync(
         SqliteConnection connection,
         SqliteTransaction transaction,
         string projectId,
         string runId,
         CancellationToken cancellationToken)
     {
+        if (RunCancellationService.HasCleanupHold(runId))
+            return 0;
+
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText =
@@ -3847,7 +4294,7 @@ public sealed partial class PhaseAMetadataStore
             """;
         command.Parameters.AddWithValue("$project_id", projectId);
         command.Parameters.AddWithValue("$run_id", runId);
-        await command.ExecuteNonQueryAsync(cancellationToken);
+        return await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
     private static async Task<int> TryCancelRunWithStatusAsync(
@@ -4690,6 +5137,181 @@ public sealed partial class PhaseAMetadataStore
             reader.GetString(5));
     }
 
+    // ADR-0061 AD18: the persisted proof is subordinate to the current, exact fenced lock.
+    private const string LocalRunnerAttachmentCommitment = """
+        EXISTS (
+            SELECT 1
+            FROM node_binding n
+            JOIN projects p ON p.id = $project AND p.node_id = n.node_id
+            JOIN accounts account ON account.id = p.account_id AND account.home_node_id = n.node_id
+            JOIN runs r ON r.id = $run AND r.project_id = p.id
+            JOIN runner_locks held ON held.project_id = p.id AND held.run_id = r.id
+            JOIN runner_leases lease ON lease.lease_id = r.id AND lease.project_id = p.id
+                                   AND lease.account_id = p.account_id
+            WHERE n.singleton_key = 1 AND n.node_id = $node AND n.binding_version = 1
+              AND n.initialization_scope = 'single_node_test'
+              AND lease.fence = (SELECT MAX(prior.fence) FROM runner_leases prior WHERE prior.project_id = p.id)
+              AND 1 = (SELECT COUNT(*) FROM runner_leases peer WHERE peer.project_id = p.id AND peer.fence = lease.fence)
+        )
+        """;
+
+    private const string CurrentRunnerAttachmentCommitment = LocalRunnerAttachmentCommitment + """
+        AND $fence = (SELECT fence FROM runner_leases WHERE lease_id = $run AND project_id = $project)
+        """;
+
+    private const string ExactRunnerAttachment = """
+        run_id = $run AND project_id = $project AND node_id = $node
+        AND fence = $fence AND attachment_id = $attachment
+        """;
+
+    internal async Task<OwnedRunnerDispatchAttachment?> TryPrepareOwnedRunnerDispatchAsync(string projectId, string runId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(projectId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(runId);
+        if (!UsesOwnedRunnerAttachmentStore) return null;
+
+        long fence;
+        await using (var connection = await OpenConnectionAsync(cancellationToken))
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText = $$"""
+                SELECT bound.fence
+                FROM runner_leases bound
+                JOIN runs run ON run.id = bound.lease_id AND run.project_id = bound.project_id
+                WHERE bound.lease_id = $run AND bound.project_id = $project AND run.status = 'running'
+                  AND {{LocalRunnerAttachmentCommitment}};
+                """;
+            command.Parameters.AddWithValue("$node", _options.NodeId);
+            command.Parameters.AddWithValue("$project", projectId);
+            command.Parameters.AddWithValue("$run", runId);
+            if (await command.ExecuteScalarAsync(cancellationToken) is not long captured || captured <= 0) return null;
+            fence = captured;
+        }
+
+        // The write independently rechecks the captured fence, local identity and lock.
+        var attachmentId = RunnerIsolationHandle.NewAttachmentIdentity();
+        if (!await TryPrepareOwnedRunnerAttachmentAsync(projectId, runId, fence, attachmentId, cancellationToken))
+            throw new InvalidOperationException("The current Runner dispatch attachment could not be prepared.");
+
+        return new OwnedRunnerDispatchAttachment(this, projectId, runId, fence, attachmentId);
+    }
+
+    internal Task<bool> TryPrepareOwnedRunnerAttachmentAsync(string projectId, string runId, long fence,
+        string attachmentId, CancellationToken cancellationToken = default) =>
+        CheckOwnedRunnerAttachmentAsync(projectId, runId, fence, attachmentId, requireConfirmed: false,
+            $$"""
+            INSERT INTO runner_native_attachments (run_id, project_id, node_id, fence, attachment_id)
+            SELECT $run, $project, $node, $fence, $attachment
+            WHERE {{CurrentRunnerAttachmentCommitment}}
+              AND EXISTS (SELECT 1 FROM runs WHERE id = $run AND status = 'running')
+              AND NOT EXISTS (SELECT 1 FROM runner_retired_native_attachments WHERE attachment_id = $attachment)
+            ON CONFLICT DO NOTHING;
+            """, cancellationToken);
+
+    internal Task<bool> TryConfirmOwnedRunnerAttachmentAsync(string projectId, string runId, long fence,
+        string attachmentId, bool platformAttachmentReported, CancellationToken cancellationToken = default) =>
+        platformAttachmentReported
+            ? CheckOwnedRunnerAttachmentAsync(projectId, runId, fence, attachmentId, requireConfirmed: true,
+                $$"""
+                UPDATE runner_native_attachments SET confirmed = 1
+                WHERE confirmed = 0 AND {{ExactRunnerAttachment}} AND {{CurrentRunnerAttachmentCommitment}};
+                """, cancellationToken)
+            : Task.FromResult(false);
+
+    internal Task<bool> HasConfirmedOwnedRunnerAttachmentAsync(string projectId, string runId, long fence,
+        string attachmentId, CancellationToken cancellationToken = default) =>
+        CheckOwnedRunnerAttachmentAsync(projectId, runId, fence, attachmentId, requireConfirmed: true,
+            transition: null, cancellationToken);
+
+    internal async Task<bool> TryRetireOwnedRunnerAttachmentAsync(string projectId, string runId, long fence,
+        string attachmentId, uint? observedActiveProcesses, CancellationToken cancellationToken = default)
+    {
+        if (observedActiveProcesses != 0) return false;
+        ArgumentException.ThrowIfNullOrWhiteSpace(projectId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(runId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(attachmentId);
+        if (fence <= 0 || !UsesOwnedRunnerAttachmentStore) return false;
+
+        await using var connection = await OpenConnectionAsync(cancellationToken);
+        await using var transaction = connection.BeginTransaction(deferred: false);
+        if (!await TryArchiveOwnedRunnerAttachmentAsync(connection, transaction, projectId, runId, fence, attachmentId,
+            cancellationToken)) return false;
+
+        await transaction.CommitAsync(cancellationToken);
+        return true;
+    }
+
+    private async Task<bool> TryArchiveOwnedRunnerAttachmentAsync(SqliteConnection connection, SqliteTransaction transaction,
+        string projectId, string runId, long fence, string attachmentId, CancellationToken cancellationToken)
+    {
+        await using var command = BuildOwnedRunnerAttachmentCommand(connection, transaction, projectId, runId, fence, attachmentId);
+        command.Parameters.AddWithValue("$retired_utc", DateTimeOffset.UtcNow.ToString("O"));
+        command.CommandText = $$"""
+            INSERT INTO runner_retired_native_attachments (run_id, project_id, node_id, fence, attachment_id, confirmed, retired_utc)
+            SELECT run_id, project_id, node_id, fence, attachment_id, confirmed, $retired_utc
+            FROM runner_native_attachments
+            WHERE {{ExactRunnerAttachment}} AND confirmed = 1 AND {{CurrentRunnerAttachmentCommitment}};
+            """;
+        if (await command.ExecuteNonQueryAsync(cancellationToken) != 1) return false;
+
+        command.Parameters.RemoveAt("$retired_utc");
+        command.CommandText = $$"""
+            DELETE FROM runner_native_attachments
+            WHERE {{ExactRunnerAttachment}} AND confirmed = 1;
+            """;
+        if (await command.ExecuteNonQueryAsync(cancellationToken) != 1)
+            throw new InvalidOperationException("The archived Runner attachment no longer matches the exact current record.");
+
+        return true;
+    }
+
+    private bool UsesOwnedRunnerAttachmentStore =>
+        _options.ProductionRoleEnabled && _options.NodeScope == "single_node_test" &&
+        _options.NodeTopology == "single_service" && !string.IsNullOrWhiteSpace(_options.NodeId);
+
+    private SqliteCommand BuildOwnedRunnerAttachmentCommand(SqliteConnection connection, SqliteTransaction transaction,
+        string projectId, string runId, long fence, string attachmentId)
+    {
+        var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.Parameters.AddWithValue("$project", projectId);
+        command.Parameters.AddWithValue("$run", runId);
+        command.Parameters.AddWithValue("$node", _options.NodeId);
+        command.Parameters.AddWithValue("$fence", fence);
+        command.Parameters.AddWithValue("$attachment", attachmentId);
+        return command;
+    }
+
+    private async Task<bool> CheckOwnedRunnerAttachmentAsync(string projectId, string runId, long fence,
+        string attachmentId, bool requireConfirmed, string? transition, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(projectId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(runId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(attachmentId);
+        if (fence <= 0 || !UsesOwnedRunnerAttachmentStore) return false;
+
+        await using var connection = await OpenConnectionAsync(cancellationToken);
+        await using var transaction = connection.BeginTransaction(deferred: transition is null);
+        await using var command = BuildOwnedRunnerAttachmentCommand(connection, transaction, projectId, runId, fence, attachmentId);
+        if (transition is not null)
+        {
+            command.CommandText = transition;
+            await command.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        command.Parameters.AddWithValue("$minimum_confirmation", requireConfirmed ? 1 : 0);
+        command.CommandText = $$"""
+            SELECT EXISTS (
+                SELECT 1 FROM runner_native_attachments
+                WHERE {{ExactRunnerAttachment}} AND confirmed >= $minimum_confirmation
+            ) AND {{CurrentRunnerAttachmentCommitment}};
+            """;
+        var matched = Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken)) == 1;
+        await transaction.CommitAsync(cancellationToken);
+        return matched;
+    }
+
     public async Task<bool> TryAcquireRunnerLockAsync(
         string projectId,
         string runId,
@@ -4734,16 +5356,7 @@ public sealed partial class PhaseAMetadataStore
         ArgumentException.ThrowIfNullOrWhiteSpace(runId);
 
         await using var connection = await OpenConnectionAsync(cancellationToken);
-        await using var command = connection.CreateCommand();
-        command.CommandText =
-            """
-            DELETE FROM runner_locks
-            WHERE project_id = $project_id
-              AND run_id = $run_id;
-            """;
-        command.Parameters.AddWithValue("$project_id", projectId);
-        command.Parameters.AddWithValue("$run_id", runId);
-        await command.ExecuteNonQueryAsync(cancellationToken);
+        await ReleaseRunnerLockForRunAsync(connection, projectId, runId, cancellationToken);
     }
 
     private static DateTimeOffset ParseRunHeartbeatUtc(InterruptedRunSnapshot run)
@@ -7491,6 +8104,20 @@ public sealed class NodeOperationGuard
 
 public sealed record NodeAccountProjection(string AccountId, string HomeNodeId, bool IsEnabled, long AuthorityRevision);
 
+internal sealed record StartupRunnerCleanupBinding(string NodeId, string ProjectId, string RunId, long Fence, string AttachmentId);
+
+internal sealed class OwnedRunnerDispatchAttachment(
+    PhaseAMetadataStore store, string projectId, string runId, long fence, string attachmentId)
+{
+    internal string AttachmentId { get; } = attachmentId;
+
+    internal Task<bool> ConfirmAsync(CancellationToken cancellationToken) =>
+        store.TryConfirmOwnedRunnerAttachmentAsync(projectId, runId, fence, AttachmentId, true, cancellationToken);
+
+    internal Task<bool> RetireAfterVerifiedEmptyAsync() =>
+        store.TryRetireOwnedRunnerAttachmentAsync(projectId, runId, fence, AttachmentId, 0);
+}
+
 // ADR-0061 AD14: sealed project/readback capability over private trusted metadata backing.
 // Account creation/home/credential mutation, raw SQL, connection strings and provider access are absent.
 // Current credential checks at sensitive callers and protected transactions remain independently required.
@@ -7498,6 +8125,13 @@ public sealed class NodeProjectMetadata
 {
     private readonly PhaseAMetadataStore _store;
     internal NodeProjectMetadata(PhaseAMetadataStore store) => _store=store ?? throw new ArgumentNullException(nameof(store));
+    internal Task<OwnedRunnerDispatchAttachment?> TryPrepareOwnedRunnerDispatchAsync(string accountId, string projectId,
+        string runId, CancellationToken cancellationToken)
+    {
+        _store.DemandCurrentNodeOperation(accountId, projectId, write: true);
+        return _store.TryPrepareOwnedRunnerDispatchAsync(projectId, runId, cancellationToken);
+    }
+
     internal Task<Func<Task>> CapturePackageRestoreCleanupAsync(string runId, CancellationToken token = default)
         => _store.CapturePackageRestoreCleanupAsync(runId, token);
     internal long DemandCurrent(string? accountId=null,string? projectId=null,RequestContext? context=null,bool write=false)
@@ -7576,6 +8210,10 @@ public sealed class NodeProjectMetadata
         _store.DemandCurrentNodeOperation(accountId:create.AccountId,write:true);
         return _store.CreateProjectAsync(create, cancellationToken);
     }
+
+    internal Task<(ProjectCreationResult Result, Func<string, Task<bool>>? Rollback)>
+        AllocateProjectForProvisioningAsync(ProjectCreationCommand create, CancellationToken cancellationToken)
+        => _store.AllocateProjectForProvisioningAsync(create, cancellationToken);
 
     public Task<ProjectSnapshot?> GetProjectSnapshotAsync(string projectId, CancellationToken cancellationToken = default)
     {
@@ -7713,6 +8351,18 @@ public sealed class NodeProjectMetadata
         return _store.ListProjectDiagnosticSpoolForAdminAsync(query, cancellationToken);
     }
 
+    // ADR-0061: planner reads only the current project's classification and deduplication inputs.
+    internal async Task<IReadOnlyList<(string FailureFamily, string Severity, string SourceRefsJson)>> ListCurrentProjectPlanningDiagnosticsAsync(
+        ProjectDiagnosticSpoolQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(query.AccountId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(query.ProjectId);
+        _store.DemandCurrentNodeOperation(accountId: query.AccountId, projectId: query.ProjectId);
+        var diagnostics = await _store.ListProjectDiagnosticSpoolForAdminAsync(query, cancellationToken);
+        return diagnostics.Select(item => (item.FailureFamily, item.Severity, item.SourceRefsJson)).ToArray();
+    }
+
     public Task<int> CountUnresolvedBlockingDiagnosticsAsync(
         string accountId,
         string projectId,
@@ -7837,7 +8487,11 @@ public sealed class NodeProjectMetadata
         string evidenceJson,
         CancellationToken cancellationToken = default)
     {
-        _store.DemandCurrentNodeOperation(projectId:_store.ResolveNodeReference("run",runId),write:true);
+        var projectId = _store.ResolveNodeReference("run", runId);
+        if (_store.CanFinalizeStoppedCleanup(runId))
+            return _store.FinalizeStoppedCleanupAsync(projectId, runId, cancellationToken);
+
+        _store.DemandCurrentNodeOperation(projectId: projectId, write: true);
         return _store.CompleteRunAsync(runId, status, exitCode, stdoutText, stderrText, evidenceJson, cancellationToken);
     }
 

@@ -19,6 +19,83 @@ namespace PhaseA.Platform.Tests.Readback;
 
 public sealed class ProjectWebPreviewServiceTests(ITestOutputHelper output)
 {
+    [Fact]
+    public async Task OwnedPackageAndPreviewContentRequireCurrentLocalProductionContext()
+    {
+        using var database = TempSqliteDatabase.Create();
+        using var workspace = TempDirectory.Create("s98-current-content-workspaces");
+        using var repository = TempDirectory.Create("s98-current-content-repo");
+        using var engine = TempDirectory.Create("s98-current-content-engine");
+        var enginePath = Path.Combine(engine.Path, "Godot_v3.6.2-stable_win64.exe");
+        await File.WriteAllTextAsync(enginePath, "Test double marker. No executable is launched.");
+        var previousGodot = Environment.GetEnvironmentVariable("PHASEA_GODOT3_BIN");
+        Environment.SetEnvironmentVariable("PHASEA_GODOT3_BIN", enginePath);
+        try
+        {
+            var options = Options(workspace.Path, repository.Path, Path.Combine(workspace.Path, "metadata.sqlite3"));
+            await SqliteMetadataSchema.InitializeSingleNodeTestAsync(database.ConnectionString, options);
+            var store = new PhaseAMetadataStore(database.ConnectionString, options);
+            var account = await store.CreateUserAccountAsync("s98-ordinary-owner", 1);
+            using var owner = S206TestSupport.EnterCurrentContext(await S206TestSupport.FixtureContextAsync(store,
+                PhaseAAuth.HashTokenForStorage(account.Token)));
+            var projectId = await CreateProjectAsync(store, options, account.AccountId);
+            var project = Assert.IsType<ProjectSnapshot>(await store.GetProjectSnapshotAsync(projectId));
+            const string packageFile = "OrdinaryPreview-v0.1.20260627.001.zip";
+            WriteGenericGodotPackage(project.RepoPath, packageFile);
+            var converter = new FakeGodot3WebExportRunner();
+
+            (ProjectWebPreviewService Previews, ProjectPackageService Packages) Services(PhaseAMetadataStore metadata,
+                PhaseAPlatformOptions current)
+            {
+                var queue = new HeavyRunnerQueueService(TimeSpan.FromSeconds(10), 1, metadata);
+                return (new ProjectWebPreviewService(metadata, current, queue, processRunner: converter),
+                    new ProjectPackageService(metadata, current, queue, processRunner: converter));
+            }
+
+            var services = Services(store, options);
+            var generated = await services.Previews.GeneratePreviewAsync(account.AccountId, projectId, packageFile);
+            Assert.Equal("succeeded", generated.Status);
+            Assert.Single(converter.Commands);
+            var package = Assert.IsType<ProjectPackageReadResult>(await services.Packages.ReadPackageAsync(account.AccountId, projectId, packageFile));
+            Assert.Equal(await File.ReadAllBytesAsync(Path.Combine(project.RepoPath, "exports", packageFile)), package.Content);
+
+            var html = Assert.IsType<ProjectWebPreviewReadResult>(await services.Previews.ReadPreviewAsync(projectId, generated.PreviewId, "index.html"));
+            var asset = Assert.IsType<ProjectWebPreviewReadResult>(await services.Previews.ReadPreviewAsync(projectId, generated.PreviewId, "index.js"));
+            Assert.Contains("<html", await File.ReadAllTextAsync(html.FilePath), StringComparison.OrdinalIgnoreCase);
+            Assert.NotEmpty(await File.ReadAllBytesAsync(asset.FilePath));
+
+            var otherNode = options with { NodeId = "s98-separate-test-node" };
+            var otherStore = new PhaseAMetadataStore(database.ConnectionString, otherNode);
+            var otherQueue = new HeavyRunnerQueueService(null, 1, otherStore);
+            var nodeDenial = Assert.Throws<UnauthorizedAccessException>(() =>
+                new ProjectPackageService(otherStore, otherNode, otherQueue, processRunner: converter));
+            Assert.Equal("node_binding_unavailable", nodeDenial.Message);
+            var otherPreviews = new ProjectWebPreviewService(otherStore, otherNode, otherQueue, processRunner: converter);
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => otherPreviews.ReadPreviewAsync(projectId, generated.PreviewId, "index.html"));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => otherPreviews.ReadPreviewAsync(projectId, generated.PreviewId, "index.js"));
+
+            var entry = options with { EnabledRoles = new HashSet<string>(StringComparer.Ordinal) { "entry" } };
+            var entryStore = new PhaseAMetadataStore(database.ConnectionString, entry);
+            var entryQueue = new HeavyRunnerQueueService(null, 1, entryStore);
+            Assert.Throws<UnauthorizedAccessException>(() => new ProjectPackageService(entryStore, entry, entryQueue, processRunner: converter));
+            var entryPreviews = new ProjectWebPreviewService(entryStore, entry, entryQueue, processRunner: converter);
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => entryPreviews.ReadPreviewAsync(projectId, generated.PreviewId, "index.html"));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => entryPreviews.ReadPreviewAsync(projectId, generated.PreviewId, "index.js"));
+            Assert.Single(converter.Commands);
+
+            output.WriteLine("S206_S98_SCOPED_CONTENT:" + JsonSerializer.Serialize(new
+            {
+                PackageBytes = package.Content.Length,
+                PreviewFiles = new[] { html.FileName, asset.FileName },
+                ConverterCalls = converter.Commands.Count,
+            }));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("PHASEA_GODOT3_BIN", previousGodot);
+        }
+    }
+
     [Theory]
     [InlineData("index.js", true)]
     [InlineData("index.wasm", true)]

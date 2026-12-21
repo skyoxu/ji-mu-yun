@@ -1,6 +1,7 @@
 namespace PhaseA.Platform.Security;
 
 using PhaseA.Platform.Data;
+using Microsoft.Win32.SafeHandles;
 using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -350,30 +351,244 @@ public sealed class RunnerIsolationHandle : IDisposable
     public RunnerIsolationDescriptor Descriptor { get; }
     public string MarkerPath { get; }
 
-    public void AttachProcess(Process process)
+    private const int AccessDenied = 5;
+    private const int AlreadyExists = 183;
+    private const uint JobObjectQuery = 0x0004;
+    private const uint JobObjectTerminate = 0x0008;
+    private const uint Synchronize = 0x00100000;
+    private const uint WaitSignaled = 0;
+    private const uint WaitTimeout = 258;
+    private const uint BreakawayLimits = 0x00001800;
+    private const int BasicAccounting = 1;
+    private const int ExtendedLimits = 9;
+    private const uint KillOnJobClose = 0x00002000;
+
+    public void AttachProcess(Process process) => Attach(process, null);
+
+    internal static string NewAttachmentIdentity() => Guid.NewGuid().ToString("N");
+
+    internal bool TryAttachRecoverableProcess(Process process, string attachmentIdentity)
+    {
+        var name = AttachmentObjectName(attachmentIdentity)
+            ?? throw new ArgumentException("Invalid private Job identity.", nameof(attachmentIdentity));
+        return Attach(process, name);
+    }
+
+    internal static uint? ReadOwnedJobActiveProcessCount(string attachmentIdentity)
+    {
+        if (!OperatingSystem.IsWindows() || AttachmentObjectName(attachmentIdentity) is not { } name) return null;
+
+        // Keep this query handle short-lived. An unavailable object does not prove cleanup.
+        var job = OpenJobObject(JobObjectQuery, false, name);
+        if (job == nint.Zero) return null;
+        try { return ReadActiveProcessCount(job); }
+        finally { CloseHandle(job); }
+    }
+
+    internal static RetainedRunnerJob? TryRetainEnrolledJobForCleanup(
+        string attachmentIdentity, Process? scheduler, Process? runner)
+    {
+        if (!OperatingSystem.IsWindows() || scheduler is null || runner is null ||
+            AttachmentObjectName(attachmentIdentity) is not { } name)
+            return null;
+
+        var opened = OpenJobObject(JobObjectQuery | JobObjectTerminate, false, name);
+        if (opened == nint.Zero) return null;
+
+        var job = new SafeFileHandle(opened, ownsHandle: true);
+        SafeProcessHandle? schedulerLifetime = null;
+        var transferred = false;
+        try
+        {
+            // Enrollment must still match the actual child, not a caller's PID or an arbitrary name.
+            if (!IsProcessInJob(runner.SafeHandle, job, out var assigned) || !assigned ||
+                !QueryInformationJobObject(job, ExtendedLimits, out JobObjectExtendedLimitInformation limits,
+                    (uint)Marshal.SizeOf<JobObjectExtendedLimitInformation>(), nint.Zero) ||
+                (limits.BasicLimitInformation.LimitFlags & (KillOnJobClose | BreakawayLimits)) != KillOnJobClose)
+                return null;
+
+            var current = GetCurrentProcessHandle();
+            if (!DuplicateHandle(current, scheduler.SafeHandle, current, out schedulerLifetime, Synchronize, false, 0) ||
+                schedulerLifetime.IsInvalid || WaitForSingleObject(schedulerLifetime, 0) != WaitTimeout)
+                return null;
+
+            var retained = new RetainedRunnerJob(job, schedulerLifetime);
+            transferred = true;
+            return retained;
+        }
+        catch (InvalidOperationException)
+        {
+            // The candidate process was disposed or no longer identifies a usable native handle.
+            return null;
+        }
+        catch (Win32Exception)
+        {
+            return null;
+        }
+        finally
+        {
+            if (!transferred)
+            {
+                schedulerLifetime?.Dispose();
+                job.Dispose();
+            }
+        }
+    }
+
+    internal sealed class RetainedRunnerJob(SafeFileHandle job, SafeProcessHandle schedulerLifetime) : IDisposable
+    {
+        private readonly object _gate = new();
+
+        internal uint? ReadActiveProcessCount()
+        {
+            lock (_gate) return ReadActiveCount();
+        }
+
+        internal bool TryStopAfterSchedulerExit()
+        {
+            lock (_gate)
+            {
+                if (job.IsClosed || schedulerLifetime.IsClosed ||
+                    WaitForSingleObject(schedulerLifetime, 0) != WaitSignaled)
+                    return false;
+
+                var active = ReadActiveCount();
+                if (active == 0) return true;
+                if (active is null || !TerminateJobObject(job, 1)) return false;
+
+                var deadline = Stopwatch.StartNew();
+                do
+                {
+                    active = ReadActiveCount();
+                    if (active == 0) return true;
+                    if (active is null) return false;
+                    Thread.Sleep(25);
+                } while (deadline.Elapsed < TimeSpan.FromSeconds(2));
+
+                return false;
+            }
+        }
+
+        private uint? ReadActiveCount() =>
+            job.IsClosed ? null : RunnerIsolationHandle.ReadActiveProcessCount(job.DangerousGetHandle());
+
+        public void Dispose()
+        {
+            lock (_gate)
+            {
+                // Ordinary observer release must not stop a Job whose scheduler still holds it.
+                job.Dispose();
+                schedulerLifetime.Dispose();
+            }
+        }
+    }
+
+    private static string? AttachmentObjectName(string attachmentIdentity)
+    {
+        if (!Guid.TryParseExact(attachmentIdentity, "N", out var parsed) ||
+            parsed == Guid.Empty || parsed.ToString("N") != attachmentIdentity)
+            return null;
+
+        return $@"Global\JiMuYun-PhaseA-RunnerJob-{attachmentIdentity}";
+    }
+
+    private bool Attach(Process process, string? recoverableName)
     {
         ArgumentNullException.ThrowIfNull(process);
-        if (!OperatingSystem.IsWindows() || !Descriptor.JobObjectRequired) return;
-        // Each dispatch owns a private Job Object. A shared named object would
-        // make parallel independent Runner launches contend for the same job.
-        _job = CreateJobObject(nint.Zero, null);
-        if (_job == nint.Zero)
+        if (!OperatingSystem.IsWindows() || !Descriptor.JobObjectRequired) return false;
+        if (_job != nint.Zero) throw new InvalidOperationException("This Runner attachment already owns a Job Object.");
+
+        // A dispatch owns exactly one private object. Record the handle only after assignment succeeds.
+        var job = recoverableName is null ? CreateJobObject(nint.Zero, null) : CreateRecoverableJob(recoverableName);
+        if (job == nint.Zero)
             throw new InvalidOperationException($"runner process could not create a Job Object (win32={Marshal.GetLastWin32Error()})");
-        if (!ConfigureKillOnClose(_job))
-            throw new InvalidOperationException($"runner Job Object could not be configured (win32={Marshal.GetLastWin32Error()})");
-        if (!AssignProcessToJobObject(_job, process.Handle))
+
+        try
         {
+            if (!ConfigureKillOnClose(job))
+                throw new InvalidOperationException($"runner Job Object could not be configured (win32={Marshal.GetLastWin32Error()})");
+            var child = process.Handle;
+            if (AssignProcessToJobObject(job, child))
+            {
+                _job = job;
+                job = nint.Zero;
+                return true;
+            }
+
             var error = Marshal.GetLastWin32Error();
-            // A process launched by a host already inside a non-breakaway Job
-            // Object inherits that containment. In that case Windows rejects
-            // assignment to a second job with ERROR_ACCESS_DENIED; accepting
-            // the inherited containment preserves cleanup without weakening the
-            // isolation boundary. Any other attach failure remains fatal.
-            if (error != 5 || !IsProcessInJob(process.Handle, nint.Zero, out var isInJob) || !isInJob)
-                throw new InvalidOperationException($"runner process could not be attached to a Job Object (win32={error})");
-            CloseHandle(_job);
-            _job = nint.Zero;
+            // Existing inherited containment remains usable without assigning an identity to it.
+            if (IsProcessInJob(child, nint.Zero, out var isInJob) && AllowsInheritedContainment(error, isInJob))
+                return false;
+
+            throw new InvalidOperationException($"runner process could not be attached to a Job Object (win32={error})");
         }
+        finally
+        {
+            if (job != nint.Zero) CloseHandle(job);
+        }
+    }
+
+    private static bool AllowsInheritedContainment(int assignmentError, bool isInJob) =>
+        assignmentError == AccessDenied && isInJob;
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static nint CreateRecoverableJob(string name)
+    {
+        using var identity = WindowsIdentity.GetCurrent();
+        var owner = identity.User ?? throw new InvalidOperationException("The current Windows service identity has no SID.");
+        // Grant full control exclusively to the current trusted service identity. The child never inherits this handle.
+        if (!ConvertStringSecurityDescriptorToSecurityDescriptor($"D:P(A;;GA;;;{owner.Value})", 1, out var descriptor, out _))
+            throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not construct the private Runner Job security descriptor.");
+
+        try
+        {
+            var attributes = new SecurityAttributes
+            {
+                Length = Marshal.SizeOf<SecurityAttributes>(),
+                SecurityDescriptor = descriptor,
+                InheritHandle = 0,
+            };
+            var job = CreateJobObject(ref attributes, name);
+            var error = Marshal.GetLastWin32Error();
+            if (job == nint.Zero)
+                throw new Win32Exception(error, "Could not create a protected private Runner Job.");
+            if (error == AlreadyExists)
+            {
+                CloseHandle(job);
+                throw new InvalidOperationException("The private Runner Job identity is already in use.");
+            }
+            return job;
+        }
+        finally { LocalFree(descriptor); }
+    }
+
+    // ADR-0061: keep cleanup unverified until the private job is known to be empty.
+    internal bool HasVerifiedNoActiveProcesses()
+    {
+        if (_job == nint.Zero) return false;
+
+        var cleanupBudget = TimeSpan.FromSeconds(1);
+        var pollInterval = TimeSpan.FromMilliseconds(25);
+        var elapsed = Stopwatch.StartNew();
+        do
+        {
+            if (ReadActiveProcessCount(_job) is not { } active) return false;
+            if (active == 0) return true;
+
+            var remaining = cleanupBudget - elapsed.Elapsed;
+            if (remaining <= TimeSpan.Zero) return false;
+            Thread.Sleep(remaining < pollInterval ? remaining : pollInterval);
+        } while (elapsed.Elapsed < cleanupBudget);
+
+        return false;
+    }
+
+    private static uint? ReadActiveProcessCount(nint job)
+    {
+        return QueryInformationJobObject(job, BasicAccounting, out var accounting,
+            (uint)Marshal.SizeOf<JobObjectBasicAccountingInformation>(), nint.Zero)
+            ? accounting.ActiveProcesses
+            : null;
     }
 
     public void Dispose()
@@ -381,16 +596,67 @@ public sealed class RunnerIsolationHandle : IDisposable
         if (_job != nint.Zero) { CloseHandle(_job); _job = nint.Zero; }
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SecurityAttributes
+    {
+        public int Length;
+        public nint SecurityDescriptor;
+        public int InheritHandle;
+    }
+
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern nint CreateJobObject(nint attributes, string? name);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern nint CreateJobObject(ref SecurityAttributes attributes, string name);
+    [DllImport("kernel32.dll", EntryPoint = "GetCurrentProcess")]
+    private static extern nint GetCurrentProcessHandle();
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool DuplicateHandle(nint sourceProcess, SafeProcessHandle sourceHandle,
+        nint targetProcess, out SafeProcessHandle targetHandle, uint access, bool inheritHandle, uint options);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern uint WaitForSingleObject(SafeProcessHandle handle, uint milliseconds);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool IsProcessInJob(SafeProcessHandle process, SafeFileHandle job, out bool result);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool QueryInformationJobObject(SafeFileHandle job, int infoClass,
+        out JobObjectExtendedLimitInformation information, uint length, nint returnLength);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool TerminateJobObject(SafeFileHandle job, uint exitCode);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern nint OpenJobObject(uint desiredAccess, [MarshalAs(UnmanagedType.Bool)] bool inheritHandle, string name);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool ConvertStringSecurityDescriptorToSecurityDescriptor(string descriptor, uint revision, out nint securityDescriptor, out uint size);
+    [DllImport("kernel32.dll")] private static extern nint LocalFree(nint memory);
     [DllImport("kernel32.dll", SetLastError = true)] private static extern bool AssignProcessToJobObject(nint job, nint process);
     [DllImport("kernel32.dll", SetLastError = true)] private static extern bool IsProcessInJob(nint process, nint job, out bool result);
     [DllImport("kernel32.dll", SetLastError = true)] private static extern bool CloseHandle(nint handle);
     [DllImport("kernel32.dll", SetLastError = true)] private static extern bool SetInformationJobObject(nint job, int infoClass, ref JobObjectExtendedLimitInformation info, uint length);
 
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool QueryInformationJobObject(nint job, int infoClass,
+        out JobObjectBasicAccountingInformation information, uint length, nint returnLength);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct JobObjectBasicAccountingInformation
+    {
+        public long TotalUserTime;
+        public long TotalKernelTime;
+        public long ThisPeriodTotalUserTime;
+        public long ThisPeriodTotalKernelTime;
+        public uint TotalPageFaultCount;
+        public uint TotalProcesses;
+        public uint ActiveProcesses;
+        public uint TotalTerminatedProcesses;
+    }
+
     private static bool ConfigureKillOnClose(nint job)
     {
-        var info = new JobObjectExtendedLimitInformation { BasicLimitInformation = new JobObjectBasicLimitInformation { LimitFlags = 0x00002000 } };
-        return SetInformationJobObject(job, 9, ref info, (uint)Marshal.SizeOf<JobObjectExtendedLimitInformation>());
+        var info = new JobObjectExtendedLimitInformation { BasicLimitInformation = new JobObjectBasicLimitInformation { LimitFlags = KillOnJobClose } };
+        return SetInformationJobObject(job, ExtendedLimits, ref info, (uint)Marshal.SizeOf<JobObjectExtendedLimitInformation>());
     }
 
     [StructLayout(LayoutKind.Sequential)] private struct JobObjectBasicLimitInformation

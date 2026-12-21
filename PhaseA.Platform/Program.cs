@@ -18,6 +18,12 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
+if (args.Length > 0 && args[0] == RunnerJobCleanupObserver.ChildArgument)
+{
+    Environment.ExitCode = await RunnerJobCleanupObserver.RunChildAsync(args);
+    return;
+}
+
 if (args.Length >= 3 && string.Equals(args[0], "--independent-evidence-reader", StringComparison.Ordinal))
 {
     var result = IndependentEvidenceReader.Validate(args[1], args[2]);
@@ -45,6 +51,9 @@ if (args.Length >= 4 && string.Equals(args[0], "--independent-evidence-run", Str
 var builder = WebApplication.CreateBuilder(args);
 var options = PhaseAPlatformOptionsLoader.FromEnvironment();
 options.ValidateServiceIdentity();
+options.RequireSchedulerAnchorReadiness();
+Program.RetainSchedulerOwnership(options.AcquireSchedulerOwnership());
+SchedulerOwnedWork? schedulerWork = null;
 var metadataDirectory = Path.GetDirectoryName(options.MetadataDatabasePath);
 if (!string.IsNullOrWhiteSpace(metadataDirectory))
 {
@@ -65,9 +74,22 @@ HeavyRunnerQueueService CreateOwnedRunnerQueue(TimeSpan duration, int concurrenc
 
 if (options.ProductionRoleEnabled)
 {
-    await PhaseAMetadataStore.ValidateCompletedNodeBindingAsync(connectionString);
-    await SqliteMetadataSchema.InitializeSingleNodeTestAsync(connectionString, options);
+    try
+    {
+        await PhaseAMetadataStore.ValidateCompletedNodeBindingAsync(connectionString);
+    }
+    catch (InvalidOperationException blocked) when (blocked.Message == Program.PriorSchedulerCleanupUnverified)
+    {
+        await Program.RecoverVerifiedPriorSchedulerAsync(connectionString, options);
+    }
 }
+using var runnerJobObserver = options.ProductionRoleEnabled && OperatingSystem.IsWindows()
+    ? await RunnerJobCleanupObserver.StartAsync(
+        Environment.ProcessPath ?? throw new InvalidOperationException("The scheduler executable path is unavailable."),
+        CancellationToken.None)
+    : null;
+if (options.ProductionRoleEnabled)
+    await SqliteMetadataSchema.InitializeSingleNodeTestAsync(connectionString, options);
 else
     await SqliteMetadataSchema.InitializeAsync(connectionString);
 
@@ -80,6 +102,12 @@ builder.Services.AddSingleton<NodeProjectMetadata>(services =>
     (NodeProjectMetadata)services.GetRequiredService<PhaseAMetadataStore>());
 builder.Services.AddSingleton<NodeOperationGuard>(services =>
     (NodeOperationGuard)services.GetRequiredService<PhaseAMetadataStore>());
+builder.Services.AddSingleton<NodeAccountProjectionReader>(services =>
+{
+    var store = services.GetRequiredService<PhaseAMetadataStore>();
+    return new NodeAccountProjectionReader((context, cancellationToken) =>
+        store.GetCurrentNodeProjectionAsync(context, cancellationToken: cancellationToken));
+});
 builder.Services.AddSingleton(new ExtensionPolicyState());
 builder.Services.AddSingleton<LlmBindingService>();
 builder.Services.AddSingleton<NodeLlmBindingReader>(services =>
@@ -132,8 +160,12 @@ if (options.ProductionRoleEnabled)
     builder.Services.AddSingleton<ProjectCreationService>();
     builder.Services.AddSingleton<ProjectDraftImportService>();
     builder.Services.AddSingleton<ProjectInitializationService>();
-    builder.Services.AddHostedService<ProjectInitializationRecoveryService>();
-    builder.Services.AddSingleton<IHostedProcessRunner, HostedProcessRunner>();
+    builder.Services.AddSingleton<ProjectInitializationRecoveryService>();
+    builder.Services.AddHostedService<ProjectInitializationRecoveryService>(services =>
+        services.GetRequiredService<ProjectInitializationRecoveryService>());
+    builder.Services.AddSingleton<IHostedProcessRunner>(services => new HostedProcessRunner(
+        services.GetRequiredService<RunCancellationService>(), services.GetRequiredService<NodeProjectMetadata>(),
+        runnerJobObserver));
     builder.Services.AddSingleton<Chapter2BootstrapCommandBuilder>();
     builder.Services.AddSingleton<ProjectHealthArtifactIndexer>();
     builder.Services.AddSingleton<Chapter2BootstrapService>();
@@ -234,13 +266,22 @@ if (options.ProductionRoleEnabled)
 builder.Services.AddSingleton<BrowserUiRenderer>();
 
 var app = builder.Build();
+if (options.InstanceId is { } instanceId)
+    app.Logger.LogInformation("Configured service instance: {InstanceId}", instanceId);
 options.BindNodeLifetime(app.Lifetime);
+var applicationStopped = app.Lifetime.ApplicationStopped;
+var shutdownBudget = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<HostOptions>>().Value.ShutdownTimeout;
 app.Lifetime.ApplicationStopping.Register(() =>
 {
+    schedulerWork?.CloseAdmission();
     foreach (var queue in ownedRunnerQueues)
     {
         try { queue.CancelOwnedForHostShutdown(); }
-        catch (Exception) { app.Logger.LogError("Host-owned queue cancellation failed; running commitments remain owned."); }
+        catch (Exception)
+        {
+            schedulerWork?.MarkUnverified();
+            app.Logger.LogError("Host-owned queue cancellation failed; running commitments remain owned.");
+        }
     }
 });
 var metadataStore = app.Services.GetRequiredService<PhaseAMetadataStore>();
@@ -248,18 +289,36 @@ var adminAccountId = await metadataStore.EnsureSingleAdminAsync();
 if (options.ProductionRoleEnabled)
 {
     var interruptedRunCount = 0;
-    using (RequestContext.UseCurrent(await metadataStore.ResolveStartupMaintenanceContextAsync()))
-    {
-    var initializationService = app.Services.GetRequiredService<ProjectInitializationService>();
-    await initializationService.ReconcileInterruptedInitializationsAsync();
-    interruptedRunCount = await metadataStore.ReconcileInterruptedRunsAsync(
-        "Run was interrupted because the service restarted before completion.");
-    await metadataStore.ReconcileProjectBootstrapStatusAsync();
-    await initializationService.ReconcileStaleInitializationsAsync();
-    var workspaceMaintenance = app.Services.GetRequiredService<ProjectWorkspaceMaintenanceService>();
-    await workspaceMaintenance.EnsureAllWorkspacesSeededAsync();
-    }
-    _ = Task.Run(async () =>
+    // ADR-0061: the fixed owner and the committed dirty marker precede work admission.
+    schedulerWork = await Program.CompleteProductionStartupAsync(
+        async () =>
+        {
+            if (await metadataStore.ReadPersistedNodeBindingAsync() is not { CleanShutdown: false })
+                throw new InvalidOperationException("scheduler_dirty_binding_required");
+        },
+        () =>
+        {
+            _ = app.Services.GetRequiredService<NodeProjectMetadata>();
+            _ = app.Services.GetRequiredService<NodeOperationGuard>();
+            _ = app.Services.GetRequiredService<WorkspaceStorageService>();
+            _ = app.Services.GetRequiredService<RestoreService>();
+        },
+        async () =>
+        {
+            using var maintenance = RequestContext.UseCurrent(await metadataStore.ResolveStartupMaintenanceContextAsync());
+            app.Services.GetRequiredService<RestoreService>().ReconcileAtStartup();
+            var initializationService = app.Services.GetRequiredService<ProjectInitializationService>();
+            await initializationService.ReconcileInterruptedInitializationsAsync();
+            interruptedRunCount = await metadataStore.ReconcileInterruptedRunsAsync(
+                "Run was interrupted because the service restarted before completion.");
+            await metadataStore.ReconcileProjectBootstrapStatusAsync();
+            await initializationService.ReconcileStaleInitializationsAsync();
+            var workspaceMaintenance = app.Services.GetRequiredService<ProjectWorkspaceMaintenanceService>();
+            await workspaceMaintenance.EnsureAllWorkspacesSeededAsync();
+            await PhaseAMetadataStore.ValidateCompletedNodeBindingAsync(connectionString);
+        },
+        () => _ = app.Services.GetRequiredService<ProjectInitializationRecoveryService>());
+    _ = SchedulerOwnedWork.Run(async () =>
     {
         try
         {
@@ -288,6 +347,12 @@ if (options.ProductionRoleEnabled)
         app.Logger.LogWarning("Recovered {InterruptedRunCount} interrupted runs during startup.", interruptedRunCount);
     }
 }
+
+app.Use(async (context, next) =>
+{
+    using var request = schedulerWork?.ObserveRequest();
+    await next(context);
+});
 
 // Entry-only exposes existing central/control surfaces, never a default workbench.
 app.Use(async (context, next) =>
@@ -399,11 +464,13 @@ app.Use(async (context, next) =>
     }
 
     if ((!options.ProductionRoleEnabled && !IsEntryResponsibility(context.Request.Path)) ||
-        (!options.EntryRoleEnabled && context.Request.Path.StartsWithSegments("/api/admin/users")))
+        (!options.EntryRoleEnabled &&
+         (context.Request.Path.StartsWithSegments("/api/admin/users") ||
+          context.Request.Path == "/api/admin/node-binding")))
     {
         context.Response.StatusCode = StatusCodes.Status403Forbidden;
         await context.Response.WriteAsJsonAsync(new { error = "role_disabled", code = "role_disabled",
-            message = "This service role does not expose this operation.", requestId = context.TraceIdentifier });
+            message = "This service role does not expose this operation.", details = new { operation = "evaluate_service_role" }, requestId = context.TraceIdentifier });
         return;
     }
 
@@ -481,18 +548,28 @@ app.MapGet("/api/project-creation-failures/latest", async (
     return failure is null ? Results.NotFound(new { error = "project_creation_failure_not_found" }) : Results.Ok(failure);
 });
 
-app.MapGet("/api/session", async (HttpContext context, CancellationToken cancellationToken) =>
+app.MapGet("/api/session", async (HttpContext context,
+    [FromServices] NodeAccountProjectionReader projectionReader, CancellationToken cancellationToken) =>
 {
-    var projection = await metadataStore.GetCurrentNodeProjectionAsync(CurrentRequestContext(context), cancellationToken: cancellationToken);
+    var projection = await projectionReader.GetCurrentNodeProjectionAsync(CurrentRequestContext(context), cancellationToken);
     if (projection is null)
         return Results.Json(new { error = "node_binding_unavailable", code = "node_binding_unavailable",
-            message = "The current account has no valid local node binding.", requestId = context.TraceIdentifier }, statusCode: 409);
+            message = "The current account has no valid local node binding.", details = new { operation = "read_current_session" }, requestId = context.TraceIdentifier }, statusCode: 409);
     return Results.Ok(new
     {
         authenticated = true,
         accountId = CurrentIdentity(context).AccountId,
         username = CurrentIdentity(context).Username,
         role = CurrentIdentity(context).Role,
+        endpointPurposes = options.EndpointPurposes is { } purposes
+            ? new
+            {
+                loginEndpoint = purposes.LoginEndpoint.AbsoluteUri,
+                workbenchEndpoint = purposes.WorkbenchEndpoint.AbsoluteUri,
+                activeContentOrigin = purposes.ActiveContentOrigin.AbsoluteUri,
+                activeContentReceivesPlatformSession = false,
+            }
+            : null,
         ownership = new
         {
             nodeId = options.NodeId,
@@ -510,6 +587,23 @@ app.MapGet("/api/account/active-run", async (
     CancellationToken cancellationToken) =>
 {
     return Results.Ok(await readback.GetActiveRunAsync(CurrentAccountId(context), cancellationToken));
+});
+
+// ADR-0061: read the persisted physical-node singleton through the admin control boundary.
+app.MapGet("/api/admin/node-binding", async (
+    HttpContext context,
+    PhaseAMetadataStore store,
+    CancellationToken cancellationToken) =>
+{
+    if (RejectNonAdministrator(context) is not null)
+        return Results.Json(new { error = "admin_required", code = "admin_required",
+            message = "Administrator access is required.", requestId = context.TraceIdentifier },
+            statusCode: StatusCodes.Status403Forbidden);
+
+    var binding = await store.ReadPersistedNodeBindingAsync(cancellationToken);
+    return binding is { } current
+        ? Results.Ok(new { nodeId = current.NodeId, bindingVersion = current.Version, initializationScope = current.Scope })
+        : BindingUnavailable(context, StatusCodes.Status404NotFound);
 });
 
 app.MapGet("/api/admin/extension-policy", (
@@ -568,6 +662,8 @@ static async Task<IResult> HandleDurableWorkspaceOperationAsync(
         return Results.NotFound(new { error = "project_not_found" });
     }
 
+    var requestContext = CurrentRequestContext(context);
+    store.DemandCurrentNodeOperation(project.AccountId, project.ProjectId, requestContext, write: true);
     var operationType = ResolveDurableWorkspaceOperationType(context.Request.Path);
     var runType = $"{operationType}:{request.OperationKey.Trim()}";
     var run = await store.GetOrCreateProjectOperationRunAsync(project.ProjectId, project.WorkspaceId, runType, cancellationToken);
@@ -576,8 +672,7 @@ static async Task<IResult> HandleDurableWorkspaceOperationAsync(
         // The HTTP request only admits durable work.  The queue owns execution;
         // awaiting it here makes a client disconnect indistinguishable from a
         // failed operation and can exhaust the request timeout before work runs.
-        var requestContext = CurrentRequestContext(context);
-        _ = Task.Run(async () =>
+        _ = SchedulerOwnedWork.Run(async () =>
         {
             try
             {
@@ -669,7 +764,12 @@ static async Task<IResult> HandleDurableWorkspaceOperationAsync(
                         if (operationType == "workspace-acl-repair")
                         {
                             await store.UpdateRunProgressAsync(run.RunId, "workspace", "acl-repair", "acl-repair-started", token);
-                            if (!RunnerIsolationPolicy.TryGetWorkspaceDescriptor(project.WorkspaceRootPath, out var descriptor))
+                            var root = await store.ReadCurrentLocalWorkspaceRootAsync(
+                                requestContext, project.AccountId, project.ProjectId, run.WorkspaceId, token);
+                            if (!RunnerIsolationPolicy.TryGetWorkspaceDescriptor(root, out var descriptor) ||
+                                descriptor.AccountId != project.AccountId ||
+                                descriptor.ProjectId != project.ProjectId ||
+                                !WorkspacePathPolicy.IsUnderRoot(descriptor.WorkspaceRoot, root))
                             {
                                 throw new UnauthorizedAccessException("workspace isolation registration is unavailable");
                             }
@@ -2016,7 +2116,7 @@ app.MapPost("/api/projects/{projectId}/packages/{fileName}/web-preview", async (
         }, statusCode: statusCode);
     }
 
-    _ = Task.Run(async () =>
+    _ = SchedulerOwnedWork.Run(async () =>
     {
         try
         {
@@ -2400,6 +2500,10 @@ app.MapPost("/api/admin/users", async (
             cancellationToken);
         return Results.Ok(result);
     }
+    catch (InvalidOperationException ex) when (ex.Message == "node_binding_unavailable")
+    {
+        return BindingUnavailable(context, StatusCodes.Status503ServiceUnavailable);
+    }
     catch (InvalidOperationException ex) when (ex.Message == "account_admission_closed")
     {
         return Results.Json(new { error = "account_admission_closed", code = "account_admission_closed",
@@ -2724,7 +2828,7 @@ app.MapGet("/api/projects/{projectId}/workflow-route", async (
     {
         return CancelledRunResult();
     }
-    catch (Exception ex)
+    catch (Exception ex) when (ex is not UnauthorizedAccessException)
     {
         loggerFactory.CreateLogger("PhaseA.ProjectWorkflowRoute")
             .LogError(ex, "Unhandled project workflow route failure for {ProjectId}", projectId);
@@ -3376,7 +3480,7 @@ app.MapPost("/api/projects", async (
         initialization.StartChapter2Bootstrap(result.ProjectId!);
         return Results.Ok(result);
     }
-    catch (Exception ex)
+    catch (Exception ex) when (ex is not UnauthorizedAccessException)
     {
         loggerFactory.CreateLogger("PhaseA.ProjectCreation")
             .LogError(ex, "Unhandled project creation request failure.");
@@ -3792,12 +3896,39 @@ app.MapPost("/api/projects/{projectId}/prototype-scene", async (
     }
 });
 
-app.Run(options.AppBindUrl);
+await app.RunAsync(options.AppBindUrl);
+
+if (schedulerWork is not null && applicationStopped.IsCancellationRequested)
+{
+    var stopped = await schedulerWork.WaitForVerifiedDrainAsync(shutdownBudget)
+        && ownedRunnerQueues.All(queue => queue.HostShutdownDrained);
+    var remaining = schedulerWork.RemainingShutdownBudget(shutdownBudget);
+    if (stopped && remaining != TimeSpan.Zero)
+    {
+        using var verificationDeadline = new CancellationTokenSource(remaining);
+        try
+        {
+            stopped = await metadataStore.TryMarkSchedulerCleanAsync(schedulerWork, verificationDeadline.Token);
+        }
+        catch (Exception error) when (error is OperationCanceledException or SqliteException)
+        {
+            stopped = false;
+        }
+    }
+    else
+    {
+        stopped = false;
+    }
+
+    if (!stopped)
+        Console.Error.WriteLine("Scheduler shutdown was not verified; the previous durable marker remains dirty.");
+}
 
 static bool IsEntryResponsibility(PathString path)
 {
     return path == "/healthz" || path == "/favicon.ico" || path == "/api/session" ||
         path.StartsWithSegments("/api/admin/users") ||
+        path == "/api/admin/node-binding" ||
         path == "/api/admin/extension-policy" ||
         path == "/api/admin/aicodemirror-key-pool";
 }
@@ -3879,6 +4010,11 @@ static string ResolveDurableWorkspaceOperationType(PathString requestPath)
         _ => throw new InvalidOperationException("Unknown durable workspace operation."),
     };
 }
+
+// ADR-0061 AD15: keep legacy error identifiers and expose no node or account details.
+static IResult BindingUnavailable(HttpContext context, int status) =>
+    Results.Json(new { error = "node_binding_unavailable", code = "node_binding_unavailable",
+        message = "The node binding is unavailable.", requestId = context.TraceIdentifier }, statusCode: status);
 
 static IResult AdminForbidden()
 {
@@ -4256,4 +4392,103 @@ public sealed class ExtensionPolicyState
 public partial class Program
 {
     internal static readonly SemaphoreSlim RequestFailureDiagnosticGate = new(1, 1);
+
+    internal const string PriorSchedulerCleanupUnverified = "scheduler_previous_cleanup_unverified";
+
+    private static FileStream? _schedulerOwnership;
+
+    internal static async Task RecoverVerifiedPriorSchedulerAsync(string connectionString, PhaseAPlatformOptions options,
+        Func<string, uint?>? readActiveProcesses = null, CancellationToken cancellationToken = default)
+    {
+        if (!options.ProductionRoleEnabled || Volatile.Read(ref _schedulerOwnership) is not { CanWrite: true } ||
+            SchedulerOwnedWork.HasProductionHost)
+            throw new InvalidOperationException(PriorSchedulerCleanupUnverified);
+
+        try
+        {
+            await PhaseAMetadataStore.ValidateCompletedNodeBindingAsync(connectionString, cancellationToken);
+            return;
+        }
+        catch (InvalidOperationException blocked) when (blocked.Message == PriorSchedulerCleanupUnverified)
+        {
+            var store = new PhaseAMetadataStore(connectionString, options);
+            var verified = await ReadPriorSchedulerCleanupAsync(store, readActiveProcesses, cancellationToken);
+            if (verified is not { Count: > 0 }) throw;
+
+            int recovered;
+            try
+            {
+                using var maintenance = RequestContext.UseCurrent(
+                    await store.ResolveStartupMaintenanceContextAsync(cancellationToken));
+                recovered = await store.ReconcileVerifiedStartupRunnerCleanupAsync(
+                    verified, "Run was interrupted because the service restarted before completion.", cancellationToken);
+            }
+            catch (UnauthorizedAccessException unauthorized)
+            {
+                throw new InvalidOperationException(PriorSchedulerCleanupUnverified, unauthorized);
+            }
+
+            if (recovered != verified.Count) throw;
+            await PhaseAMetadataStore.ValidateCompletedNodeBindingAsync(connectionString, cancellationToken);
+        }
+    }
+
+    private static async Task<IReadOnlyList<StartupRunnerCleanupBinding>?> ReadPriorSchedulerCleanupAsync(
+        PhaseAMetadataStore store, Func<string, uint?>? readActiveProcesses, CancellationToken cancellationToken)
+    {
+        if (readActiveProcesses is not null || !OperatingSystem.IsWindows())
+            return await store.ReadVerifiedStartupRunnerCleanupAsync(readActiveProcesses, cancellationToken);
+
+        // The original observer may still be stopping an exact native Job as this successor takes ownership.
+        // Retry only a positively identified live Job. Missing or inaccessible accounting remains pending.
+        var elapsed = System.Diagnostics.Stopwatch.StartNew();
+        while (true)
+        {
+            var observedLive = false;
+            var bindings = await store.ReadVerifiedStartupRunnerCleanupAsync(identity =>
+            {
+                var active = RunnerIsolationHandle.ReadOwnedJobActiveProcessCount(identity);
+                observedLive |= active is > 0;
+                return active;
+            }, cancellationToken);
+            if (bindings is not null || !observedLive || elapsed.Elapsed >= TimeSpan.FromSeconds(3))
+                return bindings;
+            await Task.Delay(TimeSpan.FromMilliseconds(50), cancellationToken);
+        }
+    }
+
+    internal static async Task<SchedulerOwnedWork> CompleteProductionStartupAsync(
+        Func<Task> rereadBinding, Action initializeFacades, Func<Task> verifyCleanup, Action composeEnabledConsumers)
+    {
+        await rereadBinding();
+        initializeFacades();
+        await verifyCleanup();
+        composeEnabledConsumers();
+        return SchedulerOwnedWork.BindProductionHost();
+    }
+
+    // Keep exclusive ownership for the lifetime of the host process.
+    internal static void RetainSchedulerOwnership(FileStream? handle)
+    {
+        if (handle is null || Interlocked.CompareExchange(ref _schedulerOwnership, handle, null) is null)
+            return;
+
+        handle.Dispose();
+        throw new InvalidOperationException("Scheduler ownership is already retained in this process.");
+    }
+}
+
+public sealed class NodeAccountProjectionReader
+{
+    private readonly Func<RequestContext, CancellationToken, Task<NodeAccountProjection?>> _getCurrentProjection;
+
+    internal NodeAccountProjectionReader(
+        Func<RequestContext, CancellationToken, Task<NodeAccountProjection?>> getCurrentProjection)
+    {
+        _getCurrentProjection = getCurrentProjection;
+    }
+
+    public Task<NodeAccountProjection?> GetCurrentNodeProjectionAsync(
+        RequestContext context, CancellationToken cancellationToken) =>
+        _getCurrentProjection(context, cancellationToken);
 }

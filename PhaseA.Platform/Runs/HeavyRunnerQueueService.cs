@@ -38,9 +38,21 @@ public sealed class HeavyRunnerQueueService
         if (errors is not null) throw new AggregateException("queue_shutdown_cancellation_failed", errors);
     }
 
+    internal bool HostShutdownDrained
+    {
+        get
+        {
+            lock (_gate)
+                return _hostShutdown && _running.Count == 0 && _waiting.Count == 0;
+        }
+    }
+
+    // ADR-0061 AD20: the shared stop signal closes every queue before per-queue cancellation.
+    private bool AdmissionClosed => _hostShutdown || SchedulerOwnedWork.IsHostAdmissionClosed;
+
     private void DemandOpenLocked()
     {
-        if (_hostShutdown) throw new UnauthorizedAccessException("production_admission_closed");
+        if (AdmissionClosed) throw new UnauthorizedAccessException("production_admission_closed");
     }
 
     public HeavyRunnerQueueService()
@@ -341,6 +353,8 @@ public sealed class HeavyRunnerQueueService
     {
         lock (_gate)
         {
+            if (RunCancellationService.HasCleanupHold(item.RunId))
+                return;
             _running.Remove(item);
 
             TryStartNextLocked();
@@ -373,8 +387,7 @@ public sealed class HeavyRunnerQueueService
 
     private void TryStartNextLocked()
     {
-        if (_hostShutdown) return;
-        while (_running.Count < _maxConcurrentRuns)
+        while (!AdmissionClosed && _running.Count < _maxConcurrentRuns)
         {
             var next = DequeueNextEligibleLocked();
             if (next is null)
@@ -491,3 +504,180 @@ public sealed record HeavyRunnerQueueItemReadback(
     string EnqueuedUtc);
 
 public sealed record HeavyRunnerStartContext(int QueuePositionAtStart);
+
+/* ADR-0061 AD18: prove owned host work has stopped before committing a clean shutdown. */
+internal sealed class SchedulerOwnedWork
+{
+    private static SchedulerOwnedWork? _host;
+    private readonly object _gate = new();
+    private readonly TaskCompletionSource<bool> _drained = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private int _active;
+    private long _closedAt;
+    private bool _unverified;
+
+    internal static SchedulerOwnedWork BindProductionHost()
+    {
+        var tracker = new SchedulerOwnedWork();
+        if (Interlocked.CompareExchange(ref _host, tracker, null) is not null)
+            throw new InvalidOperationException("The scheduler work owner is already bound.");
+        return tracker;
+    }
+
+    internal static bool HasProductionHost => Volatile.Read(ref _host) is not null;
+
+    internal static bool IsHostAdmissionClosed => Volatile.Read(ref _host)?.AdmissionClosed ?? false;
+
+    private bool AdmissionClosed
+    {
+        get
+        {
+            lock (_gate)
+                return _closedAt != 0;
+        }
+    }
+
+    internal static IDisposable? BeginCurrent() => Volatile.Read(ref _host)?.Begin();
+
+    internal static void MarkCurrentUnverified() => Volatile.Read(ref _host)?.MarkUnverified();
+
+    internal static Task Run(Func<Task> work, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+        var tracker = Volatile.Read(ref _host);
+        if (tracker is null)
+            return Task.Run(work, cancellationToken);
+
+        var lease = tracker.Begin();
+        try
+        {
+            return Task.Run(async () =>
+            {
+                using (lease)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    try
+                    {
+                        await work();
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        throw;
+                    }
+                    catch
+                    {
+                        tracker.MarkUnverified();
+                        throw;
+                    }
+                }
+            });
+        }
+        catch
+        {
+            lease.Dispose();
+            throw;
+        }
+    }
+
+    internal IDisposable Begin()
+    {
+        lock (_gate)
+        {
+            if (_closedAt != 0)
+                throw new OperationCanceledException("The scheduler has closed work admission.");
+            return AddLease();
+        }
+    }
+
+    internal IDisposable? ObserveRequest()
+    {
+        lock (_gate)
+        {
+            if (_closedAt == 0)
+                return AddLease();
+
+            // Let existing shutdown policy handle the late request. Its overlap
+            // prevents this stop from claiming verified completion.
+            _unverified = true;
+            return null;
+        }
+    }
+
+    internal void CloseAdmission()
+    {
+        lock (_gate)
+        {
+            if (_closedAt == 0)
+                _closedAt = System.Diagnostics.Stopwatch.GetTimestamp();
+            SignalIfDrained();
+        }
+    }
+
+    internal void MarkUnverified()
+    {
+        lock (_gate)
+            _unverified = true;
+    }
+
+    internal bool IsVerifiedComplete
+    {
+        get
+        {
+            lock (_gate)
+                return _closedAt != 0 && _active == 0 && !_unverified;
+        }
+    }
+
+    internal TimeSpan RemainingShutdownBudget(TimeSpan budget)
+    {
+        lock (_gate)
+        {
+            if (_closedAt == 0)
+                return TimeSpan.Zero;
+            if (budget == Timeout.InfiniteTimeSpan)
+                return budget;
+            var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(_closedAt);
+            return elapsed < budget ? budget - elapsed : TimeSpan.Zero;
+        }
+    }
+
+    internal async Task<bool> WaitForVerifiedDrainAsync(TimeSpan budget)
+    {
+        try
+        {
+            await _drained.Task.WaitAsync(RemainingShutdownBudget(budget));
+        }
+        catch (TimeoutException)
+        {
+            return false;
+        }
+        return IsVerifiedComplete;
+    }
+
+    private IDisposable AddLease()
+    {
+        _active++;
+        return new Lease(Finish);
+    }
+
+    private void Finish()
+    {
+        lock (_gate)
+        {
+            _active--;
+            SignalIfDrained();
+        }
+    }
+
+    private void SignalIfDrained()
+    {
+        if (_closedAt != 0 && _active == 0)
+            _drained.TrySetResult(true);
+    }
+
+    private sealed class Lease(Action finish) : IDisposable
+    {
+        private Action? _finish = finish;
+
+        public void Dispose() => Interlocked.Exchange(ref _finish, null)?.Invoke();
+    }
+}

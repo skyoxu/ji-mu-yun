@@ -1180,7 +1180,7 @@ public sealed class GameDesignDocumentService
             return new GameDesignOutlineCompleteAllResult(project.ProjectId, "project_busy", pendingSections.Length, 0, [], "\u9879\u76ee\u6709\u540e\u53f0\u4efb\u52a1\u6b63\u5728\u6267\u884c\u3002", runId);
         }
 
-        _ = Task.Run(async () =>
+        _ = SchedulerOwnedWork.Run(async () =>
         {
             try
             {

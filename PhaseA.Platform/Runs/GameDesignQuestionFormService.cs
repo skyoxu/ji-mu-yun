@@ -162,7 +162,7 @@ public sealed class GameDesignQuestionFormService
         if (TryReadCache(cacheKey, out var cached))
         {
             var reuseCachedSchema = !string.Equals(cached!.Source, "agent", StringComparison.Ordinal) ||
-                await ShouldReuseCachedSchemaAsync(project, model, cached, accountId, cancellationToken);
+                await ShouldReuseCachedSchemaAsync(project, cacheKey, model, cached, accountId, cancellationToken);
             await RequireCurrentCacheSourceAsync(project.ProjectId, cacheKey, cancellationToken);
             if (reuseCachedSchema)
             {
@@ -305,6 +305,9 @@ public sealed class GameDesignQuestionFormService
         await using var lease = concurrency.Lease;
         using var timeout = new CancellationTokenSource(_schemaGenerationTimeout);
         using var linkedCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
+        project = await RequireCurrentCacheSourceAsync(project.ProjectId, cacheKey, linkedCancellation.Token);
+        // ADR-0061: a replacement may have waited for a prior generation to close.
+        _metadataStore.DemandCurrent(accountId, project.ProjectId, write: true);
         var prompt = BuildPrompt(project);
         HostedContextEnvelope? envelope;
         try
@@ -327,6 +330,7 @@ public sealed class GameDesignQuestionFormService
             return await CacheAsync(cacheKey, Fallback(project, "context_manifest_issue_failed"), FallbackSchemaCacheTtl);
         }
 
+        _metadataStore.DemandCurrent(accountId, project.ProjectId, write: true);
         LlmRouteResult completion;
         try
         {
@@ -384,11 +388,14 @@ public sealed class GameDesignQuestionFormService
 
     private async Task<bool> ShouldReuseCachedSchemaAsync(
         ProjectSnapshot project,
+        string cacheKey,
         string model,
         GameDesignQuestionFormResult cached,
         string accountId,
         CancellationToken cancellationToken)
     {
+        project = await RequireCurrentCacheSourceAsync(project.ProjectId, cacheKey, cancellationToken);
+        _metadataStore.DemandCurrent(accountId, project.ProjectId, write: true);
         var cacheDecisionPrompt = BuildCacheDecisionPrompt(project, cached);
         HostedContextEnvelope? envelope;
         try
@@ -411,6 +418,7 @@ public sealed class GameDesignQuestionFormService
             return true;
         }
 
+        _metadataStore.DemandCurrent(accountId, project.ProjectId, write: true);
         try
         {
             var completion = await _llmRouteEngine.CompleteAsync(
@@ -791,12 +799,13 @@ public sealed class GameDesignQuestionFormService
     }
 
     // ADR-0061 AD19: cached or pending schemas do not retain prior caller authority.
-    private async Task RequireCurrentCacheSourceAsync(string projectId, string expectedKey, CancellationToken cancellationToken)
+    private async Task<ProjectSnapshot> RequireCurrentCacheSourceAsync(string projectId, string expectedKey, CancellationToken cancellationToken)
     {
         var current = await _metadataStore.GetProjectSnapshotAsync(projectId, cancellationToken)
             ?? throw new UnauthorizedAccessException("current_project_required");
         if (!string.Equals(CacheKey(current), expectedKey, StringComparison.Ordinal))
             throw new UnauthorizedAccessException("current_schema_source_required");
+        return current;
     }
 
     private async Task<GameDesignQuestionFormResult> CacheAsync(

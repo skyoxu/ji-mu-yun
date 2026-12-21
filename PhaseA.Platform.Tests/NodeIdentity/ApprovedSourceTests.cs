@@ -30,6 +30,617 @@ public sealed class ApprovedSourceTests(ITestOutputHelper output)
     public async Task SharedQueryCacheUsesAllKeysAndBoundedHostOwnership() =>
         output.WriteLine("S206_APPROVED_SOURCE:"+JsonSerializer.Serialize(await ObserveAsync("cache")));
 
+    [Fact]
+    public async Task OrdinaryCacheHitPreservesQueueAndProjectPolicy()
+    {
+        const string projectId = "s64-cache-project";
+        var fixture = await S206QueueFixture.CreateAsync(projectId, administrator: true);
+        using var current = S206TestSupport.EnterCurrentContext(fixture.Context);
+        var project = await fixture.Store.GetProjectSnapshotAsync(projectId)
+            ?? throw new InvalidOperationException("Owned cache project fixture unavailable.");
+        var repository = S206TestSupport.CreateOwnedFixtureRoot("s64-approved-repository-");
+        var guides = Path.Combine(repository, "docs", "game-type-guides");
+        Directory.CreateDirectory(Path.Combine(guides, "versions", "one"));
+        const string content = "Alpha approved source for the cache control.";
+        await File.WriteAllTextAsync(Path.Combine(guides, "versions", "one", "rpg.md"), content, new UTF8Encoding(false));
+        await PublishCatalogAsync(Path.Combine(guides, "game-types.csv"), "versions/one/rpg.md", "Approved cache control");
+        var options = S206TestSupport.OwnedNodeOptions(new()
+        {
+            ["PHASEA_REPOSITORY_ROOT"] = repository,
+            ["HOSTED_WORKSPACE_ROOT"] = project.WorkspaceRootPath,
+        });
+        NodeProjectMetadata node = fixture.Store;
+        var reader = new NodeApprovedSourceReader(node, repository, project.WorkspaceRootPath,
+            () => new PhaseA.Platform.Prototypes.GameTypeGuideCatalog(options));
+        var queue = new PhaseA.Platform.Runs.HeavyRunnerQueueService(TimeSpan.FromSeconds(1),
+            options.MaxConcurrentOtherRuns, node);
+        var run = await fixture.Store.CreateRunAsync(projectId, project.WorkspaceId, "s64-owned-cache-control");
+        if (!await fixture.Store.TryAcquireRunnerLockAsync(projectId, run))
+            throw new InvalidOperationException("Known owned lock control was unavailable.");
+        try
+        {
+            await using var lease = await queue.EnterAsync(run, fixture.AccountId, projectId, "s64-owned-cache-control");
+            async Task<object> Observe()
+            {
+                var queueState = queue.GetReadback(fixture.AccountId, includeAll: false);
+                await using var competing = queue.TryEnter("s64-competing", fixture.AccountId, projectId, "s64-owned-cache-control");
+                return new
+                {
+                    currentRevision = node.DemandCurrent(fixture.AccountId, projectId),
+                    lockHeld = await fixture.Store.HasRunnerLockAsync(projectId),
+                    competingWorkBlocked = competing is null,
+                    queueState.Running, queueState.QueuedCount, queueOwner = queueState.Current?.RunId,
+                    queueBudget = options.MaxConcurrentOtherRuns,
+                    gameCreationBudget = options.MaxConcurrentPrototypeCreations,
+                    projectCreationBudget = options.MaxConcurrentProjectCreations,
+                };
+            }
+
+            var reference = await reader.ResolveAsync(fixture.AccountId, projectId, "rpg");
+            var before = await Observe();
+            var miss = await reader.QueryAsync(fixture.AccountId, projectId, reference, "Alpha", "contains-ordinal-v1");
+            var hit = await reader.QueryAsync(fixture.AccountId, projectId, reference, "Alpha", "contains-ordinal-v1");
+            var after = await Observe();
+            output.WriteLine("S206_S64_CACHE_POLICY:" + JsonSerializer.Serialize(new { before, miss, hit, after, run }));
+        }
+        finally
+        {
+            await fixture.Store.ReleaseRunnerLockAsync(projectId, run);
+        }
+    }
+
+    [Fact]
+    public Task OrdinaryProjectAndSnapshotEligibilityObservations() => ObserveOwnerEligibilityAsync(includeInventory: false);
+
+    [Fact]
+    public Task OrdinaryPrivateInventoryEntitlements() => ObserveOwnerEligibilityAsync(includeInventory: true);
+
+    private async Task ObserveOwnerEligibilityAsync(bool includeInventory, bool includeApprovedSourceMatrix = false, bool includeGeneration = false)
+    {
+        var root = S206TestSupport.CreateOwnedFixtureRoot("s17-");
+        Directory.CreateDirectory(root);
+        var options = S206TestSupport.OwnedNodeOptions(new()
+        {
+            ["PHASEA_REPOSITORY_ROOT"] = Path.Combine(root, "source"),
+            ["HOSTED_WORKSPACE_ROOT"] = Path.Combine(root, "workspaces"),
+        });
+        var connection = new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
+        {
+            DataSource = Path.Combine(root, "metadata.sqlite3"),
+            Pooling = false,
+        }.ToString();
+        await SqliteMetadataSchema.InitializeSingleNodeTestAsync(connection, options);
+        var store = new PhaseAMetadataStore(connection, options);
+        NodeProjectMetadata node = store;
+        var owners = new List<(string Label, RequestContext Context, ProjectSnapshot Project, string Snapshot, string Payload)>();
+        foreach (var label in new[] { "a", "b" })
+        {
+            var account = await store.CreateUserAccountAsync("s17-fixture-" + label, 2);
+            var context = await S206TestSupport.FixtureContextAsync(store, PhaseAAuth.HashTokenForStorage(account.Token));
+            using var current = S206TestSupport.EnterCurrentContext(context);
+            var projectId = "s17" + label;
+            var layout = PhaseA.Platform.Workspaces.WorkspaceLayoutBuilder.Build(options.HostedWorkspaceRoot, context.AccountId, projectId);
+            Directory.CreateDirectory(layout.RepoPath);
+            var result = await node.CreateProjectAsync(new(projectId, context.AccountId, "Local " + label, "Local " + label,
+                "manual", "default", false, [], layout.RootPath, layout.RepoPath, layout.RuntimePath, layout.MetaPath));
+            Assert.True(result.Succeeded);
+            var project = await node.GetProjectSnapshotAsync(projectId)
+                ?? throw new InvalidOperationException("Own project positive control missing.");
+            var payload = "Private fixture material for " + label;
+            await File.WriteAllTextAsync(Path.Combine(project.RepoPath, "owned.txt"), payload, new UTF8Encoding(false));
+            var snapshot = "s17-snapshot-" + label;
+            store.CreateWorkspaceStorageService().CreateSnapshot(context, project.RepoPath, snapshot,
+                project.WorkspaceId, project.ProjectId, "s17", new HashSet<string>());
+            owners.Add((label, context, project, snapshot, payload));
+        }
+
+        var guides = Path.Combine(options.RepositoryRoot, "docs", "game-type-guides");
+        var source = Path.Combine(guides, "versions", "one", "rpg.md");
+        Directory.CreateDirectory(Path.GetDirectoryName(source)!);
+        const string shared = "Approved read-only version for two ordinary owners.";
+        await File.WriteAllTextAsync(source, shared, new UTF8Encoding(false));
+        await PublishCatalogAsync(Path.Combine(guides, "game-types.csv"), "versions/one/rpg.md", "S17 approved control");
+        var approved = new NodeApprovedSourceReader(node, options.RepositoryRoot, options.HostedWorkspaceRoot,
+            () => new PhaseA.Platform.Prototypes.GameTypeGuideCatalog(options));
+        var snapshotEligibility = new PhaseA.Platform.Workspaces.CentralWorkspaceStorageBackend(connection);
+        var decisions = new List<object>();
+        var reads = new List<object>();
+        foreach (var actor in owners)
+        {
+            using var current = S206TestSupport.EnterCurrentContext(actor.Context);
+            var reference = await approved.ResolveAsync(actor.Context.AccountId, actor.Project.ProjectId, "rpg");
+            var read = await approved.ReadAsync(actor.Context.AccountId, actor.Project.ProjectId, reference);
+            reads.Add(new { actor = actor.Label, read });
+            var storage = store.CreateWorkspaceStorageService();
+            foreach (var resource in owners)
+            {
+                // These are the ordinary metadata membership decisions. Only a matching
+                // owner goes on to the public storage read and materializes a payload.
+                var projectEligible = await store.ProjectBelongsToAccountAsync(actor.Context.AccountId, resource.Project.ProjectId);
+                var snapshotEligible = snapshotEligibility.ListSnapshots(actor.Context.AccountId, resource.Project.ProjectId)
+                    .Any(item => item.Manifest.SnapshotId == resource.Snapshot);
+                string? readPayload = null;
+                if (projectEligible && snapshotEligible)
+                {
+                    var eligible = storage.ListSnapshots(actor.Context.AccountId, resource.Project.ProjectId)
+                        .Single(item => item.Manifest.SnapshotId == resource.Snapshot);
+                    readPayload = Encoding.UTF8.GetString(eligible.Manifest.ReadProtectedContent()["owned.txt"]);
+                }
+                decisions.Add(new { actor = actor.Label, resource = resource.Label, projectEligible, snapshotEligible, readPayload });
+            }
+        }
+        var inventories = new List<object>();
+        object? generations = null;
+        if (includeInventory)
+        {
+            var offline = new NoExternalInventoryCalls();
+            var queue = new PhaseA.Platform.Runs.HeavyRunnerQueueService(null,
+                PhaseA.Platform.Runs.HeavyRunnerQueueService.DefaultMaxConcurrentOtherRuns, node);
+            var inventory = new ProjectAssetInventoryService(node, options, offline, offline, heavyRunnerQueue: queue);
+            foreach (var owner in owners)
+            {
+                using var current = S206TestSupport.EnterCurrentContext(owner.Context);
+                var id = owner.Project.ProjectId;
+                var session = await store.CreateProjectIterationSessionAsync(owner.Context.AccountId, id,
+                    "local", "local", "local", [new ProjectIterationGoalCreateCommand(1, "final", "final", null)]);
+                var details = await store.GetLatestProjectIterationSessionAsync(id);
+                Assert.NotNull(details);
+                var goal = Assert.Single(details.Goals);
+                var completedAt = DateTimeOffset.UtcNow.ToString("O");
+                await store.UpdateProjectIterationGoalStatusAsync(goal.GoalId, "succeeded", "done", completedAt);
+                await store.UpdateProjectIterationSessionStatusAsync(session.SessionId, "completed", 1, "done", null, completedAt);
+
+                // With no generation candidates the real producer writes its ordinary cache locally.
+                var refreshed = await inventory.GetInventoryAsync(owner.Context.AccountId, id, includeLlmJudgement: true, forceRefresh: true);
+                var cachePath = Path.Combine(owner.Project.RepoPath, "_phasea", "asset-inventory-cache.json");
+                var beforeRead = Hash(await File.ReadAllBytesAsync(cachePath));
+                var read = await inventory.GetInventoryAsync(owner.Context.AccountId, id, includeLlmJudgement: true);
+                var afterRead = Hash(await File.ReadAllBytesAsync(cachePath));
+                var refreshRuns = (await node.ListRunsForProjectAsync(id))
+                    .Where(run => run.RunType == "project-asset-inventory").ToArray();
+                inventories.Add(new
+                {
+                    owner.Label, ProjectId = id, owner.Project.WorkspaceId,
+                    refreshed, read, beforeRead, afterRead,
+                    runs = refreshRuns.Select(run => new { run.Status, run.EvidenceJson }),
+                });
+            }
+            if (includeGeneration)
+                generations = await ReadPrivateCacheGenerationsAsync(approved, store, inventory, owners, source);
+        }
+        var privatePolicy = new List<object>();
+        if (includeApprovedSourceMatrix)
+        {
+            foreach (var actor in owners)
+            {
+                using var current = S206TestSupport.EnterCurrentContext(actor.Context);
+                foreach (var owner in owners)
+                {
+                    bool eligible;
+                    try
+                    {
+                        node.DemandCurrent(actor.Context.AccountId, owner.Project.ProjectId, write: false);
+                        eligible = true;
+                    }
+                    catch (UnauthorizedAccessException)
+                    {
+                        eligible = false;
+                    }
+                    privatePolicy.Add(new { actor = actor.Label, owner = owner.Label, eligible });
+                }
+            }
+        }
+        var sourceMatrix = includeApprovedSourceMatrix
+            ? await ReadApprovedSourceVersionMatrixAsync(approved, store, owners, source, includeGeneration)
+            : null;
+        output.WriteLine("S206_S17_ELIGIBILITY:" + JsonSerializer.Serialize(new
+        {
+            reads, decisions, inventories,
+            sourceMatrix, privatePolicy, generations,
+            distinctOwners = owners.Select(x => x.Context.AccountId).Distinct().Count(),
+            distinctWorkspaces = owners.Select(x => x.Project.WorkspaceId).Distinct().Count(),
+            sourceHash = Hash(await File.ReadAllBytesAsync(source)),
+        }));
+    }
+
+    // The local catalog, two projects and all observed runs belong to the same disposable fixture.
+    [Fact]
+    public Task OrdinaryApprovedSourceVersionMatrix()
+        => ObserveOwnerEligibilityAsync(includeInventory: true, includeApprovedSourceMatrix: true);
+
+    // ADR-0061 AD24: exercise the private cache and approved catalog with owned local data.
+    [Fact]
+    public Task OrdinaryApprovedSourceOwnerAndGeneration()
+        => ObserveOwnerEligibilityAsync(includeInventory: true, includeApprovedSourceMatrix: true, includeGeneration: true);
+
+    private static async Task<object> ReadPrivateCacheGenerationsAsync(
+        NodeApprovedSourceReader approved, PhaseAMetadataStore store, ProjectAssetInventoryService inventory,
+        List<(string Label, RequestContext Context, ProjectSnapshot Project, string Snapshot, string Payload)> owners,
+        string source)
+    {
+        NodeProjectMetadata node = store;
+        var first = owners[0];
+        var second = owners[1];
+        var account = first.Context.AccountId;
+        var project = first.Project;
+        var catalog = Path.Combine(Path.GetDirectoryName(source)!, "..", "..", "game-types.csv");
+        var catalogBefore = Hash(await File.ReadAllBytesAsync(catalog));
+        var sourceBefore = Hash(await File.ReadAllBytesAsync(source));
+
+        var descriptors = new List<object>();
+        foreach (var owner in owners)
+        {
+            using var current = S206TestSupport.EnterCurrentContext(owner.Context);
+            var id = owner.Project.ProjectId;
+            var reference = await approved.ResolveAsync(owner.Context.AccountId, id, "rpg");
+            var own = await approved.ReadAsync(owner.Context.AccountId, id, reference);
+            string? selectionRejection = null;
+            try
+            {
+                await approved.ResolveAsync(owner.Context.AccountId, id, id);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                selectionRejection = ex.Message;
+            }
+            descriptors.Add(new { owner.Label, privateDescriptor = id, own, selectionRejection });
+        }
+
+        using var firstContext = S206TestSupport.EnterCurrentContext(first.Context);
+        var version = await approved.ResolveAsync(account, project.ProjectId, "rpg");
+        Task<NodeApprovedSourceQuery> Query(string owner, string projectId) =>
+            approved.QueryAsync(owner, projectId, version, "Approved", "contains-ordinal-v1");
+
+        var initial = await Query(account, project.ProjectId);
+        var initialHit = await Query(account, project.ProjectId);
+        NodeApprovedSourceQuery secondMiss;
+        NodeApprovedSourceQuery secondHit;
+        using (S206TestSupport.EnterCurrentContext(second.Context))
+        {
+            secondMiss = await Query(second.Context.AccountId, second.Project.ProjectId);
+            secondHit = await Query(second.Context.AccountId, second.Project.ProjectId);
+        }
+        const string alternateProject = "s49-alternate";
+        var stableRoot = PhaseA.Platform.Workspaces.WorkspaceGenerationPaths.StorageRoot(project);
+        var accountRoot = Path.GetDirectoryName(stableRoot)!;
+        var alternate = Path.Combine(accountRoot, alternateProject);
+        foreach (var child in new[] { "repo", "runtime", "meta" })
+            Directory.CreateDirectory(Path.Combine(alternate, child));
+        var created = await node.CreateProjectAsync(new(alternateProject, account, "Local alternate", "Local alternate",
+            "manual", "default", false, [], alternate, Path.Combine(alternate, "repo"),
+            Path.Combine(alternate, "runtime"), Path.Combine(alternate, "meta")));
+        Assert.True(created.Succeeded);
+        var primaryAfterOtherOwner = await Query(account, project.ProjectId);
+        var alternateMiss = await Query(account, alternateProject);
+        var alternateHit = await Query(account, alternateProject);
+        var oldGenerationMiss = await Query(account, project.ProjectId);
+        var oldGenerationHit = await Query(account, project.ProjectId);
+
+        // Use the existing owned snapshot, real running restore record, and real active-path transaction.
+        // This verifies a local cache boundary only and makes no native Runner or restore-publication claim.
+        var oldCache = Path.Combine(project.RepoPath, "_phasea", "asset-inventory-cache.json");
+        var oldCacheBefore = Hash(await File.ReadAllBytesAsync(oldCache));
+        var generation = Path.Combine(stableRoot, ".s49-generations", "next");
+        foreach (var child in new[] { "repo", "runtime", "meta" })
+            Directory.CreateDirectory(Path.Combine(generation, child));
+        await File.WriteAllTextAsync(Path.Combine(generation, "repo", "owned.txt"), first.Payload, new UTF8Encoding(false));
+        var restoreRun = await node.CreateRunAsync(project.ProjectId, project.WorkspaceId, "workspace-restore");
+        Assert.True(await node.TryAcquireRunnerLockAsync(project.ProjectId, restoreRun));
+        await node.MarkRunStartedAsync(restoreRun);
+        await node.ActivateWorkspaceGenerationAsync(project, restoreRun, first.Snapshot,
+            "s49-owned-generation", generation, first.Context.CredentialId);
+        var active = await node.GetProjectSnapshotAsync(project.ProjectId)
+            ?? throw new InvalidOperationException("Own active generation must remain eligible.");
+        var cache = Path.Combine(active.RepoPath, "_phasea", "asset-inventory-cache.json");
+        var newCacheAbsent = !File.Exists(cache);
+        owners[0] = (first.Label, first.Context, active, first.Snapshot, first.Payload);
+        var generationMiss = await Query(account, project.ProjectId);
+        var generationHit = await Query(account, project.ProjectId);
+        var newInventory = await inventory.GetInventoryAsync(account, project.ProjectId, includeLlmJudgement: true);
+        var newCacheAfterWrite = Hash(await File.ReadAllBytesAsync(cache));
+        var cachedInventory = await inventory.GetInventoryAsync(account, project.ProjectId, includeLlmJudgement: true);
+        return new
+        {
+            descriptors, initial, initialHit, secondMiss, secondHit, primaryAfterOtherOwner, alternateMiss,
+            alternateHit, oldGenerationMiss, oldGenerationHit, generationMiss, generationHit,
+            workspaceIdBefore = project.WorkspaceId, workspaceIdAfter = active.WorkspaceId,
+            generationBefore = PhaseA.Platform.Workspaces.WorkspaceGenerationPaths.SourceGenerationId(project),
+            generationAfter = PhaseA.Platform.Workspaces.WorkspaceGenerationPaths.SourceGenerationId(active),
+            activePathMatches = StringComparer.OrdinalIgnoreCase.Equals(active.RepoPath, Path.Combine(generation, "repo")),
+            oldCacheBefore, oldCacheAfter = Hash(await File.ReadAllBytesAsync(oldCache)),
+            newCacheAbsent, newCacheAfterWrite, newCacheAfterRead = Hash(await File.ReadAllBytesAsync(cache)),
+            newInventory, cachedInventory, catalogBefore, catalogAfter = Hash(await File.ReadAllBytesAsync(catalog)),
+            sourceBefore, sourceAfter = Hash(await File.ReadAllBytesAsync(source)), version,
+        };
+    }
+
+    private async Task<object> ReadApprovedSourceVersionMatrixAsync(
+        NodeApprovedSourceReader approved, PhaseAMetadataStore store,
+        List<(string Label, RequestContext Context, ProjectSnapshot Project, string Snapshot, string Payload)> owners,
+        string source, bool observeIndependentAcceptance)
+    {
+        async Task<string> Decision(Func<Task> operation)
+        {
+            try
+            {
+                await operation();
+                return "accepted";
+            }
+            catch (Exception error) when (error is UnauthorizedAccessException or InvalidDataException or FileNotFoundException)
+            {
+                return error.Message;
+            }
+        }
+
+        using var firstContext = S206TestSupport.EnterCurrentContext(owners[0].Context);
+        var account = owners[0].Context.AccountId;
+        var project = owners[0].Project.ProjectId;
+        var reference = await approved.ResolveAsync(account, project, "rpg");
+        var before = await approved.ReadAsync(account, project, reference);
+        var cold = await approved.QueryAsync(account, project, reference, "Approved", "contains-ordinal-v1");
+        var warm = await approved.QueryAsync(account, project, reference, "Approved", "contains-ordinal-v1");
+        var changedTerm = await approved.QueryAsync(account, project, reference, "Two", "contains-ordinal-v1");
+        var changedImplementation = await approved.QueryAsync(account, project, reference, "Two", "contains-ignorecase-v1");
+        var otherReference = new NodeApprovedSourceRef(reference.SourceId, reference.Version,
+            new string('0', 64), reference.ApprovalRef);
+        var noApproval = otherReference with { ContentHash = reference.ContentHash, ApprovalRef = "" };
+        var noVersion = reference with { Version = "" };
+        var unavailable = new Dictionary<string, string>
+        {
+            ["missingSource"] = await Decision(() => approved.ResolveAsync(account, project, "not-yet-published")),
+            ["missingRef"] = await Decision(() => approved.ReadAsync(account, project, null!)),
+            ["invalidHash"] = await Decision(() => approved.QueryAsync(account, project, otherReference, "Two", "contains-ignorecase-v1")),
+            ["missingApproval"] = await Decision(() => approved.QueryAsync(account, project, noApproval, "Two", "contains-ignorecase-v1")),
+            ["missingVersion"] = await Decision(() => approved.ReadAsync(account, project, noVersion)),
+            ["missingScope"] = await Decision(() => approved.QueryAsync(account, "not-an-available-project", reference, "Two", "contains-ignorecase-v1")),
+            ["invalidCopy"] = await Decision(() => approved.CopyAsync(account, project, otherReference)),
+            ["unapprovedCopy"] = await Decision(() => approved.CopyAsync(account, project, noApproval)),
+            ["unavailableCopyScope"] = await Decision(() => approved.CopyAsync(account, "not-an-available-project", reference)),
+        };
+
+        var unavailablePath = source + ".unavailable";
+        File.Move(source, unavailablePath);
+        try
+        {
+            unavailable["backingUnavailable"] = await Decision(
+                () => approved.QueryAsync(account, project, reference, "Two", "contains-ignorecase-v1"));
+        }
+        finally
+        {
+            File.Move(unavailablePath, source);
+        }
+        var recovered = await approved.QueryAsync(account, project, reference, "Two", "contains-ignorecase-v1");
+
+        var firstCopy = await approved.CopyAsync(account, project, reference);
+        var firstPath = Path.Combine(owners[0].Project.RepoPath, firstCopy.RelativePath);
+        var firstOriginal = Hash(await File.ReadAllBytesAsync(firstPath));
+        NodeApprovedSourceCopy secondCopy;
+        NodeApprovedSourceRead secondRead;
+        NodeApprovedSourceQuery otherOwner;
+        var second = owners[1];
+        using (S206TestSupport.EnterCurrentContext(second.Context))
+        {
+            secondRead = await approved.ReadAsync(second.Context.AccountId, second.Project.ProjectId, reference);
+            otherOwner = await approved.QueryAsync(second.Context.AccountId, second.Project.ProjectId,
+                reference, "Two", "contains-ignorecase-v1");
+            secondCopy = await approved.CopyAsync(second.Context.AccountId, second.Project.ProjectId, reference);
+        }
+        var secondPath = Path.Combine(second.Project.RepoPath, secondCopy.RelativePath);
+        var secondOriginal = Hash(await File.ReadAllBytesAsync(secondPath));
+        await File.WriteAllTextAsync(firstPath, "Private editable content of first fixture owner.", new UTF8Encoding(false));
+        var edited = await approved.CopyAsync(account, project, reference);
+        var editedRun = await store.GetRunSnapshotAsync(edited.RunId)
+            ?? throw new InvalidOperationException("Approved copy run missing from owning store.");
+        var editedRecorded = JsonSerializer.Deserialize<NodeApprovedSourceCopy>(editedRun.EvidenceJson ?? "{}")
+            ?? throw new InvalidOperationException("Approved copy lineage missing from owning store.");
+        var independentlyEdited = Hash(await File.ReadAllBytesAsync(firstPath));
+
+        const string independentProjectId = "s49-independent";
+        string? independentAcceptanceId = null;
+        string[]? independentRunsBefore = null;
+        RunSnapshot? independentBefore = null;
+        bool? requiresValidationBefore = null;
+        if (observeIndependentAcceptance)
+        {
+            using var independent = S206TestSupport.EnterCurrentContext(second.Context);
+            NodeProjectMetadata node = store;
+            var workspaceRoot = Path.GetDirectoryName(Path.GetDirectoryName(second.Project.WorkspaceRootPath)!)!;
+            var layout = PhaseA.Platform.Workspaces.WorkspaceLayoutBuilder.Build(workspaceRoot, second.Context.AccountId, independentProjectId);
+            Directory.CreateDirectory(layout.RepoPath);
+            var created = await node.CreateProjectAsync(new(independentProjectId, second.Context.AccountId, "Independent",
+                "Independent", "manual", "default", false, [], layout.RootPath, layout.RepoPath, layout.RuntimePath, layout.MetaPath));
+            Assert.True(created.Succeeded);
+            var independentProject = await node.GetProjectSnapshotAsync(independentProjectId)
+                ?? throw new InvalidOperationException("Own independent acceptance project unavailable.");
+            // Existing accepted baseline for the local fixture. The independent acceptance
+            // has no approved-source reference and is distinct from the approved copy runs.
+            independentAcceptanceId = await node.CreateRunAsync(independentProject.ProjectId,
+                independentProject.WorkspaceId, "prototype-7day-playable");
+            await node.MarkRunStartedAsync(independentAcceptanceId);
+            await node.CompleteRunAsync(independentAcceptanceId, "succeeded", 0, "Local acceptance baseline", "",
+                """{"validation_only":true,"prototype_completion":{"succeeded":true}}""", CancellationToken.None);
+            independentBefore = await node.GetRunSnapshotAsync(independentAcceptanceId);
+            independentRunsBefore = (await node.ListRunsForProjectAsync(independentProjectId)).Select(run => run.RunType).Order().ToArray();
+            requiresValidationBefore = await node.RequiresRestoreValidationAsync(second.Context.AccountId, independentProject.ProjectId);
+        }
+
+        var oldKeyBeforeUpdate = await approved.QueryAsync(account, project, reference, "Approved", "contains-ordinal-v1");
+        var oldKeyWasWarm = await approved.QueryAsync(account, project, reference, "Approved", "contains-ordinal-v1");
+        var guideRoot = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(source)!, "..", ".."));
+        var nextSource = Path.Combine(guideRoot, "versions", "two", "rpg.md");
+        Directory.CreateDirectory(Path.GetDirectoryName(nextSource)!);
+        await File.WriteAllTextAsync(nextSource, "Approved next version.", new UTF8Encoding(false));
+        await PublishCatalogAsync(Path.Combine(guideRoot, "game-types.csv"), "versions/two/rpg.md", "S93 revised approved version");
+        var newReference = await approved.ResolveAsync(account, project, "rpg");
+        var newRead = await approved.ReadAsync(account, project, newReference);
+        var priorVersion = await Decision(() => approved.QueryAsync(account, project, reference, "Approved", "contains-ordinal-v1"));
+        var priorCopy = await Decision(() => approved.CopyAsync(account, project, reference));
+        var refreshed = await approved.QueryAsync(account, project, newReference, "Approved", "contains-ordinal-v1");
+        var ownRuns = (await ((NodeProjectMetadata)store).ListRunsForProjectAsync(project))
+            .Where(run => run.RunType == "approved-source-copy").Select(run => run.RunId).Order().ToArray();
+        RunSnapshot? independentAfter = null;
+        string[]? independentRunsAfter = null;
+        bool? requiresValidationAfter = null;
+        if (independentAcceptanceId is not null)
+        {
+            using var independent = S206TestSupport.EnterCurrentContext(second.Context);
+            NodeProjectMetadata node = store;
+            independentAfter = await node.GetRunSnapshotAsync(independentAcceptanceId);
+            independentRunsAfter = (await node.ListRunsForProjectAsync(independentProjectId)).Select(run => run.RunType).Order().ToArray();
+            requiresValidationAfter = await node.RequiresRestoreValidationAsync(second.Context.AccountId, independentProjectId);
+        }
+        return new
+        {
+            before, cold, warm, changedTerm, changedImplementation, recovered, secondRead, otherOwner,
+            oldKeyBeforeUpdate, oldKeyWasWarm,
+            firstCopy, secondCopy, edited, editedRecorded, editedRunProject = editedRun.ProjectId,
+            editedRunStatus = editedRun.Status, firstOriginal, secondOriginal, independentlyEdited, ownRuns,
+            firstAfterUpdate = Hash(await File.ReadAllBytesAsync(firstPath)),
+            secondAfterUpdate = Hash(await File.ReadAllBytesAsync(secondPath)),
+            originalAfterUpdate = Hash(await File.ReadAllBytesAsync(source)),
+            newSourceDigest = Hash(await File.ReadAllBytesAsync(nextSource)),
+            differentPaths = !StringComparer.Ordinal.Equals(firstPath, secondPath),
+            unavailable, priorVersion, priorCopy, newRead, refreshed, project,
+            independentProjectId, independentAcceptanceId, independentBefore, independentAfter,
+            independentRunsBefore, independentRunsAfter, requiresValidationBefore, requiresValidationAfter,
+        };
+    }
+
+    private sealed class NoExternalInventoryCalls : PhaseA.Platform.Llm.ICodexChatClient,
+        PhaseA.Platform.Workspaces.IProjectWorkspaceSeeder
+    {
+        public Task<PhaseA.Platform.Llm.CodexChatClientResult> CompleteAsync(string projectRoot, string model,
+            string prompt, PhaseA.Platform.Llm.CodexChatClientOptions? options = null, string? billingApiKeyName = null,
+            CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("An empty local inventory must not call a model.");
+
+        public void EnsureSeeded(string projectRepoPath) =>
+            throw new InvalidOperationException("An empty local inventory does not need a workspace seed.");
+    }
+
+    [Fact]
+    public async Task FourLocalAuthorityObservations()
+    {
+        const string projectId = "s35";
+        const string sourceText = "Shared version in the approved catalog.";
+        const string privateText = "Private edit stays with its owning project.";
+        var fixture = await S206QueueFixture.CreateAsync(projectId, administrator: true);
+        using var current = S206TestSupport.EnterCurrentContext(fixture.Context);
+        NodeProjectMetadata node = fixture.Store;
+        var project = await node.GetProjectSnapshotAsync(projectId)
+            ?? throw new InvalidOperationException("Owned project required for the local contract.");
+        var repository = S206TestSupport.CreateOwnedFixtureRoot("s35-repository-");
+        var guides = Path.Combine(repository, "docs", "game-type-guides");
+        var source = Path.Combine(guides, "versions", "one", "rpg.md");
+        Directory.CreateDirectory(Path.GetDirectoryName(source)!);
+        await File.WriteAllTextAsync(source, sourceText, new UTF8Encoding(false));
+        await PublishCatalogAsync(Path.Combine(guides, "game-types.csv"), "versions/one/rpg.md", "S35 approved source");
+        var options = S206TestSupport.OwnedNodeOptions(new()
+        {
+            ["PHASEA_REPOSITORY_ROOT"] = repository,
+            ["HOSTED_WORKSPACE_ROOT"] = project.WorkspaceRootPath,
+        });
+        var approved = new NodeApprovedSourceReader(node, repository, project.WorkspaceRootPath,
+            () => new PhaseA.Platform.Prototypes.GameTypeGuideCatalog(options));
+        var reference = await approved.ResolveAsync(fixture.AccountId, projectId, "rpg");
+        var first = await approved.QueryAsync(fixture.AccountId, projectId, reference, "Shared", "contains-ordinal-v1");
+        var second = await approved.QueryAsync(fixture.AccountId, projectId, reference, "Shared", "contains-ordinal-v1");
+        var differentInputs = await approved.QueryAsync(fixture.AccountId, projectId, reference, "Private", "contains-ordinal-v1");
+        var sourceUnavailable = false;
+        try { await approved.ResolveAsync(fixture.AccountId, projectId, "ordinary-unlisted-guide"); }
+        catch (UnauthorizedAccessException e) when (e.Message == "source_not_in_protected_approved_catalog")
+        {
+            sourceUnavailable = true;
+        }
+
+        var copy = await approved.CopyAsync(fixture.AccountId, projectId, reference);
+        var copyPath = Path.GetFullPath(Path.Combine(project.RepoPath, copy.RelativePath));
+        Assert.True(copyPath.StartsWith(project.RepoPath + Path.DirectorySeparatorChar, StringComparison.Ordinal));
+        var beforeEdit = Hash(await File.ReadAllBytesAsync(copyPath));
+        await File.WriteAllTextAsync(copyPath, privateText, new UTF8Encoding(false));
+        var read = await approved.ReadAsync(fixture.AccountId, projectId, reference);
+
+        var observationRunId = await node.CreateRunAsync(projectId, project.WorkspaceId, "s35-local-control");
+        await node.MarkRunStartedAsync(observationRunId);
+        await node.CompleteRunAsync(observationRunId, "succeeded", 0, "Independent local result", "", "{}", CancellationToken.None);
+        var run = await node.GetRunSnapshotAsync(observationRunId);
+        var copyRun = await node.GetRunSnapshotAsync(copy.RunId);
+        var ownedAfter = await node.GetProjectSnapshotAsync(projectId);
+
+        var now = DateTimeOffset.UtcNow;
+        var available = new NodeNoticePublication("s35-visible", 1, "Ordinary visible notice", "account", fixture.AccountId,
+            now.AddMinutes(-1), now.AddHours(1), true, 1, "s35-local-change");
+        var publisher = fixture.Store.CreateNoticePublisher();
+        var published = await publisher.PublishAsync(available);
+        var scheduled = await publisher.PublishAsync(available with
+        {
+            NoticeId = "s35-later",
+            ChangeRevision = 2,
+            ChangeRef = "s35-scheduled-change",
+            ValidFromUtc = now.AddHours(2),
+            ValidUntilUtc = now.AddHours(3),
+        });
+        var notices = fixture.Store.CreateNoticeReader();
+        var beforeRead = await notices.DetailAsync(available.NoticeId);
+        var marked = await notices.MarkReadAsync(available.NoticeId, available.Revision);
+        var afterRead = await notices.DetailAsync(available.NoticeId);
+        var future = await notices.DetailAsync("s35-later");
+        output.WriteLine("S206_S35_LOCAL_LAYERS:" + JsonSerializer.Serialize(new
+        {
+            projectId, owner = fixture.AccountId, workspace = project.WorkspaceId, ownedAfter,
+            reference, first, second, differentInputs, sourceUnavailable, read, copy, beforeEdit,
+            nowPrivate = Hash(await File.ReadAllBytesAsync(copyPath)),
+            sourceBytes = Hash(await File.ReadAllBytesAsync(source)),
+            actualPrivateText = await File.ReadAllTextAsync(copyPath),
+            run, copyRun, published, scheduled, beforeRead, marked, afterRead, future,
+            visible = await notices.ListAsync(),
+        }));
+    }
+
+    [Fact]
+    public async Task LocalApprovedSourceCopyReceiptObservations()
+    {
+        const string projectId = "s21-local-source-project";
+        var fixture = await S206QueueFixture.CreateAsync(projectId, administrator: true);
+        using var current = S206TestSupport.EnterCurrentContext(fixture.Context);
+        var project = await fixture.Store.GetProjectSnapshotAsync(projectId)
+            ?? throw new InvalidOperationException("Owned source project fixture unavailable.");
+        var repository = S206TestSupport.CreateOwnedFixtureRoot("s21-approved-repository-");
+        var guides = Path.Combine(repository, "docs", "game-type-guides");
+        var source = Path.Combine(guides, "versions", "one", "rpg.md");
+        Directory.CreateDirectory(Path.GetDirectoryName(source)!);
+        const string content = "Approved local source for an ordinary independent copy.";
+        await File.WriteAllTextAsync(source, content, new UTF8Encoding(false));
+        await PublishCatalogAsync(Path.Combine(guides, "game-types.csv"), "versions/one/rpg.md", "Local source contract");
+        var options = S206TestSupport.OwnedNodeOptions(new()
+        {
+            ["PHASEA_REPOSITORY_ROOT"] = repository,
+            ["HOSTED_WORKSPACE_ROOT"] = project.WorkspaceRootPath,
+        });
+        var reader = new NodeApprovedSourceReader(fixture.Store, repository, project.WorkspaceRootPath,
+            () => new PhaseA.Platform.Prototypes.GameTypeGuideCatalog(options));
+
+        var reference = await reader.ResolveAsync(fixture.AccountId, projectId, "rpg");
+        var read = await reader.ReadAsync(fixture.AccountId, projectId, reference);
+        var copy = await reader.CopyAsync(fixture.AccountId, projectId, reference);
+        var copyPath = Path.GetFullPath(Path.Combine(project.RepoPath, copy.RelativePath));
+        Assert.True(copyPath.StartsWith(project.RepoPath + Path.DirectorySeparatorChar, StringComparison.Ordinal));
+        var bytesCopied = Hash(await File.ReadAllBytesAsync(copyPath));
+        var run = await fixture.Store.GetRunSnapshotAsync(copy.RunId);
+        Assert.NotNull(run);
+        Assert.NotNull(run.EvidenceJson);
+        var receipt = JsonSerializer.Deserialize<JsonElement>(run.EvidenceJson);
+        await File.WriteAllTextAsync(copyPath, "Independent edit in the owned workspace", new UTF8Encoding(false));
+
+        output.WriteLine("S206_S21_LOCAL_COPY:" + JsonSerializer.Serialize(new
+        {
+            projectId, reference, read, copy, receipt, bytesCopied, content,
+            receiptProjectId = run.ProjectId, run.RunType, run.Status,
+            sourceHash = Hash(await File.ReadAllBytesAsync(source)),
+            editedHash = Hash(await File.ReadAllBytesAsync(copyPath)),
+        }));
+    }
+
     private static string Hash(byte[] value)=>Convert.ToHexString(SHA256.HashData(value)).ToLowerInvariant();
 
     private static async Task<object> ObserveAsync(string scenario)

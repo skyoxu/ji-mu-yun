@@ -25,7 +25,7 @@ public sealed class ProjectInitializationService
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectId);
         _metadataStore.DemandCurrent(projectId:projectId,write:true);
-        _ = Task.Run(() => RunChapter2BootstrapSafelyAsync(projectId));
+        _ = SchedulerOwnedWork.Run(() => RunChapter2BootstrapSafelyAsync(projectId));
     }
 
     public Task ReconcileInterruptedInitializationsAsync(CancellationToken cancellationToken = default)

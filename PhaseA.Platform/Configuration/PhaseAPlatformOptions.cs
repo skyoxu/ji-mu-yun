@@ -1,4 +1,7 @@
 using System.Collections.Frozen;
+using System.Security;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using Microsoft.Extensions.Hosting;
 using PhaseA.Platform.Prototypes;
 
@@ -7,6 +10,8 @@ namespace PhaseA.Platform.Configuration;
 public sealed record HostedContextSigningKeyRing(
     string ActiveKeyId,
     IReadOnlyDictionary<string, string> Keys);
+
+public sealed record PhaseAEndpointPurposes(Uri LoginEndpoint, Uri WorkbenchEndpoint, Uri ActiveContentOrigin);
 
 public sealed record PhaseAPlatformOptions(
     string HostedWorkspaceRoot,
@@ -53,9 +58,12 @@ public sealed record PhaseAPlatformOptions(
     IReadOnlyList<string> AssetAllowedUrlPrefixes)
 {
     public string PhaseServiceState { get; init; } = PhaseServiceStates.Development;
+    public PhaseAEndpointPurposes? EndpointPurposes { get; init; }
 
     // ADR-0061 AD15/AD20: immutable startup responsibilities, never phase-state defaults.
     public string? NodeId { get; init; }
+    // ADR-0061 AD15: this label is used only for service diagnostics.
+    public string? InstanceId { get; init; }
     public string? NodeScope { get; init; }
     public string? NodeTopology { get; init; }
     public bool? AcceptNewAccounts { get; init; }
@@ -88,6 +96,114 @@ public sealed record PhaseAPlatformOptions(
             throw new PhaseAPlatformConfigException("PHASEA_ACCEPT_NEW_ACCOUNTS must explicitly be true or false.");
         if (NodeTopology != "single_service")
             throw new PhaseAPlatformConfigException("PHASEA_NODE_TOPOLOGY must be single_service; independent schedulers are unsupported.");
+    }
+
+
+    internal void RequireSchedulerAnchorReadiness(Func<bool>? readReady = null)
+    {
+        if (ProductionRoleEnabled && !(readReady ?? IsFixedSchedulerAnchorReady)())
+            throw new PhaseAPlatformConfigException("The Windows scheduler anchor has not passed read-only readiness checks.");
+    }
+
+    // ADR-0061 AD18: one ordinary open, held by the owning caller until release.
+    internal static FileStream OpenSchedulerOwnershipHandle(string lockPath) =>
+        File.Open(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+
+    internal FileStream? AcquireSchedulerOwnership(Func<string, FileStream>? open = null)
+    {
+        if (!ProductionRoleEnabled)
+            return null;
+
+        var anchor = FixedSchedulerAnchor();
+        if (anchor is null)
+            throw new PhaseAPlatformConfigException("The Windows scheduler anchor is unavailable.");
+
+        var lockPath = Path.Combine(anchor, "scheduler.lock");
+        return (open ?? OpenFixedSchedulerOwnershipHandle)(lockPath);
+    }
+
+    private static FileStream OpenFixedSchedulerOwnershipHandle(string lockPath)
+    {
+        try
+        {
+            const FileAttributes invalid = FileAttributes.Directory | FileAttributes.ReparsePoint;
+            if ((File.GetAttributes(lockPath) & invalid) != 0)
+                throw new PhaseAPlatformConfigException("The scheduler lock must be an ordinary file.");
+        }
+        catch (FileNotFoundException)
+        {
+            // The first scheduler creates the lock file under the validated anchor.
+        }
+
+        return OpenSchedulerOwnershipHandle(lockPath);
+    }
+
+    private static string? FixedSchedulerAnchor()
+    {
+        var commonData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+        return string.IsNullOrWhiteSpace(commonData)
+            ? null
+            : Path.Combine(commonData, "JiMuYun", "PhaseA", "node-owner");
+    }
+
+    // ADR-0061 AD18: verify the fixed anchor before acquiring any owned resource.
+    private static bool IsFixedSchedulerAnchorReady()
+    {
+        if (!OperatingSystem.IsWindows())
+            return false;
+
+        var anchorPath = FixedSchedulerAnchor();
+        if (anchorPath is null)
+            return false;
+
+        try
+        {
+            var anchor = new DirectoryInfo(anchorPath);
+            var directories = new Stack<DirectoryInfo>();
+            for (DirectoryInfo? directory = anchor; directory is not null; directory = directory.Parent)
+                directories.Push(directory);
+
+            foreach (var directory in directories)
+            {
+                const FileAttributes required = FileAttributes.Directory;
+                const FileAttributes checkedAttributes = required | FileAttributes.ReparsePoint;
+                if ((File.GetAttributes(directory.FullName) & checkedAttributes) != required)
+                    return false;
+            }
+
+            var security = anchor.GetAccessControl(AccessControlSections.Owner | AccessControlSections.Access);
+            if (!security.AreAccessRulesCanonical)
+                return false;
+
+            using var identity = WindowsIdentity.GetCurrent();
+            var administrator = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
+            var descriptor = new RawSecurityDescriptor(security.GetSecurityDescriptorBinaryForm(), 0);
+            if (identity.User is not { } platform || descriptor.Owner is not { } owner ||
+                (!owner.Equals(platform) && !owner.Equals(administrator)) ||
+                descriptor.DiscretionaryAcl is not { } rules)
+                return false;
+
+            const int writeMask = (int)(FileSystemRights.Write | FileSystemRights.Delete |
+                FileSystemRights.DeleteSubdirectoriesAndFiles | FileSystemRights.ChangePermissions |
+                FileSystemRights.TakeOwnership) | 0x40000000 | 0x10000000; // Generic write and generic all.
+            bool approvedWriter = false;
+            foreach (GenericAce ace in rules)
+            {
+                if (ace is not CommonAce rule || rule.IsCallback)
+                    return false;
+                if (rule.AceQualifier != AceQualifier.AccessAllowed || (rule.AccessMask & writeMask) == 0)
+                    continue;
+                if (!rule.SecurityIdentifier.Equals(platform) && !rule.SecurityIdentifier.Equals(administrator))
+                    return false;
+                approvedWriter |= (rule.AceFlags & AceFlags.InheritOnly) == 0;
+            }
+            return approvedWriter;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or SecurityException)
+        {
+            // Missing or unreadable policy cannot make production ready.
+            return false;
+        }
     }
 
     // AD22: observation only. These facts never authorize placement or replace queue budgets.

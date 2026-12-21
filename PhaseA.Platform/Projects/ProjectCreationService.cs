@@ -112,21 +112,27 @@ public sealed class ProjectCreationService
             RuntimePath: layout.RuntimePath,
             MetaPath: layout.MetaPath);
 
-        var result = await _metadataStore.CreateProjectAsync(command, cancellationToken);
+        var (result, rollback) = await _metadataStore.AllocateProjectForProvisioningAsync(command, cancellationToken);
         if (!result.Succeeded)
         {
             return result;
         }
 
         var workspaceAlreadyExisted = Directory.Exists(layout.RootPath);
+        var workspaceCreationStarted = false;
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            _metadataStore.DemandCurrent(accountId, projectId, write: true);
             PhaseA.Platform.Security.RunnerIsolationPolicy.RequireNoReparsePoint(
                 Path.GetPathRoot(layout.RootPath)!, layout.RootPath);
+            workspaceCreationStarted = !workspaceAlreadyExisted;
             Directory.CreateDirectory(layout.RepoPath);
             Directory.CreateDirectory(layout.RuntimePath);
             Directory.CreateDirectory(layout.MetaPath);
             _workspaceSeeder.EnsureSeeded(layout.RepoPath);
+            cancellationToken.ThrowIfCancellationRequested();
+            _metadataStore.DemandCurrent(accountId, projectId, write: true);
             _routeStateWriter.WriteProjectReadme(
                 layout.RepoPath,
                 projectId,
@@ -139,26 +145,24 @@ public sealed class ProjectCreationService
                 layout.MetaPath);
             // ADR-0035/0061: the production host supplies the provisioner. Direct domain
             // fixtures may omit it, but such workspaces cannot dispatch an isolated Runner.
+            cancellationToken.ThrowIfCancellationRequested();
+            _metadataStore.DemandCurrent(accountId, projectId, write: true);
             _runnerProvisioner?.Provision(accountId, projectId, layout);
         }
         catch (Exception ex)
         {
-            await _metadataStore.RecordProjectCreationFailureAsync(new ProjectCreationFailureCommand(
-                accountId,
-                projectId,
-                command.ProjectName,
-                command.GameName,
-                command.GameTypeSource,
-                command.TemplateRuleId,
-                command.WorkspaceRootPath,
-                $"Project workspace initialization failed before Chapter 2 bootstrap could start. {ex.GetType().Name}: {ex.Message}"), CancellationToken.None);
-            await _metadataStore.DeleteProjectAsync(projectId, CancellationToken.None);
-            if (!workspaceAlreadyExisted)
+            var rolledBack = await rollback!(
+                $"Project workspace initialization failed before Chapter 2 bootstrap could start. {ex.GetType().Name}: {ex.Message}");
+            if (!rolledBack)
             {
-                try { Directory.Delete(layout.RootPath, recursive: true); }
-                catch (Exception cleanupError) when (cleanupError is IOException or UnauthorizedAccessException)
-                { _logger?.LogWarning("Project workspace cleanup failed for {ProjectId}: {ErrorType}", projectId, cleanupError.GetType().Name); }
+                _logger?.LogWarning("Project creation rollback no longer owns the allocation for {ProjectId}.", projectId);
             }
+            else if (workspaceCreationStarted)
+            {
+                CleanupFailedWorkspace(accountId, projectId, layout);
+            }
+            if (ex is OperationCanceledException && cancellationToken.IsCancellationRequested)
+                throw;
             return ProjectCreationResult.Failure("project_creation_failed");
         }
 
@@ -167,6 +171,22 @@ public sealed class ProjectCreationService
             cancellationToken);
 
         return result;
+    }
+
+    private void CleanupFailedWorkspace(string accountId, string projectId, WorkspaceLayout layout)
+    {
+        try
+        {
+            PhaseA.Platform.Security.RunnerIsolationPolicy.RequireNoReparsePoint(
+                Path.GetPathRoot(layout.RootPath)!, layout.RootPath);
+            var result = _workspaceDeletion.Delete(accountId, projectId, layout.RootPath);
+            if (!result.Succeeded)
+                _logger?.LogWarning("Project workspace cleanup failed for {ProjectId}: {Reason}", projectId, result.FailureCode);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            _logger?.LogWarning("Project workspace cleanup failed for {ProjectId}: {ErrorType}", projectId, error.GetType().Name);
+        }
     }
 
     private async Task RecordGameTypeMatchRecordBestEffortAsync(
