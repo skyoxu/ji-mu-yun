@@ -106,10 +106,18 @@ internal static class S206TestSupport
         return PhaseAPlatformOptionsLoader.FromDictionary(settings);
     }
 
+    internal static void ConfigurePurposeEndpoints(ProcessStartInfo start)
+    {
+        start.Environment["PHASEA_LOGIN_ENDPOINT"] = "https://login.example.invalid";
+        start.Environment["PHASEA_WORKBENCH_ENDPOINT"] = "https://workbench.example.invalid";
+        start.Environment["PHASEA_ACTIVE_CONTENT_ORIGIN"] = "https://content.example.invalid";
+    }
+
     // ADR-0061: explicit matching node identity for disposable legacy HTTP hosts.
     // Call sites opt in; missing/invalid production configuration remains rejected.
     internal static void ConfigureOwnedHost(ProcessStartInfo start)
     {
+        ConfigurePurposeEndpoints(start);
         start.Environment["PHASEA_NODE_ID"] = "owned-ci-node";
         start.Environment["PHASEA_NODE_SCOPE"] = "single_node_test";
         start.Environment["PHASEA_NODE_TOPOLOGY"] = "single_service";
@@ -178,9 +186,7 @@ internal static class S206TestSupport
         start.Environment["PHASEA_NODE_ID"] = "test-physical-node";
         start.Environment["PHASEA_NODE_SCOPE"] = "single_node_test";
         start.Environment["PHASEA_NODE_TOPOLOGY"] = "single_service";
-        start.Environment["PHASEA_LOGIN_ENDPOINT"] = "https://login.example.invalid";
-        start.Environment["PHASEA_WORKBENCH_ENDPOINT"] = "https://workbench.example.invalid";
-        start.Environment["PHASEA_ACTIVE_CONTENT_ORIGIN"] = "https://content.example.invalid";
+        ConfigurePurposeEndpoints(start);
         start.Environment["PHASEA_ACCEPT_NEW_ACCOUNTS"] = acceptNewAccounts ? "true" : "false";
         if (roles is not null) start.Environment["PHASEA_ENABLED_ROLES"] = roles;
         if(roles == "entry")

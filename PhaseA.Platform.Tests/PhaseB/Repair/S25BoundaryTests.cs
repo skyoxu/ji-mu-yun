@@ -97,6 +97,7 @@ public sealed class S25BoundaryTests
         start.Environment["PHASEA_REPOSITORY_ROOT"] = repository;
         start.Environment["PHASEA_ADMIN_TOKEN_HASH"] = PhaseAAuth.HashTokenForStorage(adminToken);
         start.Environment["PHASEA_SERVICE_STATE"] = "test";
+        S206TestSupport.ConfigurePurposeEndpoints(start);
         start.Environment["PHASEA_NODE_ID"] = "test-physical-node";
         start.Environment["PHASEA_NODE_SCOPE"] = "single_node_test";
         start.Environment["PHASEA_NODE_TOPOLOGY"] = "single_service";
