@@ -29,5 +29,8 @@ internal static class CiWindowsFixtureBootstrap
             _baseline?.Dispose();
             if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
         };
+        var scheduler = CiSchedulerFixture.Create(
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData));
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => scheduler.Dispose();
     }
 }
