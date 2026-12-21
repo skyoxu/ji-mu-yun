@@ -1,4 +1,7 @@
+using System.Reflection;
+using System.Runtime.Loader;
 using Microsoft.Data.Sqlite;
+using PhaseA.Platform.Runs;
 using PhaseA.Platform.Data;
 using PhaseA.Platform.Security;
 using PhaseA.Platform.Workspaces;
@@ -11,6 +14,7 @@ public sealed class DurableWorkspaceRestartTests
 {
     [Theory]
     [InlineData("registered")]
+    [InlineData("host-already-bound")]
     [InlineData("unregistered")]
     [InlineData("unknown-running")]
     [InlineData("runner-lock")]
@@ -20,6 +24,29 @@ public sealed class DurableWorkspaceRestartTests
     [InlineData("no-start-record")]
     public async Task RecoveryRequiresExactLocalOwnershipOfTheCompleteRunningSet(string scenario)
     {
+        // A startup check needs a new scheduler lifetime, even if another test
+        // already bound the production host. Never reset the process owner's state.
+        var context = new AssemblyLoadContext("workspace-restart", isCollectible: true);
+        try
+        {
+            var product = typeof(PhaseAMetadataStore).Assembly;
+            context.LoadFromAssemblyPath(product.Location);
+            var test = typeof(DurableWorkspaceRestartTests);
+            var isolated = context.LoadFromAssemblyPath(test.Assembly.Location)
+                .GetType(test.FullName!, throwOnError: true)!;
+            var exercise = isolated.GetMethod(nameof(ExerciseAsync), BindingFlags.NonPublic | BindingFlags.Static)!
+                .CreateDelegate<Func<string, Task>>();
+            await exercise(scenario);
+        }
+        finally
+        {
+            context.Unload();
+        }
+    }
+
+    private static async Task ExerciseAsync(string scenario)
+    {
+        Assert.False(SchedulerOwnedWork.HasProductionHost);
         var root = Directory.CreateTempSubdirectory("owned-restart-");
         try
         {
@@ -73,12 +100,21 @@ public sealed class DurableWorkspaceRestartTests
 
             var reopened = new PhaseAMetadataStore(connection, options);
             var requireRunning = scenario != "queued-only";
-            Assert.Equal(scenario is "registered" or "rollback" or "changed-workspace",
+            Assert.Equal(scenario is "registered" or "host-already-bound" or "rollback" or "changed-workspace",
                 await reopened.HasOnlyLocalRunningOperationsAsync(default));
             const string message = "The service restarted before completion.";
             await Assert.ThrowsAsync<UnauthorizedAccessException>(
                 () => reopened.ReconcileLocalWorkspaceOperationsAsync(message, requireRunning));
             using var owner = RequestContext.UseCurrent(await reopened.ResolveStartupMaintenanceContextAsync());
+            if (scenario == "host-already-bound")
+            {
+                SchedulerOwnedWork.BindProductionHost();
+                await Assert.ThrowsAsync<UnauthorizedAccessException>(
+                    () => reopened.ReconcileLocalWorkspaceOperationsAsync(message, requireRunning));
+                Assert.Equal("queued", (await store.GetRunSnapshotAsync(queued.RunId))!.Status);
+                Assert.Equal("running", (await store.GetRunSnapshotAsync(running.RunId))!.Status);
+                return;
+            }
             if (scenario == "rollback")
             {
                 var failure = await Assert.ThrowsAsync<SqliteException>(
