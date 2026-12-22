@@ -177,7 +177,9 @@ public sealed class WorkspaceRecoveryBehaviorTests
             File.WriteAllText(Path.Combine(source.FullName, "project.godot"), "content");
             var manifest = SnapshotManifest.Create("s", "w", "a", "p", "v", [("project.godot", "content"u8.ToArray())]);
             var context = RequestContext.FromIdentity(new AccountIdentity("a", "owner", PhaseAAuth.UserRole), "p", "c", "r");
-            var act = () => new CentralRestoreBackend($"Data Source={path}").Restore(context, manifest, source.FullName, destination.FullName, new RunnerLease("lease", "a", "p", 1));
+            // ADR-0061 AD19: isolate the stale lease from destination security failures.
+            var act = () => new CentralRestoreBackend($"Data Source={path}").RestorePrepared(
+                context, manifest, source.FullName, destination.FullName, new RunnerLease("lease", "a", "p", 1));
             act.Should().Throw<InvalidOperationException>().WithMessage("*not authoritative*");
         }
         finally { SqliteConnection.ClearAllPools(); source.Delete(true); destination.Delete(true); if (File.Exists(path)) File.Delete(path); }
@@ -195,9 +197,12 @@ public sealed class WorkspaceRecoveryBehaviorTests
             var manifest = SnapshotManifest.Create("s", "w", "a", "p", "v", [("project.godot", "new"u8.ToArray())]);
             var context = RequestContext.FromIdentity(new AccountIdentity("a", "owner", PhaseAAuth.UserRole), "p", "c", "r");
             var service = new CentralRestoreBackend(); var lease = new RunnerLease("l", "a", "p", 1);
-            var first = service.Restore(context, manifest, source.FullName, destination.FullName, lease, "key-1");
+            var first = service.RestorePrepared(context, manifest, source.FullName, destination.FullName, lease, "key-1");
+            first.Status.Should().Be(RestoreAttemptStatus.Published);
             var second = service.Restore(context, manifest, source.FullName, destination.FullName, lease, "key-1");
             first.Should().Be(second);
+            File.ReadAllText(Path.Combine(destination.FullName, "keep.txt")).Should().Be("old");
+            File.ReadAllText(Path.Combine(destination.FullName, ".restore-current", "project.godot")).Should().Be("new");
         }
         finally { source.Delete(true); destination.Delete(true); }
     }

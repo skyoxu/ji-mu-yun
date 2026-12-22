@@ -23,6 +23,7 @@ public sealed class S58RestoreReconciliationTests(ITestOutputHelper output)
         var options = S206TestSupport.OwnedNodeOptions(new() { ["HOSTED_WORKSPACE_ROOT"] = workspace });
         await SqliteMetadataSchema.InitializeSingleNodeTestAsync(connectionString, options);
         var store = new PhaseAMetadataStore(connectionString, options);
+        await store.EnsureSingleAdminAsync();
         var owner = await store.CreateUserAccountAsync("s58-recovery-owner", 4);
         var actor = await S206TestSupport.FixtureContextAsync(store, PhaseAAuth.HashTokenForStorage(owner.Token));
         using var scope = S206TestSupport.EnterCurrentContext(actor);
@@ -53,8 +54,26 @@ public sealed class S58RestoreReconciliationTests(ITestOutputHelper output)
             await SaveOwnedCheckpoint(connectionString, caseName, before, owner.AccountId, projectId,
                 Assert.IsType<string>(created.WorkspaceId), target);
 
-            for (var reopen = 0; reopen < 2; reopen++)
-                _ = new PhaseAMetadataStore(connectionString, options).CreateRestoreService();
+            // ADR-0061 AD19/21: use the same isolated destination boundary as RestorePrepared.
+            // The fixed CI fixture provides a low-privilege identity. No Runner is launched.
+            using var isolation = RunnerIsolationPolicy.PrepareWorkspace(new RunnerIsolationDescriptor(
+                owner.AccountId, projectId, "phase-r-a-p", target, true,
+                OperatingSystem.IsWindows(), OperatingSystem.IsWindows()));
+            try
+            {
+                Assert.True(RunnerIsolationPolicy.HasExpectedWorkspaceSecurity(isolation.Descriptor));
+                for (var reopen = 0; reopen < 2; reopen++)
+                {
+                    var reopened = new PhaseAMetadataStore(connectionString, options);
+                    var service = reopened.CreateRestoreService();
+                    using var maintenance = RequestContext.UseCurrent(await reopened.ResolveStartupMaintenanceContextAsync());
+                    service.ReconcileAtStartup();
+                }
+            }
+            finally
+            {
+                RunnerIsolationPolicy.ForgetWorkspace(target);
+            }
 
             var after = await ReadAttempt(connectionString, caseName);
             Assert.Equal(interrupted ? "Quarantined" : before.ToString(), after.Status);

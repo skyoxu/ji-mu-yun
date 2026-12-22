@@ -597,6 +597,8 @@ app.MapGet("/api/admin/node-binding", async (
     PhaseAMetadataStore store,
     CancellationToken cancellationToken) =>
 {
+    // ADR-0038: private readback remains non-cacheable on every branch.
+    ApplyNoStore(context);
     if (RejectNonAdministrator(context) is not null)
         return Results.Json(new { error = "admin_required", code = "admin_required",
             message = "Administrator access is required.", requestId = context.TraceIdentifier },
