@@ -205,6 +205,7 @@ public sealed class WorkspaceRecoveryBehaviorTests
 
 
 /// <summary>ADR-0061 AD19: observe ordinary writes in isolated, owned workspaces.</summary>
+[Collection("PhaseA snapshot environment")]
 public sealed class S92LocalWorkspaceEvidenceTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     [Fact]
