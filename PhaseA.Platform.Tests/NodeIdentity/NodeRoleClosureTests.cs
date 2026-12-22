@@ -2042,90 +2042,98 @@ public sealed class NodeRoleClosureTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public Task ProgramDetachedPreviewAndRestoreAdmissionObservations() => SchedulerTestProcess.RunAsync(output, ProgramDetachedPreviewAndRestoreAdmissionObservationsBody);
+    public async Task ProgramDetachedPreviewAndRestoreAdmissionObservations()
+    {
+        // ADR-0061 AD19/20. Each production-role host retains its lock until process exit.
+        var rows = new List<JsonElement>();
+        foreach (var mode in new[] { "valid", "revoked", "stale-projection", "foreign-home", "foreign-project" })
+        {
+            var row = await SchedulerTestProcess.ObserveAsync(ProgramDetachedPreviewAndRestoreAdmissionObservationsBody, mode);
+            Assert.Equal(mode, row.GetProperty("mode").GetString());
+            rows.Add(row);
+        }
+        output.WriteLine("S206_PROGRAM_BOUNDARIES:" + JsonSerializer.Serialize(rows));
+    }
 
     [SchedulerCase]
-    private async Task ProgramDetachedPreviewAndRestoreAdmissionObservationsBody()
+    private static async Task<object> ProgramDetachedPreviewAndRestoreAdmissionObservationsBody(string mode)
     {
-        var rows=new List<object>();
-        foreach(var mode in new[]{"valid","revoked","stale-projection","foreign-home","foreign-project"})
+        if (mode is not ("valid" or "revoked" or "stale-projection" or "foreign-home" or "foreign-project"))
+            throw new ArgumentOutOfRangeException(nameof(mode));
+        await using var f=await S206AuthorityFixture.CreateAsync();
+        foreach(var resource in new[]{f.First,f.Second,f.Admin})
+            await f.Store.SetProjectBootstrapStatusAsync(resource.Project.ProjectId,"succeeded",null);
+        // Seed the existing legacy package catalog prerequisite through actual metadata APIs.
+        // This fixture record is not evidence of a real packager or Windows restore run.
+        using(S206TestSupport.EnterCurrentContext(f.First.Context))
         {
-            await using var f=await S206AuthorityFixture.CreateAsync();
-            foreach(var resource in new[]{f.First,f.Second,f.Admin})
-                await f.Store.SetProjectBootstrapStatusAsync(resource.Project.ProjectId,"succeeded",null);
-            // Seed the existing legacy package catalog prerequisite through actual metadata APIs.
-            // This fixture record is not evidence of a real packager or Windows restore run.
+            await f.Store.AddArtifactAsync(new ArtifactCreationCommand(f.First.RunId,f.First.Project.ProjectId,
+                "project-package-zip","exports/fixture.zip","Owned legacy package fixture"));
+            await f.Store.CompleteRunAsync(f.First.RunId,"succeeded",0,"Owned package fixture prerequisite.","","{}");
+        }
+        await using var host=await LifetimeHost.StartAsync(f,CreateTinySource(f.Root));
+        using var client=new HttpClient{BaseAddress=new Uri(host.Address)};
+        client.DefaultRequestHeaders.Authorization=new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer",f.SyntheticToken(f.First));
+        var restorePath="/api/projects/"+f.First.Project.ProjectId+"/packages/fixture.zip/restore";
+        using var initialRestore=await client.PostAsync(restorePath,System.Net.Http.Json.JsonContent.Create(new{operationKey="owned-initial"}));
+        var initialRestoreBody=await initialRestore.Content.ReadAsStringAsync();
+        if((int)initialRestore.StatusCode!=409 || !initialRestoreBody.Contains("package_snapshot_unavailable",StringComparison.Ordinal))
+            throw new InvalidOperationException("Actual non-versioned package restore gate unavailable: "+initialRestoreBody);
+        var queue=host.Host.Services.GetRequiredKeyedService<HeavyRunnerQueueService>("web-preview");
+        var held=new List<IAsyncDisposable>();
+        try
+        {
             using(S206TestSupport.EnterCurrentContext(f.First.Context))
-            {
-                await f.Store.AddArtifactAsync(new ArtifactCreationCommand(f.First.RunId,f.First.Project.ProjectId,
-                    "project-package-zip","exports/fixture.zip","Owned legacy package fixture"));
-                await f.Store.CompleteRunAsync(f.First.RunId,"succeeded",0,"Owned package fixture prerequisite.","","{}");
-            }
-            await using var host=await LifetimeHost.StartAsync(f,CreateTinySource(f.Root));
-            using var client=new HttpClient{BaseAddress=new Uri(host.Address)};
-            client.DefaultRequestHeaders.Authorization=new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer",f.SyntheticToken(f.First));
-            var restorePath="/api/projects/"+f.First.Project.ProjectId+"/packages/fixture.zip/restore";
-            using var initialRestore=await client.PostAsync(restorePath,System.Net.Http.Json.JsonContent.Create(new{operationKey="owned-initial"}));
-            var initialRestoreBody=await initialRestore.Content.ReadAsStringAsync();
-            if((int)initialRestore.StatusCode!=409 || !initialRestoreBody.Contains("package_snapshot_unavailable",StringComparison.Ordinal))
-                throw new InvalidOperationException("Actual non-versioned package restore gate unavailable: "+initialRestoreBody);
-            var queue=host.Host.Services.GetRequiredKeyedService<HeavyRunnerQueueService>("web-preview");
-            var held=new List<IAsyncDisposable>();
-            try
+                // The real queue serializes each project, independently of global capacity.
+                // One owned lease blocks this project's detached callback without self-deadlock.
+                for(var i=0;i<1;i++)
+                {
+                    var id=await f.Store.CreateRunAsync(f.First.Project.ProjectId,f.First.Project.WorkspaceId,"s236-owned-preview-blocker");
+                    held.Add(await queue.EnterAsync(id,f.First.AccountId,f.First.Project.ProjectId,"s236-owned-preview-blocker"));
+                }
+            using var response=await client.PostAsync("/api/projects/"+f.First.Project.ProjectId+"/packages/fixture.zip/web-preview",null);
+            var responseBody=await response.Content.ReadAsStringAsync();
+            if((int)response.StatusCode!=202)throw new InvalidOperationException("Actual HTTP preview admission unavailable: "+responseBody);
+            using var value=JsonDocument.Parse(responseBody);
+            var runId=value.RootElement.GetProperty("runId").GetString()!;
+            var queued=false;
+            var timer=Stopwatch.StartNew();
+            while(timer.Elapsed<TimeSpan.FromSeconds(10))
             {
                 using(S206TestSupport.EnterCurrentContext(f.First.Context))
-                    // The real queue serializes each project, independently of global capacity.
-                    // One owned lease blocks this project's detached callback without self-deadlock.
-                    for(var i=0;i<1;i++)
-                    {
-                        var id=await f.Store.CreateRunAsync(f.First.Project.ProjectId,f.First.Project.WorkspaceId,"s236-owned-preview-blocker");
-                        held.Add(await queue.EnterAsync(id,f.First.AccountId,f.First.Project.ProjectId,"s236-owned-preview-blocker"));
-                    }
-                using var response=await client.PostAsync("/api/projects/"+f.First.Project.ProjectId+"/packages/fixture.zip/web-preview",null);
-                var responseBody=await response.Content.ReadAsStringAsync();
-                if((int)response.StatusCode!=202)throw new InvalidOperationException("Actual HTTP preview admission unavailable: "+responseBody);
-                using var value=JsonDocument.Parse(responseBody);
-                var runId=value.RootElement.GetProperty("runId").GetString()!;
-                var queued=false;
-                var timer=Stopwatch.StartNew();
-                while(timer.Elapsed<TimeSpan.FromSeconds(10))
-                {
-                    using(S206TestSupport.EnterCurrentContext(f.First.Context))
-                        queued=queue.GetReadback(f.First.AccountId,false).Items.Any(item=>item.RunId==runId);
-                    if(queued)break;
-                    await Task.Delay(10);
-                }
-                if(!queued)throw new InvalidOperationException("Actual Program detached callback did not reach its real queue wait.");
-                Dictionary<string,string> Files()=>Directory.EnumerateFiles(f.First.Project.WorkspaceRootPath,"*",SearchOption.AllDirectories)
-                    .ToDictionary(path=>Path.GetRelativePath(f.First.Project.WorkspaceRootPath,path),path=>Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path))),StringComparer.Ordinal);
-                var before=Files();
-                if(mode!="valid")await f.FaultAsync(f.First,mode);
-                foreach(var lease in held)await lease.DisposeAsync();
-                held.Clear();
-                var observed=false;
-                RunSnapshot? run=null;
-                timer.Restart();
-                while(timer.Elapsed<TimeSpan.FromSeconds(20))
-                {
-                    run=await f.Store.GetRunSnapshotAsync(runId);
-                    observed=mode=="valid" ? run?.FinishedUtc is not null :
-                        host.CapturedLogs.Contains("Web preview generation failed unexpectedly.",StringComparison.Ordinal)&&host.CapturedLogs.Contains(runId,StringComparison.Ordinal);
-                    if(observed)break;
-                    await Task.Delay(10);
-                }
-                if(!observed)throw new InvalidOperationException("Actual Program callback outcome not observed: "+mode);
-                using var restoreAfter=await client.PostAsync(restorePath,System.Net.Http.Json.JsonContent.Create(new{operationKey="owned-after"}));
-                var after=Files();
-                var changed=before.Keys.Union(after.Keys).Where(path=>!before.TryGetValue(path,out var left)||
-                    !after.TryGetValue(path,out var right)||left!=right).Order().ToArray();
-                rows.Add(new{mode,httpAccepted=true,queueWaitObserved=queued,callbackObserved=observed,
-                    started=run?.StartedUtc is not null,status=run?.Status,finished=run?.FinishedUtc is not null,changed,
-                    restoreInitialStatus=(int)initialRestore.StatusCode,restoreInitialCode="package_snapshot_unavailable",restoreAfterStatus=(int)restoreAfter.StatusCode,
-                    proofScope="actual HTTP Task.Run and queue/current-authority boundary; initial restore is a safe non-versioned-package rejection, not native restore/ACL activation"});
+                    queued=queue.GetReadback(f.First.AccountId,false).Items.Any(item=>item.RunId==runId);
+                if(queued)break;
+                await Task.Delay(10);
             }
-            finally { foreach(var lease in held)await lease.DisposeAsync(); }
+            if(!queued)throw new InvalidOperationException("Actual Program detached callback did not reach its real queue wait.");
+            Dictionary<string,string> Files()=>Directory.EnumerateFiles(f.First.Project.WorkspaceRootPath,"*",SearchOption.AllDirectories)
+                .ToDictionary(path=>Path.GetRelativePath(f.First.Project.WorkspaceRootPath,path),path=>Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path))),StringComparer.Ordinal);
+            var before=Files();
+            if(mode!="valid")await f.FaultAsync(f.First,mode);
+            foreach(var lease in held)await lease.DisposeAsync();
+            held.Clear();
+            var observed=false;
+            RunSnapshot? run=null;
+            timer.Restart();
+            while(timer.Elapsed<TimeSpan.FromSeconds(20))
+            {
+                run=await f.Store.GetRunSnapshotAsync(runId);
+                observed=mode=="valid" ? run?.FinishedUtc is not null :
+                    host.CapturedLogs.Contains("Web preview generation failed unexpectedly.",StringComparison.Ordinal)&&host.CapturedLogs.Contains(runId,StringComparison.Ordinal);
+                if(observed)break;
+                await Task.Delay(10);
+            }
+            if(!observed)throw new InvalidOperationException("Actual Program callback outcome not observed: "+mode);
+            using var restoreAfter=await client.PostAsync(restorePath,System.Net.Http.Json.JsonContent.Create(new{operationKey="owned-after"}));
+            var after=Files();
+            var changed=before.Keys.Union(after.Keys).Where(path=>!before.TryGetValue(path,out var left)||
+                !after.TryGetValue(path,out var right)||left!=right).Order().ToArray();
+            return new{mode,httpAccepted=true,queueWaitObserved=queued,callbackObserved=observed,
+                started=run?.StartedUtc is not null,status=run?.Status,finished=run?.FinishedUtc is not null,changed,
+                restoreInitialStatus=(int)initialRestore.StatusCode,restoreInitialCode="package_snapshot_unavailable",restoreAfterStatus=(int)restoreAfter.StatusCode,
+                proofScope="actual HTTP Task.Run and queue/current-authority boundary; initial restore is a safe non-versioned-package rejection, not native restore/ACL activation"};
         }
-        output.WriteLine("S206_PROGRAM_BOUNDARIES:"+JsonSerializer.Serialize(rows));
+        finally { foreach(var lease in held)await lease.DisposeAsync(); }
     }
 
     // ADR-0061 AD20: each ordinary queue keeps same-project serialization with spare capacity.
