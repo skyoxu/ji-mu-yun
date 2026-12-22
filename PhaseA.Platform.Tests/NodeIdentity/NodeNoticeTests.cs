@@ -16,6 +16,7 @@ using Xunit.Abstractions;
 namespace PhaseA.Platform.Tests.NodeIdentity;
 
 // ADR-0061 AD14/17/25: actual protected Program composition and disposable SQLite.
+[Collection("PhaseA process HTTP")]
 public sealed class NodeNoticeTests(ITestOutputHelper output)
 {
     [Fact]
@@ -513,7 +514,11 @@ public sealed class NodeNoticeTests(ITestOutputHelper output)
     [Fact]
     public async Task O_38765C481069() => output.WriteLine("S206_NOTICE_INTEGRATION:"+JsonSerializer.Serialize(await ObserveAtomicAsync()));
 
-    internal static async Task<object> ObserveAtomicAsync()
+    internal static async Task<object> ObserveAtomicAsync() =>
+        await SchedulerTestProcess.ObserveAsync(ObserveAtomicAsyncBody, "single");
+
+    [SchedulerCase]
+    private static async Task<object> ObserveAtomicAsyncBody(string _mode)
     {
         await using var f=await S206AuthorityFixture.CreateAsync();
         await using var host=await NoticeHost.StartAsync(f);
@@ -553,7 +558,11 @@ public sealed class NodeNoticeTests(ITestOutputHelper output)
     [Fact]
     public async Task O_AF6F5C359B10() => output.WriteLine("S206_NOTICE_INTEGRATION:"+JsonSerializer.Serialize(await ObserveMembershipAsync()));
 
-    internal static async Task<object> ObserveMembershipAsync()
+    internal static async Task<object> ObserveMembershipAsync() =>
+        await SchedulerTestProcess.ObserveAsync(ObserveMembershipAsyncBody, "single");
+
+    [SchedulerCase]
+    private static async Task<object> ObserveMembershipAsyncBody(string _mode)
     {
         await using var f=await S206AuthorityFixture.CreateAsync();
         await using var host=await NoticeHost.StartAsync(f);
@@ -586,7 +595,11 @@ public sealed class NodeNoticeTests(ITestOutputHelper output)
     [Fact]
     public async Task O_F1A2E019E2FE() => output.WriteLine("S206_NOTICE_INTEGRATION:"+JsonSerializer.Serialize(await ObserveExpiryAsync()));
 
-    internal static async Task<object> ObserveExpiryAsync()
+    internal static async Task<object> ObserveExpiryAsync() =>
+        await SchedulerTestProcess.ObserveAsync(ObserveExpiryAsyncBody, "single");
+
+    [SchedulerCase]
+    private static async Task<object> ObserveExpiryAsyncBody(string _mode)
     {
         await using var f=await S206AuthorityFixture.CreateAsync();
         await using var host=await NoticeHost.StartAsync(f);
@@ -638,6 +651,18 @@ public sealed class NodeNoticeTests(ITestOutputHelper output)
     private async Task EmitEligibilityAsync() => output.WriteLine("S206_NOTICE_INTEGRATION:"+JsonSerializer.Serialize(await ObserveEligibilityAsync()));
 
     private static async Task<object> ObserveEligibilityAsync()
+    {
+        var matrix = await SchedulerTestProcess.ObserveAsync(ObserveEligibilityBody, "single");
+        var result = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(matrix)!;
+        var authority=new List<object>();
+        foreach(var mode in new[]{"no-context","forged-context","forged-admin","revoked","foreign-home","missing-home","foreign-local","stale-projection"})
+            authority.Add(await ObserveModeAsync(mode));
+        result.Add("authority", JsonSerializer.SerializeToElement(authority));
+        return result;
+    }
+
+    [SchedulerCase]
+    private static async Task<object> ObserveEligibilityBody(string _mode)
     {
         // Every exact bound case independently invokes actual operations. Common
         // fixture construction does not substitute another case's result/receipt.
@@ -697,11 +722,8 @@ public sealed class NodeNoticeTests(ITestOutputHelper output)
                 count=await reader.UnreadCountAsync(),read=await reader.MarkReadAsync("all",1)});
         }
         var final=await StateAsync(f.ConnectionString);
-        var authority=new List<object>();
-        foreach(var mode in new[]{"no-context","forged-context","forged-admin","revoked","foreign-home","missing-home","foreign-local","stale-projection"})
-            authority.Add(await ObserveModeAsync(mode));
         return new{baseline,afterQuery,accountObservations,
-            ownRead,repeatRead,foreignRead,staleRead,unknownRead,afterRead,newRevision,newRead,afterNewRead,withdrawal,final,authority,
+            ownRead,repeatRead,foreignRead,staleRead,unknownRead,afterRead,newRevision,newRead,afterNewRead,withdrawal,final,
             expectedAccount=f.First.AccountId,otherAccount=f.Second.AccountId,nodeId=f.Options.NodeId,
             privateContentUnchanged=contentA==f.ContentHash(f.First)&&contentB==f.ContentHash(f.Second),nativeWindowsEvidence=false,scope="same-host"};
     }
@@ -713,7 +735,11 @@ public sealed class NodeNoticeTests(ITestOutputHelper output)
 
     private async Task EmitForgeryAsync() => output.WriteLine("S206_NOTICE_FORGERY:"+JsonSerializer.Serialize(await ObserveForgeryAsync()));
 
-    private static async Task<object> ObserveForgeryAsync()
+    private static async Task<object> ObserveForgeryAsync() =>
+        await SchedulerTestProcess.ObserveAsync(ObserveForgeryAsyncBody, "single");
+
+    [SchedulerCase]
+    private static async Task<object> ObserveForgeryAsyncBody(string _mode)
     {
         await using var f=await S206AuthorityFixture.CreateAsync();
         await using var host=await NoticeHost.StartAsync(f);
@@ -774,7 +800,10 @@ public sealed class NodeNoticeTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public async Task O_863894E117B8()
+    public Task O_863894E117B8() => SchedulerTestProcess.RunAsync(output, O_863894E117B8Body);
+
+    [SchedulerCase]
+    private async Task O_863894E117B8Body()
     {
         await using var f=await S206AuthorityFixture.CreateAsync();
         await using var host=await NoticeHost.StartAsync(f);
@@ -830,7 +859,10 @@ public sealed class NodeNoticeTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public async Task O_C11143A9F8A7()
+    public Task O_C11143A9F8A7() => SchedulerTestProcess.RunAsync(output, O_C11143A9F8A7Body);
+
+    [SchedulerCase]
+    private async Task O_C11143A9F8A7Body()
     {
         await using var f=await S206AuthorityFixture.CreateAsync();
         await using var host=await NoticeHost.StartAsync(f);
@@ -860,7 +892,11 @@ public sealed class NodeNoticeTests(ITestOutputHelper output)
             nativeWindowsEvidence=false}));
     }
 
-    private static async Task<object> ObserveModeAsync(string mode)
+    private static async Task<object> ObserveModeAsync(string mode) =>
+        await SchedulerTestProcess.ObserveAsync(ObserveModeAsyncBody, mode);
+
+    [SchedulerCase]
+    private static async Task<object> ObserveModeAsyncBody(string mode)
     {
         await using var f=await S206AuthorityFixture.CreateAsync();
         // Direct, existing production bindings are exercised before optional future seam discovery.

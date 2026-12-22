@@ -5,18 +5,43 @@ import json
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[2]
-BOUND = {'logs/s206-b16/green2/Administrator_IZ3H5BJSZD44YHZ_2026-12-21_01_21_45.trx': 'sha256:c88db412f2ab01d30cdfb9dcd68ede432ce2ada1e46d3ae8b309354ebfe8cb3c', 'PhaseA.Platform.Tests/NodeIdentity/EntryBoundaryTests.cs': 'sha256:01a845cc9937b1e98760f7b17bd8573192daee20fdf49b0e4fd6dd9689bf090f', 'logs/s206-b16/isolated-managed-provenance.json': 'sha256:a289d84d96b777e87f2dbe228dd996e8897b2953a9923cf3df98208df3dbf445', 'logs/s206-b16/build/net8.0/PhaseA.Platform.dll': 'sha256:0d2874cd322653a450f6ef209988c4685e60f54a349cff9ab0a554052cc1da30', 'logs/s206-b16/build/net8.0/PhaseA.Platform.Tests.dll': 'sha256:a39b195ea4e080d3ed3e9cbdbd860f6b115b581f4bd0fd0e943ee2c6e5765776', 'logs/s206-b16/build/net8.0/PhaseA.Platform.pdb': 'sha256:7f9b7b9ce25c3a4058ff847697619c2936b6921117c3f43f8634dd2ba09d15bb', 'logs/s206-b16/build/net8.0/PhaseA.Platform.Tests.pdb': 'sha256:21909c8ad15bba4c9033d60ef37c8ebba0a28a8eeba2147c6322c700a9871863'}
+BOUND = {
+    "PhaseA.Platform.Tests/NodeIdentity/EntryBoundaryTests.cs": "sha256:01a845cc9937b1e98760f7b17bd8573192daee20fdf49b0e4fd6dd9689bf090f",
+    "logs/pr32-lifecycle/managed-provenance.json": "sha256:7ad1f33005436dfd6c6f3bf5e474552773299821074fbcc56c0d1cea7a4172aa",
+    "PhaseA.Platform.Tests/bin/Debug/net8.0/PhaseA.Platform.dll": "sha256:379124d7730c560b31d6ede1888e2d00323c14e95fd4f9611b97c720f5f2e2c8",
+    "PhaseA.Platform.Tests/bin/Debug/net8.0/PhaseA.Platform.Tests.dll": "sha256:2929e9d791ec8c78fb2cc4eb67e11636bce1c7de3fc86878f609a3fa09e9c004",
+    "PhaseA.Platform.Tests/bin/Debug/net8.0/PhaseA.Platform.pdb": "sha256:4f565cdb035c8ee2c7e02e76491a22489c4ba6b9f939e3b3d6bde310716d310f",
+    "PhaseA.Platform.Tests/bin/Debug/net8.0/PhaseA.Platform.Tests.pdb": "sha256:7fed484c8a732f74858bcb8e46f5f56c967ce2541cb18204d61f5b6d01c15557"
+}
+ENTRY = {
+    "logs/pr32-lifecycle/managed-entry/controls.trx": "sha256:ccde78c157b5e1454fa65c8cd95cdf62d3073e873026538c45dd1b5818a09548",
+    "logs/pr32-lifecycle/managed-entry/host-trace.txt": "sha256:84c990a3dab7d31ba51e777944b308689560aaf3f5c9f63078f4d78e8a4bda35",
+    "logs/pr32-lifecycle/managed-entry/exit.txt": "sha256:13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
+}
+
+
+def verify_managed_build():
+    for path, expected in BOUND.items():
+        assert "sha256:" + sha256((ROOT / path).read_bytes()).hexdigest() == expected
+    records = json.loads((ROOT / "logs/pr32-lifecycle/managed-provenance.json").read_bytes())
+    assert {r["file"] for r in records} == {"PhaseA.Platform.dll", "PhaseA.Platform.Tests.dll"}
+    for record in records:
+        assert record["sha256"] == BOUND["PhaseA.Platform.Tests/bin/Debug/net8.0/" + record["file"]]
+        assert record["documents"]
+        for doc in record["documents"]:
+            assert doc["matches"] and "sha256:" + sha256((ROOT / doc["path"]).read_bytes()).hexdigest() == doc["sha256"]
 
 
 def verify_entry_boundary():
-    for path, expected in BOUND.items():
-        assert 'sha256:' + sha256((ROOT / path).read_bytes()).hexdigest() == expected
-    records = json.loads((ROOT / next(p for p in BOUND if p.endswith("provenance.json"))).read_bytes())
-    for record in records:
-        assert record["sha256"] == BOUND["logs/s206-b16/build/net8.0/" + record["file"]]
-        for doc in record["documents"]:
-            assert doc["matches"] and 'sha256:' + sha256((ROOT/doc["path"]).read_bytes()).hexdigest() == doc["sha256"]
-    report = ET.parse(ROOT / next(p for p in BOUND if p.endswith('.trx')))
+    verify_managed_build()
+    for path, expected in ENTRY.items():
+        assert "sha256:" + sha256((ROOT / path).read_bytes()).hexdigest() == expected
+    folder = ROOT / "logs/pr32-lifecycle/managed-entry"
+    assert (folder / "exit.txt").read_text(encoding="utf-8-sig").strip() == "0"
+    trace = (folder / "host-trace.txt").read_text(encoding="utf-8", errors="replace").replace(chr(92), "/").casefold()
+    for binary in (path for path in BOUND if path.endswith(".dll")):
+        assert f"adding tpa entry: {(ROOT / binary).as_posix().casefold()}," in trace
+    report = ET.parse(ROOT / next(p for p in ENTRY if p.endswith('.trx')))
     rows = report.findall('.//{*}UnitTestResult')
     expected = {f'SessionHostCannotServeActiveContentOnAnotherPort(host: "{purpose}.example.invalid")'
                 for purpose in ('login','public','workbench')}

@@ -21,7 +21,10 @@ public sealed class S30VerifiedStartupRecoveryHandoffTests(ITestOutputHelper out
         "RecoverVerifiedPriorSchedulerAsync", BindingFlags.Static | BindingFlags.NonPublic);
 
     [Fact]
-    public Task RequiresHeldSchedulerOwner() => ObserveAsync(async () =>
+    public Task RequiresHeldSchedulerOwner() => SchedulerTestProcess.RunAsync(output, RequiresHeldSchedulerOwnerBody);
+
+    [SchedulerCase]
+    private Task RequiresHeldSchedulerOwnerBody() => ObserveAsync(async () =>
     {
         var fixture = await Fixture.CreateAsync();
         var before = await fixture.StateAsync();
@@ -37,7 +40,10 @@ public sealed class S30VerifiedStartupRecoveryHandoffTests(ITestOutputHelper out
     });
 
     [Fact]
-    public Task PreservesBindingIntegrityGate() => ObserveAsync(async () =>
+    public Task PreservesBindingIntegrityGate() => SchedulerTestProcess.RunAsync(output, PreservesBindingIntegrityGateBody);
+
+    [SchedulerCase]
+    private Task PreservesBindingIntegrityGateBody() => ObserveAsync(async () =>
     {
         var fixture = await Fixture.CreateAsync();
         using var owner = fixture.HoldFixtureScheduler();
@@ -49,7 +55,10 @@ public sealed class S30VerifiedStartupRecoveryHandoffTests(ITestOutputHelper out
     });
 
     [Fact]
-    public Task ReadsProofBeforeMaintenance() => ObserveAsync(async () =>
+    public Task ReadsProofBeforeMaintenance() => SchedulerTestProcess.RunAsync(output, ReadsProofBeforeMaintenanceBody);
+
+    [SchedulerCase]
+    private Task ReadsProofBeforeMaintenanceBody() => ObserveAsync(async () =>
     {
         var fixture = await Fixture.CreateAsync();
         using var owner = fixture.HoldFixtureScheduler();
@@ -65,7 +74,10 @@ public sealed class S30VerifiedStartupRecoveryHandoffTests(ITestOutputHelper out
     });
 
     [Fact]
-    public Task RefusesUnknownAndStaleEvidence() => ObserveAsync(async () =>
+    public Task RefusesUnknownAndStaleEvidence() => SchedulerTestProcess.RunAsync(output, RefusesUnknownAndStaleEvidenceBody);
+
+    [SchedulerCase]
+    private Task RefusesUnknownAndStaleEvidenceBody() => ObserveAsync(async () =>
     {
         var fixture = await Fixture.CreateAsync();
         using var owner = fixture.HoldFixtureScheduler();
@@ -85,7 +97,10 @@ public sealed class S30VerifiedStartupRecoveryHandoffTests(ITestOutputHelper out
     });
 
     [Fact]
-    public Task RechecksAfterReconciliation() => ObserveAsync(async () =>
+    public Task RechecksAfterReconciliation() => SchedulerTestProcess.RunAsync(output, RechecksAfterReconciliationBody);
+
+    [SchedulerCase]
+    private Task RechecksAfterReconciliationBody() => ObserveAsync(async () =>
     {
         var fixture = await Fixture.CreateAsync();
         using var owner = fixture.HoldFixtureScheduler();
@@ -102,7 +117,10 @@ public sealed class S30VerifiedStartupRecoveryHandoffTests(ITestOutputHelper out
     });
 
     [Fact]
-    public Task PreservesFreshAndIdleStart() => ObserveAsync(async () =>
+    public Task PreservesFreshAndIdleStart() => SchedulerTestProcess.RunAsync(output, PreservesFreshAndIdleStartBody);
+
+    [SchedulerCase]
+    private Task PreservesFreshAndIdleStartBody() => ObserveAsync(async () =>
     {
         var fresh = await Fixture.CreateAsync(fresh: true);
         var idle = await Fixture.CreateAsync(idle: true);

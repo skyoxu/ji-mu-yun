@@ -27,7 +27,10 @@ public sealed class NodePersistenceTests(ITestOutputHelper output)
 {
     // ADR-0061 AD21: restore only one ordinary content snapshot in a disposable Windows workspace.
     [Fact]
-    public async Task S67OwnedSnapshotRestorePreservesAuthority()
+    public Task S67OwnedSnapshotRestorePreservesAuthority() => SchedulerTestProcess.RunAsync(output, S67OwnedSnapshotRestorePreservesAuthorityBody);
+
+    [SchedulerCase]
+    private async Task S67OwnedSnapshotRestorePreservesAuthorityBody()
     {
         var root = Directory.CreateDirectory(S206TestSupport.CreateOwnedFixtureRoot("s67-restore-")).FullName;
         var workspace = Path.Combine(root, "workspaces");
@@ -242,6 +245,15 @@ public sealed class NodePersistenceTests(ITestOutputHelper output)
     [Fact]
     public async Task S31AdminBindingDiagnostic()
     {
+        var selected = Environment.GetEnvironmentVariable("S206_S31_INSTANCE");
+        string[] cases = selected is null ? ["instance-a", "instance-b"] : [selected];
+        foreach (var item in cases)
+            await SchedulerTestProcess.RunAsync(output, S31AdminBindingDiagnosticBody, item);
+    }
+
+    [SchedulerCase]
+    private async Task S31AdminBindingDiagnosticBody()
+    {
         var label = Environment.GetEnvironmentVariable("S206_S31_INSTANCE");
         if (label is not ("instance-a" or "instance-b"))
             throw new InvalidOperationException("Expected an explicit disposable diagnostic label.");
@@ -421,6 +433,15 @@ public sealed class NodePersistenceTests(ITestOutputHelper output)
 
     [Fact]
     public async Task S31ProductionStartupCheckpoints()
+    {
+        var selected = Environment.GetEnvironmentVariable("S206_S31_CHECKPOINT");
+        string[] cases = selected is null ? ["normal", "readback", "facades", "cleanup", "consumers"] : [selected];
+        foreach (var item in cases)
+            await SchedulerTestProcess.RunAsync(output, S31ProductionStartupCheckpointsBody, item);
+    }
+
+    [SchedulerCase]
+    private async Task S31ProductionStartupCheckpointsBody()
     {
         var candidate = typeof(SchedulerOwnedWork).Assembly;
         var program = candidate.GetType("Program", throwOnError: true)!;
@@ -674,7 +695,10 @@ public sealed class NodePersistenceTests(ITestOutputHelper output)
 
     // ADR-0061: real local persistence survives a new test-host process; no service/global owner startup.
     [Fact]
-    public async Task O_E173D2E7279D()
+    public Task O_E173D2E7279D() => SchedulerTestProcess.RunAsync(output, O_E173D2E7279DBody);
+
+    [SchedulerCase]
+    private async Task O_E173D2E7279DBody()
     {
         using var environment = FoundationEnvironment.Create();
         var restartInput = Environment.GetEnvironmentVariable("S206_PERSISTENCE_RESTART_INPUT");

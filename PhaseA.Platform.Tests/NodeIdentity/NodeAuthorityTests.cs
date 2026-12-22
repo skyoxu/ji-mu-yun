@@ -22,6 +22,7 @@ using Xunit.Abstractions;
 namespace PhaseA.Platform.Tests.NodeIdentity;
 
 // ADR-0061 AD14: inspect actual Program objects, not an alternate test DI graph.
+[Collection("PhaseA process HTTP")]
 public sealed class NodeAuthorityTests(ITestOutputHelper output)
 {
     // ADR-0061 AD14/19: compare normal project and central account policy on an owned entry host.
@@ -973,7 +974,10 @@ public sealed class NodeAuthorityTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public async Task RestrictedObjectsReplacePrivilegedEscapes()
+    public Task RestrictedObjectsReplacePrivilegedEscapes() => SchedulerTestProcess.RunAsync(output, RestrictedObjectsReplacePrivilegedEscapesBody);
+
+    [SchedulerCase]
+    private async Task RestrictedObjectsReplacePrivilegedEscapesBody()
     {
         var root = Path.Combine(Path.GetTempPath(), "s206-capability-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);

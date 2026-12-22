@@ -16,7 +16,10 @@ namespace PhaseA.Platform.Tests.NodeIdentity;
 public sealed class S58CoveringSnapshotTests(ITestOutputHelper output)
 {
     [Fact]
-    public async Task DeletedOwnedFileReturnsOnlyWithItsCoveringSnapshotAndBoundEvidence()
+    public Task DeletedOwnedFileReturnsOnlyWithItsCoveringSnapshotAndBoundEvidence() => SchedulerTestProcess.RunAsync(output, DeletedOwnedFileReturnsOnlyWithItsCoveringSnapshotAndBoundEvidenceBody);
+
+    [SchedulerCase]
+    private async Task DeletedOwnedFileReturnsOnlyWithItsCoveringSnapshotAndBoundEvidenceBody()
     {
         Assert.True(OperatingSystem.IsWindows(), "This case requires the Windows restore and ACL boundary.");
         var root = S206TestSupport.CreateOwnedFixtureRoot("s58-covering-snapshot-");

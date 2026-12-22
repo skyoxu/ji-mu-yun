@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using System.Net.Sockets;
@@ -30,7 +31,10 @@ public sealed class NodeRoleClosureTests(ITestOutputHelper output)
 {
     // ADR-0061 AD18/20: exercise the ordered startup gates with a private scheduler file.
     [Fact]
-    public async Task S83ProductionRegistrationProofs()
+    public Task S83ProductionRegistrationProofs() => SchedulerTestProcess.RunAsync(output, S83ProductionRegistrationProofsBody);
+
+    [SchedulerCase]
+    private async Task S83ProductionRegistrationProofsBody()
     {
         var root = Directory.CreateDirectory(S206TestSupport.CreateOwnedFixtureRoot("s83-startup-")).FullName;
         var options = S206TestSupport.OwnedNodeOptions(new()
@@ -129,7 +133,10 @@ public sealed class NodeRoleClosureTests(ITestOutputHelper output)
 
     // ADR-0061 AD19/20: use the real preview owners with isolated SQLite and no external exporter.
     [Fact]
-    public async Task S53DetachedPreviewRoleAtDispatchAndPublication()
+    public Task S53DetachedPreviewRoleAtDispatchAndPublication() => SchedulerTestProcess.RunAsync(output, S53DetachedPreviewRoleAtDispatchAndPublicationBody);
+
+    [SchedulerCase]
+    private async Task S53DetachedPreviewRoleAtDispatchAndPublicationBody()
     {
         var root = Directory.CreateDirectory(S206TestSupport.CreateOwnedFixtureRoot("s53-preview-")).FullName;
         var localEngine = Path.Combine(root, "fixture-engine");
@@ -334,7 +341,10 @@ public sealed class NodeRoleClosureTests(ITestOutputHelper output)
 
     // ADR-0061 AD17-20: exercise current authority with disposable metadata and bounded callbacks.
     [Fact]
-    public async Task S36LocalAuthorityAndLifetimeObservations()
+    public Task S36LocalAuthorityAndLifetimeObservations() => SchedulerTestProcess.RunAsync(output, S36LocalAuthorityAndLifetimeObservationsBody);
+
+    [SchedulerCase]
+    private async Task S36LocalAuthorityAndLifetimeObservationsBody()
     {
         const string projectId = "s36-local-work";
         const string otherProjectId = "s36-legacy-work";
@@ -903,6 +913,88 @@ public sealed class NodeRoleClosureTests(ITestOutputHelper output)
         public List<string> Paths { get; } = [];
 
         public void EnsureSeeded(string projectRepoPath) => Paths.Add(projectRepoPath);
+    }
+
+    [Fact]
+    public async Task S26OrdinaryOwnerGetsIterationGoalPrerequisiteResult()
+    {
+        const string projectId = "s26-iteration-goal-owner";
+        var fixture = await S206QueueFixture.CreateAsync(projectId);
+        using var current = S206TestSupport.EnterCurrentContext(fixture.Context);
+        var project = await fixture.Store.GetProjectSnapshotAsync(projectId)
+            ?? throw new InvalidOperationException("Owned iteration-goal fixture is missing.");
+        Directory.CreateDirectory(project.RepoPath);
+        Directory.CreateDirectory(project.RuntimePath);
+        Directory.CreateDirectory(project.MetaPath);
+
+        var workspaceRoot = Path.GetDirectoryName(Path.GetDirectoryName(project.WorkspaceRootPath))!;
+        var database = Path.Combine(Path.GetDirectoryName(workspaceRoot)!, "metadata.sqlite3");
+        var options = S206TestSupport.OwnedNodeOptions(new()
+        {
+            ["HOSTED_WORKSPACE_ROOT"] = workspaceRoot,
+            ["PHASEA_METADATA_DB_PATH"] = database,
+        });
+        var connection = new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder { DataSource = database, Pooling = false };
+        NodeProjectMetadata metadata = new PhaseAMetadataStore(connection.ToString(), options);
+        var runner = new NoS24ProcessRunner();
+        var seeder = new RecordingS24Seeder();
+        var queue = new HeavyRunnerQueueService(TimeSpan.FromSeconds(1), 1, metadata);
+        var service = new PrototypeIterationGoalService(metadata, options, runner, seeder, heavyRunnerQueue: queue);
+
+        var result = await service.ExecuteNextAsync(fixture.AccountId, projectId);
+
+        Assert.Equal("legacy_plan_source_unknown", result.Status);
+        Assert.Empty(seeder.Paths);
+        Assert.Equal(0, runner.Calls);
+    }
+
+    [Fact]
+    public async Task S26ProjectCreationLeavesOwnershipDenialToMiddleware()
+    {
+        var fixture = await CreateS3FixtureAsync();
+        using var current = S206TestSupport.EnterCurrentContext(fixture.Owner);
+        var context = new DefaultHttpContext();
+        context.Items["phasea.identity"] = new AccountIdentity(
+            fixture.Owner.AccountId, "ordinary-owner", PhaseAAuth.UserRole);
+        using var payload = JsonDocument.Parse("""{"gameName":""}""");
+
+        var contract = typeof(Func<JsonElement, HttpContext, ProjectCreationService, ProjectInitializationService,
+            ILoggerFactory, CancellationToken, Task<IResult>>);
+        var parameterTypes = contract.GetMethod("Invoke")!.GetParameters().Select(item => item.ParameterType);
+        var method = Assert.Single(typeof(Program).GetNestedTypes(BindingFlags.NonPublic)
+            .SelectMany(type => type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
+            .Where(candidate => candidate.ReturnType == typeof(Task<IResult>) &&
+                candidate.GetParameters().Select(item => item.ParameterType).SequenceEqual(parameterTypes)));
+        var declaring = method.DeclaringType!;
+        var instance = Assert.Single(declaring.GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)
+            .Where(field => field.FieldType == declaring)).GetValue(null);
+        var handler = method.CreateDelegate<Func<JsonElement, HttpContext, ProjectCreationService,
+            ProjectInitializationService, ILoggerFactory, CancellationToken, Task<IResult>>>(instance);
+
+        var control = await handler(payload.RootElement, context, fixture.Creation, null!,
+            NullLoggerFactory.Instance, CancellationToken.None);
+        Assert.Equal(StatusCodes.Status400BadRequest, Assert.IsAssignableFrom<IStatusCodeHttpResult>(control).StatusCode);
+
+        foreach (var wrongHome in new[] { true, false })
+        {
+            var options = wrongHome ? fixture.Options : fixture.Options with { NodeId = "s26-unbound-creation-node" };
+            using var projection = wrongHome ? await fixture.UseProjectionHomeAsync("s26-stale-creation-home") : null;
+            var before = await fixture.ReadFactsAsync();
+            var store = new PhaseAMetadataStore(fixture.Connection, options);
+            var creation = new ProjectCreationService(store, options, fixture.Rules, fixture.Effects,
+                creationConcurrencyLimiter: fixture.Limiter, runnerProvisioner: fixture.Effects);
+            IResult? result = null;
+            var error = await Record.ExceptionAsync(async () =>
+                result = await handler(payload.RootElement, context, creation, null!,
+                    NullLoggerFactory.Instance, CancellationToken.None));
+            Assert.Equal(before, await fixture.ReadFactsAsync());
+            Assert.Equal(0, fixture.Effects.Seeds);
+            Assert.Equal(0, fixture.Effects.Provisions);
+            Assert.True(result is not IStatusCodeHttpResult { StatusCode: StatusCodes.Status500InternalServerError },
+                "Project creation returned HTTP 500 instead of propagating the current authority denial.");
+            var denial = Assert.IsType<UnauthorizedAccessException>(error);
+            Assert.Equal(wrongHome ? "current_node_authority_required" : "node_binding_unavailable", denial.Message);
+        }
     }
 
     // ADR-0061 AD19/20: normal owned project calls must close before any production effect.
@@ -1811,7 +1903,10 @@ public sealed class NodeRoleClosureTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public async Task OrdinaryWriteQueueAndBackgroundGrantObservations()
+    public Task OrdinaryWriteQueueAndBackgroundGrantObservations() => SchedulerTestProcess.RunAsync(output, OrdinaryWriteQueueAndBackgroundGrantObservationsBody);
+
+    [SchedulerCase]
+    private async Task OrdinaryWriteQueueAndBackgroundGrantObservationsBody()
     {
         const string projectId = "s33-ordinary";
         var fixture = await S206QueueFixture.CreateAsync(projectId);
@@ -1947,7 +2042,10 @@ public sealed class NodeRoleClosureTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public async Task ProgramDetachedPreviewAndRestoreAdmissionObservations()
+    public Task ProgramDetachedPreviewAndRestoreAdmissionObservations() => SchedulerTestProcess.RunAsync(output, ProgramDetachedPreviewAndRestoreAdmissionObservationsBody);
+
+    [SchedulerCase]
+    private async Task ProgramDetachedPreviewAndRestoreAdmissionObservationsBody()
     {
         var rows=new List<object>();
         foreach(var mode in new[]{"valid","revoked","stale-projection","foreign-home","foreign-project"})
@@ -2651,7 +2749,10 @@ public sealed class NodeRoleClosureTests(ITestOutputHelper output)
 
     // ADR-0061 AD20: ordinary local work is sealed before cancellation, and stays closed for publication.
     [Fact]
-    public async Task ShutdownAdmissionOrderObservations()
+    public Task ShutdownAdmissionOrderObservations() => SchedulerTestProcess.RunAsync(output, ShutdownAdmissionOrderObservationsBody);
+
+    [SchedulerCase]
+    private async Task ShutdownAdmissionOrderObservationsBody()
     {
         var root = S206TestSupport.CreateOwnedFixtureRoot("s37-queue-order-");
         Directory.CreateDirectory(root);
@@ -2785,7 +2886,10 @@ public sealed class NodeRoleClosureTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public async Task OwnedCancellationAndLegacyStateObservations()
+    public Task OwnedCancellationAndLegacyStateObservations() => SchedulerTestProcess.RunAsync(output, OwnedCancellationAndLegacyStateObservationsBody);
+
+    [SchedulerCase]
+    private async Task OwnedCancellationAndLegacyStateObservationsBody()
     {
         var root = S206TestSupport.CreateOwnedFixtureRoot("s96-");
         Directory.CreateDirectory(root);
@@ -2942,10 +3046,16 @@ public sealed class NodeRoleClosureTests(ITestOutputHelper output)
     // ADR-0061 AD18/AD20: a disposable queue and a scripted cleanup result exercise
     // the real cleanup coordinator. The command has no executable or native Runner.
     [Fact]
-    public Task OrdinaryVerifiedCleanupReadback() => ObserveOrdinaryCleanupAsync(failCleanup: false);
+    public Task OrdinaryVerifiedCleanupReadback() => SchedulerTestProcess.RunAsync(output, OrdinaryVerifiedCleanupReadbackBody);
+
+    [SchedulerCase]
+    private Task OrdinaryVerifiedCleanupReadbackBody() => ObserveOrdinaryCleanupAsync(failCleanup: false);
 
     [Fact]
-    public Task OrdinaryFailedCleanupReadback() => ObserveOrdinaryCleanupAsync(failCleanup: true);
+    public Task OrdinaryFailedCleanupReadback() => SchedulerTestProcess.RunAsync(output, OrdinaryFailedCleanupReadbackBody);
+
+    [SchedulerCase]
+    private Task OrdinaryFailedCleanupReadbackBody() => ObserveOrdinaryCleanupAsync(failCleanup: true);
 
     private async Task ObserveOrdinaryCleanupAsync(bool failCleanup)
     {
@@ -3033,10 +3143,16 @@ public sealed class NodeRoleClosureTests(ITestOutputHelper output)
 
     // ADR-0061 AD18/AD20: local ownership and closed-admission cleanup with no launching executable.
     [Fact]
-    public Task VerifiedCleanupAfterShutdown() => ObserveOwnedShutdownCleanupAsync(failCleanup: false);
+    public Task VerifiedCleanupAfterShutdown() => SchedulerTestProcess.RunAsync(output, VerifiedCleanupAfterShutdownBody);
+
+    [SchedulerCase]
+    private Task VerifiedCleanupAfterShutdownBody() => ObserveOwnedShutdownCleanupAsync(failCleanup: false);
 
     [Fact]
-    public Task FailedCleanupAfterShutdown() => ObserveOwnedShutdownCleanupAsync(failCleanup: true);
+    public Task FailedCleanupAfterShutdown() => SchedulerTestProcess.RunAsync(output, FailedCleanupAfterShutdownBody);
+
+    [SchedulerCase]
+    private Task FailedCleanupAfterShutdownBody() => ObserveOwnedShutdownCleanupAsync(failCleanup: true);
 
     private async Task ObserveOwnedShutdownCleanupAsync(bool failCleanup)
     {
@@ -3257,6 +3373,9 @@ public sealed class NodeRoleClosureTests(ITestOutputHelper output)
         Assert.False(RunnerIsolationPolicy.TryGetWorkspaceDescriptor(root, out _));
         // Caller owns this exact plain utility process. The executable comes from the local pytest host.
         var python = Environment.GetEnvironmentVariable("S206_S18_PYTHON");
+        // ADR-0061: hosted CI already supplies the absolute pytest interpreter for this test job.
+        if (python is null && Environment.GetEnvironmentVariable("PHASEA_CI_FIXTURES") == "1")
+            python = Environment.GetEnvironmentVariable("S206_TEST_PYTHON");
         Assert.True(Path.IsPathFullyQualified(python ?? "") && File.Exists(python));
         var fixture = await S206QueueFixture.CreateAsync("s18", administrator: true);
         using var scope = S206TestSupport.EnterCurrentContext(fixture.Context);
@@ -4038,6 +4157,17 @@ public sealed class NodeRoleClosureTests(ITestOutputHelper output)
         foreach(var mode in new[]{"valid","no-context","foreign-account","forged-context","revoked","foreign-home",
             "stale-projection","foreign-project","swapped-path","legacy","stopped"})
         {
+            var batch = await SchedulerTestProcess.ObserveAsync(ObserveRouteReadModeAsync, mode);
+            rows.AddRange(batch.EnumerateArray().Cast<object>());
+        }
+        return rows;
+    }
+
+    [SchedulerCase]
+    private static async Task<object> ObserveRouteReadModeAsync(string mode)
+    {
+        var rows=new List<object>();
+        {
             await using var f=await S206AuthorityFixture.CreateAsync();
             foreach(var resource in new[]{f.First,f.Second,f.Admin})
                 await f.Store.SetProjectBootstrapStatusAsync(resource.Project.ProjectId,"succeeded",null);
@@ -4119,6 +4249,17 @@ public sealed class NodeRoleClosureTests(ITestOutputHelper output)
         var rows=new List<object>();
         foreach(var mode in new[]{"valid","revoked","foreign-home","stale-projection","foreign-project"})
         {
+            var batch = await SchedulerTestProcess.ObserveAsync(ObserveTicketModeAsync, mode);
+            rows.AddRange(batch.EnumerateArray().Cast<object>());
+        }
+        return rows;
+    }
+
+    [SchedulerCase]
+    private static async Task<object> ObserveTicketModeAsync(string mode)
+    {
+        var rows=new List<object>();
+        {
             await using var f=await S206AuthorityFixture.CreateAsync();
             foreach(var resource in new[]{f.First,f.Second,f.Admin})
                 await f.Store.SetProjectBootstrapStatusAsync(resource.Project.ProjectId,"succeeded",null);
@@ -4199,7 +4340,11 @@ public sealed class NodeRoleClosureTests(ITestOutputHelper output)
         return rows;
     }
 
-    private static async Task<object> ObserveShutdownControlsAsync()
+    private static async Task<object> ObserveShutdownControlsAsync() =>
+        await SchedulerTestProcess.ObserveAsync(ObserveShutdownControlsAsyncBody, "single");
+
+    [SchedulerCase]
+    private static async Task<object> ObserveShutdownControlsAsyncBody(string _mode)
     {
         await using var f=await S206AuthorityFixture.CreateAsync();
         foreach(var resource in new[]{f.First,f.Second,f.Admin})

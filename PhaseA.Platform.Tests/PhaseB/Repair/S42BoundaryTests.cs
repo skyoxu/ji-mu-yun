@@ -159,7 +159,9 @@ public sealed class S42BoundaryTests
         {
             if (process.HasExited)
             {
-                throw new InvalidOperationException($"Temporary PhaseA.Platform exited: {await process.StandardError.ReadToEndAsync()}");
+                // ADR-0061: stderr is already draining via BeginErrorReadLine.
+                await process.WaitForExitAsync();
+                throw new InvalidOperationException($"Temporary PhaseA.Platform exited during readiness. Exit code {process.ExitCode}.");
             }
             try
             {

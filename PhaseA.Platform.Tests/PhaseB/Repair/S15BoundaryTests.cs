@@ -12,6 +12,7 @@ using Xunit.Abstractions;
 
 namespace PhaseA.Platform.Tests.PhaseB.Repair;
 
+[Collection("PhaseA process HTTP")]
 public sealed class S15BoundaryTests
 {
     private readonly ITestOutputHelper _output;

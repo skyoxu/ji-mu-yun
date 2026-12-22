@@ -563,7 +563,22 @@ public sealed class S51BoundaryTests
         using var host = System.Diagnostics.Process.Start(start) ?? throw new InvalidOperationException("S51 HTTP host failed to start."); host.OutputDataReceived += (_, _) => { }; host.ErrorDataReceived += (_, _) => { }; host.BeginOutputReadLine(); host.BeginErrorReadLine();
         try
         {
-            using var client = new HttpClient { BaseAddress = new Uri(address), Timeout = TimeSpan.FromSeconds(5) }; for (var i = 0; i < 40; i++) { try { using var health = await client.GetAsync("/healthz"); if (health.IsSuccessStatusCode) break; } catch { } await Task.Delay(250); }
+            // ADR-0061: never send the contract requests to a host that failed startup.
+            using var client = new HttpClient { BaseAddress = new Uri(address), Timeout = TimeSpan.FromSeconds(5) };
+            var ready = false;
+            for (var i = 0; i < 40; i++)
+            {
+                if (host.HasExited)
+                    throw new InvalidOperationException($"S51 host exited during readiness. Exit code {host.ExitCode}.");
+                try
+                {
+                    using var health = await client.GetAsync("/healthz");
+                    if (health.IsSuccessStatusCode) { ready = true; break; }
+                }
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { }
+                await Task.Delay(250);
+            }
+            if (!ready) throw new TimeoutException("S51 HTTP host did not become healthy.");
             if (Directory.Exists(Path.Combine(workspace, "repo", "knowledge")) || Directory.Exists(Path.Combine(workspace, "repo", ".skill-input-work")))
                 throw new InvalidOperationException("HTTP fixture unexpectedly materialized device knowledge or toolchain work records.");
             await ObserveHttp(client, "unauthenticated", "/api/session", null, 401, "authentication_required", observed, valid);

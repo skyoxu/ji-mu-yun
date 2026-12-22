@@ -17,20 +17,23 @@ def _s26_checked(path, expected):
     return raw
 
 
-CURRENT = WORKSPACE / "logs/s206-b16/s26-current-controls"
+CURRENT = WORKSPACE / "logs/pr32-lifecycle/managed26"
 
 def _s26_current_control(name):
-    app = CURRENT / "PhaseA.Platform.Tests/bin/Debug/net8.0/PhaseA.Platform.dll"
-    _s26_checked(app, "0d2874cd322653a450f6ef209988c4685e60f54a349cff9ab0a554052cc1da30")
+    from entry_boundary_evidence import verify_managed_build
+
+    verify_managed_build()
+    app = WORKSPACE / "PhaseA.Platform.Tests/bin/Debug/net8.0/PhaseA.Platform.dll"
+    _s26_checked(app, "379124d7730c560b31d6ede1888e2d00323c14e95fd4f9611b97c720f5f2e2c8")
     test = app.with_name("PhaseA.Platform.Tests.dll")
-    _s26_checked(test, "7c3636ec823ca7a7057976af4b842f80f7bf47b41457cee5053e986116134cfa")
-    folder = CURRENT / "logs/results"
+    _s26_checked(test, "2929e9d791ec8c78fb2cc4eb67e11636bce1c7de3fc86878f609a3fa09e9c004")
+    folder = CURRENT
     assert _s26_checked(folder / "exit.txt", "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354").decode("utf-8-sig").strip() == "0"
-    trace = _s26_checked(folder / "host-trace.txt", "5dfe2128923d2deeb4abf27ba6dbd2b4f7eabcc679993f5f4d12c75be0d5df30").decode("utf-8", errors="replace")
+    trace = _s26_checked(folder / "host-trace.txt", "aa70deaea133c7c1181a84ea60056cedbfde785752853888bd37bf1667e14ae1").decode("utf-8", errors="replace")
     trace = trace.replace(chr(92), "/").casefold()
     for binary in (app, test):
         assert f"adding tpa entry: {binary.as_posix().casefold()}," in trace
-    report = ET.fromstring(_s26_checked(folder / "controls.trx", "93d666116966d07eb4a8a288aa5e645815febbed95e91aa460d567a6dc2edad5"))
+    report = ET.fromstring(_s26_checked(folder / "controls.trx", "9381b68e673c3ea3299ac269638f983f59f15f690e93d84d4015fdbe1ed5d4d3"))
     definitions = {node.get("id"): node.find("{*}TestMethod") for node in report.findall(".//{*}UnitTest")}
     (result,) = (row for row in report.findall(".//{*}UnitTestResult")
                  if definitions[row.get("testId")].get("name") == name)
@@ -55,9 +58,9 @@ def verify_native_originals():
         _s26_checked(path, expected)
         if relative.startswith("PhaseA.Platform/"):
             # The preserved Windows archive keeps its exact historical sources.
-            # The current Program.cs is independently pinned to the B16 managed controls.
+            # The current Program.cs is independently pinned to the PR 32 managed controls.
             if relative == "PhaseA.Platform/Program.cs":
-                _s26_checked(WORKSPACE / relative, "3d87fc466e5142b0ba297b5d3583ae894943eed19309571873f8e29555b69273")
+                _s26_checked(WORKSPACE / relative, "b225675a5eb2d62f2ec3134b41fe17b93a40f978e08291e839d584887cd4c607")
             else:
                 _s26_checked(WORKSPACE / relative, expected)
 

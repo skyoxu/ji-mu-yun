@@ -16,6 +16,7 @@ using Xunit.Abstractions;
 namespace PhaseA.Platform.Tests.NodeIdentity;
 
 // ADR-0061 AD24: actual protected catalog, actual Program and two independent projects.
+[Collection("PhaseA process HTTP")]
 public sealed class ApprovedSourceTests(ITestOutputHelper output)
 {
     [Fact]
@@ -643,7 +644,11 @@ public sealed class ApprovedSourceTests(ITestOutputHelper output)
 
     private static string Hash(byte[] value)=>Convert.ToHexString(SHA256.HashData(value)).ToLowerInvariant();
 
-    private static async Task<object> ObserveAsync(string scenario)
+    private static async Task<object> ObserveAsync(string scenario) =>
+        await SchedulerTestProcess.ObserveAsync(ObserveAsyncBody, scenario);
+
+    [SchedulerCase]
+    private static async Task<object> ObserveAsyncBody(string scenario)
     {
         await using var f=await S206AuthorityFixture.CreateAsync();
         var repository=Path.Combine(f.Root,"protected-approved-repository");
