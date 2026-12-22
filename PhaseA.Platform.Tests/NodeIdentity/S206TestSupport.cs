@@ -168,7 +168,7 @@ internal static class S206TestSupport
         start.ArgumentList.Add(typeof(Program).Assembly.Location);
         // The fixture does not inherit platform credentials or live configuration.
         var inherited = new Dictionary<string, string?>();
-        foreach (var key in new[] { "PATH", "DOTNET_ROOT", "DOTNET_CLI_HOME", "HOME", "TMPDIR", "TMP", "TEMP", "SystemRoot", "PHASEA_SNAPSHOT_KEY_ROOT" })
+        foreach (var key in new[] { "PATH", "DOTNET_ROOT", "DOTNET_CLI_HOME", "HOME", "TMPDIR", "TMP", "TEMP", "SystemRoot", "SystemDrive", "PHASEA_SNAPSHOT_KEY_ROOT" })
             inherited[key] = Environment.GetEnvironmentVariable(key);
         start.Environment.Clear();
         foreach (var item in inherited)
@@ -340,7 +340,7 @@ internal sealed class S206OwnedHost : IAsyncDisposable
         };
         start.ArgumentList.Add(typeof(Program).Assembly.Location);
         start.Environment.Clear();
-        foreach (var key in new[] { "PATH", "DOTNET_ROOT", "DOTNET_CLI_HOME", "HOME", "TMPDIR", "TMP", "TEMP", "SystemRoot" })
+        foreach (var key in new[] { "PATH", "DOTNET_ROOT", "DOTNET_CLI_HOME", "HOME", "TMPDIR", "TMP", "TEMP", "SystemRoot", "SystemDrive" })
             if (Environment.GetEnvironmentVariable(key) is { } value) start.Environment[key] = value;
         var configuration = new Dictionary<string, string>
         {

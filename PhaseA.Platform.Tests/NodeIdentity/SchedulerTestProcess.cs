@@ -51,7 +51,7 @@ internal static class SchedulerTestProcess
         start.ArgumentList.Add(method.Name);
         if (method.IsStatic) start.ArgumentList.Add(mode ?? throw new ArgumentNullException(nameof(mode)));
         start.Environment.Clear();
-        foreach (var key in new[] { "PATH", "SystemRoot", "TEMP", "TMP", "TMPDIR", "HOME", "USERPROFILE",
+        foreach (var key in new[] { "PATH", "SystemRoot", "SystemDrive", "TEMP", "TMP", "TMPDIR", "HOME", "USERPROFILE",
             "LOCALAPPDATA", "APPDATA", "ProgramData", "COMSPEC", "DOTNET_ROOT", "DOTNET_CLI_HOME",
             "PHASEA_CI_FIXTURES", "PHASEA_CI_BASELINE_OWNER_PID", "GITHUB_ACTIONS", "RUNNER_ENVIRONMENT",
             "S35_TEST_ROOT", "S206_OWNED_FIXTURE_ROOT", "PHASEA_SNAPSHOT_KEY_ROOT", "S206_TEST_PYTHON",

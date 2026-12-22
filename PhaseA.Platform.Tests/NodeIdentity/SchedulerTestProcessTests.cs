@@ -8,6 +8,26 @@ namespace PhaseA.Platform.Tests.NodeIdentity;
 public sealed class SchedulerTestProcessTests(ITestOutputHelper output)
 {
     [Fact]
+    public async Task ResolvesSameWindowsCommonDataRoot()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var expected = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+        Assert.True(Path.IsPathFullyQualified(expected));
+        var observed = await SchedulerTestProcess.ObserveAsync(ReadCommonDataRoot, "folder");
+        Assert.Equal(expected, observed.GetProperty("root").GetString());
+    }
+
+    [SchedulerCase]
+    private static Task<object> ReadCommonDataRoot(string mode)
+    {
+        Assert.Equal("folder", mode);
+        return Task.FromResult<object>(new
+        {
+            root = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData)
+        });
+    }
+
+    [Fact]
     public async Task EachObservationStartsWithUnboundScheduler()
     {
         var before = SchedulerOwnedWork.HasProductionHost;
