@@ -194,8 +194,13 @@ public sealed class WorkspaceRecoveryBehaviorTests
         {
             File.WriteAllText(Path.Combine(source.FullName, "project.godot"), "new");
             File.WriteAllText(Path.Combine(destination.FullName, "keep.txt"), "old");
-            var manifest = SnapshotManifest.Create("s", "w", "a", "p", "v", [("project.godot", "new"u8.ToArray())]);
             var context = RequestContext.FromIdentity(new AccountIdentity("a", "owner", PhaseAAuth.UserRole), "p", "c", "r");
+            // ADR-0061: a publishable snapshot includes the protected payload as well as its manifest.
+            var storage = new CentralWorkspaceStorageBackend();
+            storage.SetQuota("a", 100);
+            var manifest = storage.CreateSnapshot(context, source.FullName, "s", "w", "p", "v",
+                new HashSet<string>(StringComparer.OrdinalIgnoreCase)).Manifest;
+            manifest.ReadProtectedContent()["project.godot"].Should().Equal("new"u8.ToArray());
             var service = new CentralRestoreBackend(); var lease = new RunnerLease("l", "a", "p", 1);
             var first = service.RestorePrepared(context, manifest, source.FullName, destination.FullName, lease, "key-1");
             first.Status.Should().Be(RestoreAttemptStatus.Published);
@@ -204,7 +209,12 @@ public sealed class WorkspaceRecoveryBehaviorTests
             File.ReadAllText(Path.Combine(destination.FullName, "keep.txt")).Should().Be("old");
             File.ReadAllText(Path.Combine(destination.FullName, ".restore-current", "project.godot")).Should().Be("new");
         }
-        finally { source.Delete(true); destination.Delete(true); }
+        finally
+        {
+            RunnerIsolationPolicy.ForgetWorkspace(destination.FullName);
+            source.Delete(true);
+            destination.Delete(true);
+        }
     }
 }
 

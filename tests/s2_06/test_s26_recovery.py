@@ -24,16 +24,16 @@ def _s26_current_control(name):
 
     verify_managed_build()
     app = WORKSPACE / "PhaseA.Platform.Tests/bin/Debug/net8.0/PhaseA.Platform.dll"
-    _s26_checked(app, "3df42a9235d8b9f18232e4079b0f47afc03b777bbfae61f5c79f89fd9d384d31")
+    _s26_checked(app, "3e15def721dd739af0a4cd527e8e68b73db2a4a19775ed472e5f2f65f9e3d9ed")
     test = app.with_name("PhaseA.Platform.Tests.dll")
-    _s26_checked(test, "954404fa14b34d07d8573882ffae55bbebdd4eee52b4d4347fa76477a1838a60")
+    _s26_checked(test, "b6d852db1b5f7ba26b212208e989e9bea4386e3bc56dd42f4cd98832a6782920")
     folder = CURRENT
     assert _s26_checked(folder / "exit.txt", "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354").decode("utf-8-sig").strip() == "0"
-    trace = _s26_checked(folder / "host-trace.txt", "375acc7cd0a5ff78b7c96afb4c5785ef97a03c9096e6151952b7df656698d97f").decode("utf-8", errors="replace")
+    trace = _s26_checked(folder / "host-trace.txt", "a6be63ecbdc802488141f0609c2cddbccdf67f21addadbe8c841957c93c0477e").decode("utf-8", errors="replace")
     trace = trace.replace(chr(92), "/").casefold()
     for binary in (app, test):
         assert f"adding tpa entry: {binary.as_posix().casefold()}," in trace
-    report = ET.fromstring(_s26_checked(folder / "controls.trx", "0228542cecd171eae1794ba70f942ec7f190f17467512d7c0bb2d87285f13df1"))
+    report = ET.fromstring(_s26_checked(folder / "controls.trx", "dda715b5fe75bc252c479f0a805e348d8d9c82ca90fd2f9057ce14b26a537f61"))
     definitions = {node.get("id"): node.find("{*}TestMethod") for node in report.findall(".//{*}UnitTest")}
     (result,) = (row for row in report.findall(".//{*}UnitTestResult")
                  if definitions[row.get("testId")].get("name") == name)

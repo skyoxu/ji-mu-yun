@@ -7,15 +7,15 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[2]
 BOUND = {
     "PhaseA.Platform.Tests/NodeIdentity/EntryBoundaryTests.cs": "sha256:01a845cc9937b1e98760f7b17bd8573192daee20fdf49b0e4fd6dd9689bf090f",
-    "logs/pr32-lifecycle/managed-provenance.json": "sha256:b12d4b456e01a5e946fed064e65d7d6d35a792ae21bd94d1bc537d223059ac03",
-    "PhaseA.Platform.Tests/bin/Debug/net8.0/PhaseA.Platform.dll": "sha256:3df42a9235d8b9f18232e4079b0f47afc03b777bbfae61f5c79f89fd9d384d31",
-    "PhaseA.Platform.Tests/bin/Debug/net8.0/PhaseA.Platform.Tests.dll": "sha256:954404fa14b34d07d8573882ffae55bbebdd4eee52b4d4347fa76477a1838a60",
-    "PhaseA.Platform.Tests/bin/Debug/net8.0/PhaseA.Platform.pdb": "sha256:a6e583311697d1ad70a9c2175810db71f742c10704090e3ab75d625626d95889",
-    "PhaseA.Platform.Tests/bin/Debug/net8.0/PhaseA.Platform.Tests.pdb": "sha256:0a25e1074e87c9f728638ecab0b503d6993c00e23ad12f90890c20ab175e652e"
+    "logs/pr32-lifecycle/managed-provenance.json": "sha256:412edbd23c4f8c7e866d643cfb78b471ff795e0058eeee4a24189ee4ea1f9196",
+    "PhaseA.Platform.Tests/bin/Debug/net8.0/PhaseA.Platform.dll": "sha256:3e15def721dd739af0a4cd527e8e68b73db2a4a19775ed472e5f2f65f9e3d9ed",
+    "PhaseA.Platform.Tests/bin/Debug/net8.0/PhaseA.Platform.Tests.dll": "sha256:b6d852db1b5f7ba26b212208e989e9bea4386e3bc56dd42f4cd98832a6782920",
+    "PhaseA.Platform.Tests/bin/Debug/net8.0/PhaseA.Platform.pdb": "sha256:e697a5c40b824d8c0d1568b1df3a56b142b1f00c0e3d0fb7b3030d21eebc1558",
+    "PhaseA.Platform.Tests/bin/Debug/net8.0/PhaseA.Platform.Tests.pdb": "sha256:8cd43a2ab7099d779247fdfc63f3391d1ba52f5b5d80c77977c58c9a9c973b97"
 }
 ENTRY = {
-    "logs/pr32-lifecycle/managed-entry/controls.trx": "sha256:dc7c00e49634a2ed0be91b461e4649edf01c82c4be5507f64e2bfb1c7c96f1c5",
-    "logs/pr32-lifecycle/managed-entry/host-trace.txt": "sha256:85da4f270ae50fbb976e7958f4fdc03c5a4805c4192bc59a2971c83253a9836e",
+    "logs/pr32-lifecycle/managed-entry/controls.trx": "sha256:56d52b48cfacb70116733d216782757e1db7d2e8b5a7ba52aae00b675cce3182",
+    "logs/pr32-lifecycle/managed-entry/host-trace.txt": "sha256:9062091991e98162808c60a82d990debb84b3b00c226ab3b3113f7dff6f785ee",
     "logs/pr32-lifecycle/managed-entry/exit.txt": "sha256:13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354"
 }
 
