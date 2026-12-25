@@ -67,6 +67,8 @@ def _agent_context(plan_dir: Path, slice_id: str) -> Mapping[str, Any]:
 
 def candidate_identity(workspace: Path, bundle: Mapping[str, Any], slice_id: str) -> dict[str, Any]:
     """Compute a slice-scoped product/execution candidate identity without governance bytes."""
+    from current_router import validate_task_inputs
+    validate_task_inputs(workspace, bundle)
     selected = _slice(bundle, slice_id)
     refs = set()
     for field in ("production_owners", "planned_new_files", "execution_snapshot_paths"):
@@ -350,6 +352,10 @@ def q2_author_red(
     timeout_seconds: int,
     backend: str | None,
     allow_worker: bool = True,
+    snapshot_roots: Sequence[Mapping[str, Any]] | None = None,
+    source_commit: str | None = None,
+    base_commit: str | None = None,
+    snapshot_roots_path: Path | None = None,
 ) -> dict[str, Any]:
     run_dir = _inside_root(run_dir, "run-dir")
     plan_dir = semantic.parent
@@ -394,6 +400,19 @@ def q2_author_red(
             }
         if not allow_worker:
             return {"status": "worker-required", "required_next_action": "author-red", "authorizes": []}
+        worker_options = {}
+        if snapshot_roots is not None:
+            if source_commit is None:
+                raise ValueError("author snapshot scope requires --source-commit")
+            from worker_snapshot_scope import build_scope
+            authorable = set(selected.get("planned_new_files", []))
+            readonly = [semantic.resolve().relative_to(ROOT.resolve()).as_posix(),
+                        (plan_dir / "agent-context" / slice_id / "agent-context.json").resolve().relative_to(ROOT.resolve()).as_posix()]
+            readonly.extend(path for path in selected.get("execution_snapshot_paths", []) if path not in authorable)
+            if snapshot_roots_path is not None:
+                readonly.append(_inside_root(snapshot_roots_path, "author snapshot roots").relative_to(ROOT).as_posix())
+            worker_options["worker_snapshot_scope"] = build_scope(workspace=ROOT, roots=snapshot_roots,
+                source_commit=source_commit, base_commit=base_commit, readonly_paths=readonly)
         worker = run_red_author(
             workspace=ROOT,
             plan_dir=plan_dir,
@@ -401,6 +420,7 @@ def q2_author_red(
             slice_id=slice_id,
             timeout_seconds=timeout_seconds,
             backend=backend,
+            **worker_options,
         )
         if worker.get("status") != "worker-changes-valid":
             record = {
@@ -611,6 +631,10 @@ def q6_refactor_worker_and_run(
     timeout_seconds: int,
     backend: str | None,
     failure_history=None,
+    snapshot_roots: Sequence[Mapping[str, str]] | None = None,
+    source_commit: str | None = None,
+    base_commit: str | None = None,
+    snapshot_roots_path: Path | None = None,
 ) -> dict[str, Any]:
     from behavior_routing import read_route as read_behavior_route
     run_dir = _inside_root(run_dir, "run-dir")
@@ -640,12 +664,28 @@ def q6_refactor_worker_and_run(
     if decision["status"] == "blocked":
         return decision
     green = load_json(run_dir / "canonical-evidence" / "green" / "stage-result.v2.json")
+    worker_snapshot_scope = None
+    if snapshot_roots is not None:
+        if source_commit is None:
+            raise ValueError("worker snapshot scope requires --source-commit")
+        from worker_snapshot_scope import build_scope
+        readonly = [semantic.resolve().relative_to(ROOT.resolve()).as_posix(),
+                    (semantic.parent / "agent-context" / slice_id / "agent-context.json").resolve().relative_to(ROOT.resolve()).as_posix(),
+                    _stage_descriptor(run_dir, "red").relative_to(ROOT).as_posix(),
+                    _stage_descriptor(run_dir, "green").relative_to(ROOT).as_posix(),
+                    (run_dir / "canonical-evidence/red/stage-result.v2.json").relative_to(ROOT).as_posix(),
+                    (run_dir / "canonical-evidence/green/stage-result.v2.json").relative_to(ROOT).as_posix()]
+        if snapshot_roots_path is not None:
+            readonly.append(_inside_root(snapshot_roots_path, "worker snapshot roots").relative_to(ROOT).as_posix())
+        worker_snapshot_scope = build_scope(workspace=ROOT, roots=snapshot_roots,
+            source_commit=source_commit, base_commit=base_commit, readonly_paths=readonly)
     worker = run_refactor_worker(
         workspace=ROOT,
         plan_dir=semantic.parent,
         semantic_plan=semantic,
         slice_id=slice_id,
         green_stage_result=green,
+        worker_snapshot_scope=worker_snapshot_scope,
         run_dir=run_dir,
         timeout_seconds=timeout_seconds,
         backend=backend,
@@ -841,6 +881,8 @@ def main() -> int:
             result = q2_author_red(
                 semantic=semantic, slice_id=args.slice_id, run_dir=args.run_dir, profile=args.profile,
                 timeout_seconds=args.worker_timeout_seconds, backend=args.llm_backend,
+                snapshot_roots=snapshot_roots, source_commit=args.source_commit,
+                base_commit=args.base_commit, snapshot_roots_path=args.snapshot_roots,
             )
         elif args.action == "route-behaviors":
             from behavior_routing import read_route, next_action
@@ -869,6 +911,8 @@ def main() -> int:
             result = q6_refactor_worker_and_run(
                 semantic=semantic, slice_id=args.slice_id, run_dir=args.run_dir, profile=args.profile,
                 timeout_seconds=args.worker_timeout_seconds, backend=args.llm_backend, failure_history=failure_history,
+                snapshot_roots=snapshot_roots, source_commit=args.source_commit,
+                base_commit=args.base_commit, snapshot_roots_path=args.snapshot_roots,
             )
         elif args.action == "execute-stage":
             if args.run_dir is None or args.descriptor is None:

@@ -333,6 +333,7 @@ def validate_red_production_entry(
 
     root = workspace.resolve()
     parsed: list[tuple[str, str, ast.AST]] = []
+    owned_fixture_bindings = []
     for ref in candidate_refs:
         path = (root / ref).resolve()
         try:
@@ -350,13 +351,17 @@ def validate_red_production_entry(
             raise ValueError(f"RED test contains unconditional assert False: {ref}")
         self_judging = _self_judging_source(source)
         if self_judging:
-            raise ValueError(f"RED test reads plan/evidence completion bytes: {ref}:{self_judging}")
+            from owned_tool_fixture_binding import binding
+            controlled = binding(root, selected, ref, tree, _FORBIDDEN_EVIDENCE_TOKENS)
+            if not controlled:
+                raise ValueError(f"RED test reads plan/evidence completion bytes: {ref}:{self_judging}")
+            owned_fixture_bindings.extend(controlled)
         parsed.append((ref, source, tree))
 
     if not parsed:
         raise ValueError("RED test source is missing; run author-red first")
 
-    bindings: list[dict[str, str]] = []
+    bindings: list[dict[str, str]] = list(owned_fixture_bindings)
     for owner, module in python_owners:
         for ref, _source, tree in parsed:
             if _owner_called(tree, module):

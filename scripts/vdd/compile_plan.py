@@ -15,10 +15,20 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 if __name__ == "__main__":
-    from skill_baseline import require_admission
     try:
-        require_admission(ROOT, "vdd", sys.argv[1:])
-    except (OSError, ValueError, KeyError, TypeError) as exc:
+        import hashlib
+        from importlib.util import find_spec
+
+        # ADR-0041: Git ships the pinned reader alongside the public entry.
+        spec = find_spec("skill_admission_release")
+        if spec is None or not spec.origin:
+            raise ValueError("SKILL_ADMISSION:release-reader-missing")
+        reader = Path(spec.origin)
+        if reader.resolve(strict=True) != reader or hashlib.sha256(reader.read_bytes()).hexdigest() != "4bebaf85b1724a95dc5701dd3128861e0a7ff76f6c2b5c728d1b43ed8818628a":
+            raise ValueError("SKILL_ADMISSION:release-reader-changed")
+        from skill_admission_release import public_startup
+        public_startup(ROOT, "vdd", sys.argv[1:])
+    except (OSError, ValueError, ImportError, KeyError, TypeError, SyntaxError) as exc:
         print(json.dumps({"status": "blocked", "reason": str(exc), "authorizes": []}))
         raise SystemExit(1)
 if __name__ == "__main__" and "--admission-only" not in sys.argv:
@@ -72,7 +82,7 @@ def _record_planning_decisions(*, prepared, request, result, out_dir):
                       out_dir / 'semantic-plan-bundle.v1.json')
     if not candidate_path.resolve().is_relative_to(out_dir.resolve()):
         raise ValueError('planning decision candidate outside compiler output')
-    candidate = json.loads(candidate_path.read_text(encoding='utf-8'))
+    candidate = json.loads(semantic_compiler._artifact_io_path(candidate_path).read_text(encoding='utf-8'))
     if checkpoint:
         candidate = candidate['candidate']
     scopes = candidate.get('slice_hints', candidate.get('slices', []))
@@ -83,9 +93,9 @@ def _record_planning_decisions(*, prepared, request, result, out_dir):
                 uses.setdefault(name.split('::', 1)[0], []).extend(scope['obligation_ids'])
     inputs = set(request['inputs'])
     record = out_dir / 'execution-record.md'
-    if record.is_symlink() or not record.resolve().is_relative_to(out_dir.resolve()):
+    if semantic_compiler._artifact_io_path(record).is_symlink() or not record.resolve().is_relative_to(out_dir.resolve()):
         raise ValueError('planning decision record outside compiler output')
-    existing = record.read_text(encoding='utf-8') if record.exists() else ''
+    existing = semantic_compiler._artifact_io_path(record).read_text(encoding='utf-8') if semantic_compiler._artifact_io_path(record).exists() else ''
     lines = []
     for read in query['read_set']:
         name = read['path']
@@ -93,7 +103,7 @@ def _record_planning_decisions(*, prepared, request, result, out_dir):
         if not source.is_relative_to(ROOT.resolve()):
             raise ValueError('planning decision source outside repository')
         current = None
-        if source.is_file():
+        if semantic_compiler._artifact_io_path(source).is_file():
             with source.open('rb') as stream:
                 current = 'sha256:' + hashlib.file_digest(stream, 'sha256').hexdigest()
         observed = 'sha256:' + read['sha256'].removeprefix('sha256:')
@@ -122,6 +132,10 @@ def _record_planning_decisions(*, prepared, request, result, out_dir):
             stream.writelines(lines)
 
 
+from published_runtime_roles import isolated as _isolated_runtime_roles
+
+
+@_isolated_runtime_roles
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--unit-timeout-seconds", type=int, default=1800,
@@ -133,6 +147,8 @@ def main() -> int:
     parser.add_argument("--profile", choices=("standard", "resumable", "self-hosted"), default="standard")
     parser.add_argument("--companion", type=Path, action="append", default=[])
     parser.add_argument("--worker-cache", type=Path)
+    parser.add_argument("--task-bindings", type=Path,
+                        help="Explicit versioned source-bound task data; never executable hooks")
     parser.add_argument("--source-scope", type=Path,
                         help="Explicit source/ADR-bound exact Phase planning scope; never worker permission")
     parser.add_argument("--v3-contract-repair", type=Path,
@@ -157,7 +173,9 @@ def main() -> int:
                         help="Pause normally after V3, V3A and execution preflight; never enter V4")
     parser.add_argument("--resume-from", choices=("first-failed-stage",), default=None)
     parser.add_argument("--resume-planning-observation-from", type=Path,
-                        help="Reference an already returned native group-chunk planning observation on normal resume")
+                        help="Reference a returned host request.json or original Codex CLI rollout JSONL on normal resume")
+    parser.add_argument("--resume-v1-predecessor-revision",
+                        help="Full pre-existing Git commit for the V1 plan selected in the original CLI run")
     parser.add_argument("--resume-worker-session", type=Path,
                         help="Explicit original caller-session transcript for validated legacy V1 cache replay")
     parser.add_argument(
@@ -179,7 +197,7 @@ def main() -> int:
     )
     parser.add_argument("--repair-quick-dev-handoff-from", type=Path,
                         help="Repair execution bindings of a reviewed plan into a distinct successor")
-    parser.add_argument("--handoff-test-root", default="scripts/sc/tests/tc_d1_cer")
+    parser.add_argument("--handoff-test-root", help="Explicit task-owned test root; no business-directory default")
     parser.add_argument("--handoff-static-primary-slice", action="append", default=[],
                         help="Drop a redundant primary pytest OR filter for an explicitly bound slice only")
     parser.add_argument("--handoff-planned-test", action="append", default=[],
@@ -196,7 +214,16 @@ def main() -> int:
         scope = phase_scope.load(ROOT, args.requirements, args.source_scope) if args.source_scope else None
     except (OSError, UnicodeError, ValueError, KeyError, TypeError) as exc:
         parser.error(str(exc))
-    with phase_scope.session(ROOT, scope):
+    import task_bindings
+    try:
+        index = semantic_compiler.build_source_index(ROOT, args.requirements, args.companion) if args.task_bindings else None
+        if args.task_bindings and args.repair_quick_dev_handoff_from:
+            parser.error('task bindings require semantic compilation; handoff retains its published input identity')
+        bindings = task_bindings.load(ROOT, args.requirements, args.task_bindings, index,
+            predecessor=args.repair_published_v3_from) if args.task_bindings else None
+    except (OSError, UnicodeError, ValueError, KeyError, TypeError) as exc:
+        parser.error(str(exc))
+    with phase_scope.session(ROOT, scope), task_bindings.session(ROOT, bindings):
         return _run(args, parser, scope)
 
 
@@ -208,6 +235,9 @@ def _run(args, parser, scope):
             args.published_v1_gap_extension,args.published_v1_replacement,args.published_v1_split,
             args.resume_worker_session,args.stop_after))):
         parser.error('V1 classification repair requires same-target unpublished ordinary resume and checked observation reference')
+    if args.resume_v1_predecessor_revision and (not args.resume_planning_observation_from
+            or args.resume_planning_observation_from.suffix != '.jsonl' or args.v1_classification_repair):
+        parser.error("--resume-v1-predecessor-revision requires native CLI planning-observation resume")
     if args.resume_planning_observation_from and (not args.resume_from or any((
             args.worker_cache, args.recommendation_only, args.admission_only,
             args.repair_published_v3_from, args.repair_quick_dev_handoff_from,
@@ -221,7 +251,7 @@ def _run(args, parser, scope):
         parser.error("admission-only cannot combine handoff publication")
     if args.handoff_static_primary_slice and (not args.repair_quick_dev_handoff_from
             or args.handoff_planned_test or args.runtime_red_intent or args.handoff_windows_launcher_slice
-            or args.handoff_test_root != 'scripts/sc/tests/tc_d1_cer'):
+            or args.handoff_test_root is not None):
         parser.error('static-primary repair requires handoff repair without other binding modes')
     if args.stop_after and any((args.worker_cache, args.recommendation_only,
             args.v3_contract_repair, args.repair_published_v3_from,
@@ -246,7 +276,7 @@ def _run(args, parser, scope):
     if args.handoff_planned_test and not args.repair_quick_dev_handoff_from:
         parser.error('--handoff-planned-test requires --repair-quick-dev-handoff-from')
     if args.handoff_planned_test and (args.runtime_red_intent or args.handoff_windows_launcher_slice
-            or args.handoff_test_root != 'scripts/sc/tests/tc_d1_cer'):
+            or args.handoff_test_root is not None):
         parser.error('planned-test declarations cannot combine role, launcher or test-root repair')
     if args.repair_quick_dev_handoff_from:
         if any((args.companion, args.worker_cache, args.recommendation_only, args.resume_from,
@@ -426,7 +456,7 @@ def _run(args, parser, scope):
         import semantic_v3_contract_repair as candidate_repair
         try:
             state_path = args.out_dir / "compiler-state.v1.json"
-            if state_path.exists() and json.loads(state_path.read_text(encoding="utf-8")).get("state") == "plan-ready":
+            if semantic_compiler._artifact_io_path(state_path).exists() and json.loads(semantic_compiler._artifact_io_path(state_path).read_text(encoding="utf-8")).get("state") == "plan-ready":
                 raise ValueError("V3 candidate repair requires a failed or unpublished output directory")
             correction = candidate_repair.load_repair(args.v3_contract_repair, args.requirements)
             if (args.resume_planning_observation_from or args.v1_classification_repair) and set(correction) != {
@@ -455,7 +485,7 @@ def _run(args, parser, scope):
         return 1 if admission["status"] == "blocked" else 0
     cache = None
     if args.worker_cache:
-        value = json.loads(args.worker_cache.read_text(encoding="utf-8"))
+        value = json.loads(semantic_compiler._artifact_io_path(args.worker_cache).read_text(encoding="utf-8"))
         if not isinstance(value, dict):
             raise SystemExit("worker cache must be a JSON object")
         cache = value
@@ -490,7 +520,8 @@ def _run(args, parser, scope):
             if args.resume_planning_observation_from:
                 from planning_observation_resume import reference
                 prepared_query, planning_decision_context = reference(root=ROOT, out_dir=args.out_dir,
-                    origin=args.resume_planning_observation_from, request=planning_request)
+                    origin=args.resume_planning_observation_from, request=planning_request, profile=args.profile,
+                    predecessor_revision=args.resume_v1_predecessor_revision)
             else:
                 prepared_query = adapter.prepare_consumption(planning_request, ROOT)
             if prepared_query["status"] == "blocked":
@@ -527,7 +558,7 @@ def _run(args, parser, scope):
                 candidate_v3_repair=args.v3_contract_repair is not None,
             )
         if published is not None and result.get("status") == "plan-ready":
-            current = json.loads((args.out_dir / "semantic-plan-bundle.v1.json").read_text(encoding="utf-8"))
+            current = json.loads((semantic_compiler._artifact_io_path(args.out_dir / "semantic-plan-bundle.v1.json")).read_text(encoding="utf-8"))
             if dependency_revision is not None:
                 candidate_repair.check_dependency_revision(published["bundle"], current, dependency_revision)
                 result["dependency_revision"] = {**dependency_revision["input"],
@@ -542,6 +573,9 @@ def _run(args, parser, scope):
                         **({split["replaced_obligation_id"]: [item["obligation_id"] for item in split["normalized_obligations"]]}
                            if split else {}),
                     })
+        if published is not None and result.get("status") == "plan-ready":
+            import published_runtime_roles
+            published_runtime_roles.publish(args.out_dir, current)
         if prepared_query is not None:
             _record_planning_decisions(prepared=(planning_decision_context if planning_decision_context is not None
                                                 else prepared_query), request=planning_request,
@@ -554,7 +588,7 @@ def _run(args, parser, scope):
         result = {"status": "repair-vdd", "stage": exc.stage, "reason": str(exc),
                   "transport_exit_code": exc.code, "authorizes": []}
     except (OSError, UnicodeError, json.JSONDecodeError, ValueError, RuntimeError) as exc:
-        if published is not None and (args.out_dir / "compiler-state.v1.json").is_file():
+        if published is not None and (semantic_compiler._artifact_io_path(args.out_dir / "compiler-state.v1.json")).is_file():
             from semantic_compiler_authority import _archive_repair_publications
             _archive_repair_publications(args.out_dir)
         result = {"status": "repair-vdd", "reason": str(exc)}

@@ -533,6 +533,44 @@ def _run_slice(root: Path, plan: Path, slice_id: str, snapshots: list[str]) -> N
     _run([*invocation_args, *commands], timeout_seconds=_lifecycle_timeout_seconds(invocation))
 
 
+def _terminal_lineage_selection(root: Path, plan: Path, contract: dict, slice_id: str) -> tuple[list[str], dict | None]:
+    """ADR-0041: task-owned preconditions cannot grant completion authority."""
+    selected = next(item for item in contract['slices'] if item['slice_id'] == slice_id)
+    value = selected.get('terminal_lineage')
+    reference = None
+    if value is None:
+        relative = 'scripts/task_extensions/terminal-lineage-compatibility.v1.json'
+        config = root / relative
+        if config.exists():
+            if any(p.is_symlink() or getattr(p, 'is_junction', lambda: False)()
+                   for p in (config, *config.parents) if p.is_relative_to(root)):
+                raise RuntimeError('terminal lineage configuration must not use reparse paths')
+            if config.stat().st_size > 262144:
+                raise RuntimeError('terminal lineage configuration is oversized')
+            raw = config.read_bytes()
+            registry = json.loads(raw)
+            if (set(registry) != {'schema', 'authorizes', 'contracts'}
+                    or registry['schema'] != 'toolchain.terminal-lineage-compatibility.v1'
+                    or registry['authorizes'] != [] or not isinstance(registry['contracts'], dict)):
+                raise RuntimeError('terminal lineage configuration is invalid')
+            selection = registry['contracts'].get(hashlib.sha256(
+                (plan / 'implementation-contract.v1.json').read_bytes()).hexdigest(), {})
+            if not isinstance(selection, dict):
+                raise RuntimeError('terminal lineage selection is invalid')
+            value = selection.get(slice_id)
+            if value is not None:
+                reference = {'path': relative, 'sha256': 'sha256:' + hashlib.sha256(raw).hexdigest()}
+    if value is None:
+        return [], None
+    known = {item['slice_id'] for item in contract['slices']}
+    if (not isinstance(value, list) or not value or any(not isinstance(item, str) for item in value)
+            or any(not item or item in {'.', '..'} or any(c in item for c in '/\\:') for item in value)
+            or len(set(value)) != len(value) or slice_id in value
+            or not set(value) <= known or not set(value) <= set(selected.get('depends_on', []))):
+        raise RuntimeError('terminal lineage must name distinct declared predecessor dependencies')
+    return list(value), reference
+
+
 def _run_slice_terminal(root: Path, plan: Path, slice_id: str, snapshots: list[str]) -> None:
     contract = json.loads((plan / "implementation-contract.v1.json").read_text(encoding="utf-8"))
     selected = next((item for item in contract.get("slices", []) if item.get("slice_id") == slice_id), None)
@@ -569,6 +607,9 @@ def _run_slice_terminal(root: Path, plan: Path, slice_id: str, snapshots: list[s
             core["run_id"] = canonical_run.name
         return invocation, context
 
+    lineage_ids, lineage_configuration = _terminal_lineage_selection(root, plan, contract, slice_id)
+    if lineage_configuration is not None:
+        snapshots = list(dict.fromkeys([*snapshots, lineage_configuration["path"]]))
     snapshots = _workspace_snapshot_paths(root, plan, snapshots)
     if not (run_dir / "observations" / "red-observed.json").is_file() and prior_red_observation_path(run_dir) is None:
         raise RuntimeError("canonical run requires complete RED observation or prior-red handoff")
@@ -577,13 +618,13 @@ def _run_slice_terminal(root: Path, plan: Path, slice_id: str, snapshots: list[s
             raise RuntimeError("canonical run requires complete lifecycle observations")
     if not validate_implementation_successor(run_dir):
         raise RuntimeError("canonical run implementation successor is invalid")
-    if slice_id == "S6":
+    if lineage_ids:
         lineage_path = run_dir / "terminal-lineage-input.v1.json"
         if not lineage_path.exists():
             entries: list[dict[str, str]] = []
             evidence_root = root / "logs" / "tdd-adapter" / str(contract["plan_id"])
             contract_hash = _sha(plan / "implementation-contract.v1.json")
-            for predecessor_id in ("S1", "S2", "S3", "S4", "S5"):
+            for predecessor_id in lineage_ids:
                 candidates: list[Path] = []
                 for candidate_run in (evidence_root / predecessor_id).glob("RUN-*"):
                     result_path = candidate_run / "slice-ready-result.json"
@@ -607,12 +648,18 @@ def _run_slice_terminal(root: Path, plan: Path, slice_id: str, snapshots: list[s
             payload = {
                 "schema_version": "quick-dev-tdd-adapter.terminal-lineage-input.v1",
                 "plan_id": contract["plan_id"],
-                "slice_id": "S6",
+                "slice_id": slice_id,
+                "configuration_ref": lineage_configuration,
                 "run_id": run_dir.name,
                 "entries": entries,
             }
             lineage_path.parent.mkdir(parents=True, exist_ok=True)
             lineage_path.write_text(json.dumps(payload, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+    if lineage_ids:
+        existing = json.loads((run_dir / "terminal-lineage-input.v1.json").read_text(encoding="utf-8"))
+        if (existing.get("configuration_ref") != lineage_configuration
+                or [item.get("slice_id") for item in existing.get("entries", [])] != lineage_ids):
+            raise RuntimeError("terminal lineage configuration or selected predecessors changed")
     invocation, context = build_terminal_context(run_dir)
     expected_predicate = _slice_terminal_predicate(plan, slice_id)
     command = json.loads((invocation / "terminal-command.json").read_text(encoding="utf-8"))

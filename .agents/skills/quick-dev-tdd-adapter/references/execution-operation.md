@@ -240,3 +240,17 @@ cases must pass after implementation; see the behavior routing contract.
 For cross-slice successful execution reuse, follow [shared execution](shared-execution.md).
 The shared content index is an explicit keyed registry, not a latest-run scan.
 Same-run reentry still validates its immutable descriptor and stage lineage.
+
+
+## Explicit bounded Q2 author
+
+An actual host-session author may pass the existing --snapshot-roots,
+--source-commit and --base-commit options with --action author-red. The real
+native worker and before/after delta audit remain required for missing inputs
+or mappings. The eight roots cover production, allowed and frozen inputs; the
+runner also freezes its plan, context, scope definition and execution inputs
+outside the declared planned author files. Production remains forbidden.
+Missing/unsafe roots or another backend fail closed, without global fallback.
+Use the caller-session guide for actual pending request/response handling.
+Only the native owner materializes the descriptor after audit. This option
+does not supply probe/RED proof, a Q4 permit, Windows permission or completion.
