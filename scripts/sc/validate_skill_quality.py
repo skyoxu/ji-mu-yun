@@ -662,7 +662,7 @@ def _routing_diagnostics(package, contract):
         branches=routing['branches'];entry=routing['entry'];diagram=routing['diagram']
         if not isinstance(branches,list) or len(set(branches))!=len(branches) or not all(isinstance(b,str) and b for b in branches) or not isinstance(entry,str):raise ValueError('Invalid branches')
         content=_content_reference(package,diagram['ref'])
-        _bounded_text(_authority_file(package,diagram['ref'].partition('#')[0])).encode('ascii')
+        content.encode('ascii')  # ADR-0062 A08 binds the selected diagram reference.
         edges=re.findall(r'\[([a-zA-Z0-9_-]+)\]\s*->\s*\[([a-zA-Z0-9_-]+)\]',content)
         allowed=set(branches)|{entry}
         if not edges or any(a not in allowed or b not in allowed for a,b in edges):raise ValueError('Unknown diagram branch')

@@ -21,8 +21,8 @@ def _strings(value: Any) -> list[str]:
     return [str(item) for item in value if isinstance(item, str) and item]
 
 
-def project_with_owner_write_set(value: Mapping[str, Any], **kwargs: Any) -> dict[str, Any]:
-    result = _BASE_PROJECT(value, **kwargs)
+def normalize_projected_owner_write_sets(result: dict[str, Any]) -> dict[str, Any]:
+    """ADR-0041: share existing canonicalization; preserve trusted prohibitions."""
     hints = result.get("slice_hints")
     if not isinstance(hints, list):
         return result
@@ -39,6 +39,10 @@ def project_with_owner_write_set(value: Mapping[str, Any], **kwargs: Any) -> dic
         normalized.append(hint)
     result["slice_hints"] = normalized
     return result
+
+
+def project_with_owner_write_set(value: Mapping[str, Any], **kwargs: Any) -> dict[str, Any]:
+    return normalize_projected_owner_write_sets(_BASE_PROJECT(value, **kwargs))
 
 
 def install() -> None:

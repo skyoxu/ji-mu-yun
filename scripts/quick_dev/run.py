@@ -10,10 +10,20 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 if __name__ == "__main__":
-    from skill_baseline import require_admission
     try:
-        require_admission(ROOT, "quick-dev", sys.argv[1:])
-    except (OSError, ValueError, KeyError, TypeError) as exc:
+        import hashlib
+        from importlib.util import find_spec
+
+        # ADR-0041: Git ships the pinned reader alongside the public entry.
+        spec = find_spec("skill_admission_release")
+        if spec is None or not spec.origin:
+            raise ValueError("SKILL_ADMISSION:release-reader-missing")
+        reader = Path(spec.origin)
+        if reader.resolve(strict=True) != reader or hashlib.sha256(reader.read_bytes()).hexdigest() != "4bebaf85b1724a95dc5701dd3128861e0a7ff76f6c2b5c728d1b43ed8818628a":
+            raise ValueError("SKILL_ADMISSION:release-reader-changed")
+        from skill_admission_release import public_startup
+        public_startup(ROOT, "quick-dev", sys.argv[1:])
+    except (OSError, ValueError, ImportError, KeyError, TypeError, SyntaxError) as exc:
         print(json.dumps({"status": "blocked", "reason": str(exc), "authorizes": []}))
         raise SystemExit(1)
     from workflow_unit_budget import public_entry

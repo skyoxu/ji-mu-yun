@@ -20,6 +20,18 @@ from pathlib import Path
 
 from model_config import load_model
 
+
+def start_owned(command, **options):
+    # Host-session and API backends do not use this process-only transport.
+    # A missing transport still fails before a process can be launched.
+    from skill_replay_runtime import start_owned as launch
+    return launch(command, **options)
+
+
+def close_owned(process):
+    from skill_replay_runtime import close_owned as close
+    return close(process)
+
 KNOWN_LLM_BACKENDS = ("codex-cli", "openai-api", "host-session")
 TRANSIENT_RETRY_LIMIT = 5
 _TRANSIENT_FAILURE_MARKERS = (
@@ -41,6 +53,8 @@ def _is_transient_failure(code: int, output: str) -> bool:
     if code in {0, 124, 127, 2}:
         return False
     normalized = str(output or "").lower()
+    if "codex cleanup incomplete" in normalized:
+        return False
     return any(marker in normalized for marker in _TRANSIENT_FAILURE_MARKERS)
 
 
@@ -56,12 +70,14 @@ def _clear_output_file(path: Path) -> None:
         pass
 
 
-def _stop_codex_tree(process, *, windows=None):
+def _stop_codex_tree(process, *, windows=None, owned=False):
     """ADR-0041: bounded cleanup; never drain inherited output pipes."""
     windows = os.name == "nt" if windows is None else windows
     errors = []
     try:
-        if windows:
+        if owned:
+            close_owned(process)
+        elif windows:
             result = subprocess.run(
                 ["taskkill", "/PID", str(process.pid), "/T", "/F"],
                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
@@ -87,26 +103,31 @@ def _stop_codex_tree(process, *, windows=None):
 
 def _run_codex_process(cmd, *, root, prompt, timeout_sec):
     """ADR-0041: file-backed UTF-8 stdin/output keeps timeout independent of EOF."""
-    options = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
-               if os.name == "nt" else {"start_new_session": True})
+    owned_windows = os.name == "nt"
+    options = {} if owned_windows else {"start_new_session": True}
     # Anonymous temporary files avoid workspace deltas and pipe-reader joins.
     # Do not use Popen's context manager: its exit waits without a deadline.
     with tempfile.TemporaryFile() as stdin, tempfile.TemporaryFile() as stdout:
         stdin.write(prompt.encode("utf-8"))
         stdin.seek(0)
         started = time.monotonic()
-        process = subprocess.Popen(cmd, cwd=str(root), stdin=stdin, stdout=stdout,
-                                   stderr=subprocess.STDOUT, **options)
+        launch = start_owned if owned_windows else subprocess.Popen
+        process = launch(cmd, cwd=str(root), stdin=stdin, stdout=stdout,
+                         stderr=subprocess.STDOUT, **options)
         timed_out = False
         cleanup_errors = []
         try:
             process.wait(timeout=max(0.001, timeout_sec - (time.monotonic() - started)))
         except subprocess.TimeoutExpired:
             timed_out = True
-            cleanup_errors = _stop_codex_tree(process)
+            cleanup_errors = _stop_codex_tree(process, owned=owned_windows)
         except BaseException:
-            _stop_codex_tree(process)
+            _stop_codex_tree(process, owned=owned_windows)
             raise
+        if not timed_out and owned_windows:
+            # A finished leader can leave descendants holding inherited files.
+            # The same private Job covers their lifetimes without PID lookup.
+            cleanup_errors = _stop_codex_tree(process, owned=True)
         # Read only the bytes currently present, even if cleanup was unsuccessful.
         size = os.fstat(stdout.fileno()).st_size
         stdout.seek(0)
@@ -116,6 +137,9 @@ def _run_codex_process(cmd, *, root, prompt, timeout_sec):
             if cleanup_errors:
                 output += "codex cleanup incomplete: " + "; ".join(cleanup_errors) + "\n"
             return 124, output
+        if cleanup_errors:
+            output += "\ncodex cleanup incomplete: " + "; ".join(cleanup_errors) + "\n"
+            return process.returncode or 1, output
         return process.returncode or 0, output
 
 

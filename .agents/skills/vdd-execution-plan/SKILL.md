@@ -39,9 +39,7 @@ One standalone requirements Markdown file routes to direct implementation and cr
 
 ## Canonical Compiler Entry
 
-The public entry requires current content-bound regression admission. Changed
-or unadmitted Skill/code/schema/shared-dependency bytes fail before supervision,
-queries or workers. Use [baseline maintenance](../../../docs/workflows/toolchain-skill-baseline.md)
+Skill admission binds this package’s own instructions, built-in references, schemas, assets and runtime helpers (excluding test modules). External runners, requirements, task extensions and Knowledge have separate validation and freshness checks; changes to those components never expire this Skill admission or require its fingerprint publication. A component failure blocks the affected execution with its own diagnostic. Repository workflow links describe external interfaces, not additional Skill-owned bytes. Use [baseline maintenance](../../../docs/workflows/toolchain-skill-baseline.md)
 for the controlled fixture-only candidate route; it grants no formal task authority.
 
 For VDD `create` and `repair`, `scripts/vdd/compile_plan.py` is the only public plan compiler entry. Invoke it as a process from the repository root; callers must not import the internal semantic compiler modules directly or hand-author `plan-ready`. The CLI installs the complete repository-owned semantic patch stack and alone may publish current canonical plan artifacts, preserving the repository/plan authority boundary accepted in [ADR-0041](../../../docs/adr/ADR-0041-bootstrap-review-execution-control-plane-ownership.md).
@@ -309,3 +307,59 @@ Quality metadata is [non-authorizing](skill-quality.v1.json); it preserves every
 ```
 
 The sidecar contains exactly three primary route examples, explicit public-entry setup and typed results. Static pass grants no execution or completion authority.
+
+## Published runtime-role provenance
+
+Published V3 repair retains an explicitly selected native handoff runtime role only after verifying its publication, predecessor, review bytes, original guard and unchanged Acceptance/owner/oracle contract. Worker JSON and task inputs cannot grant this exception. An unchanged successor records `runtime-role-provenance.v1.json` pointing to that explicit content-bound chain. Missing, stale, changed or cyclic provenance rejects; a changed role requires a fresh native handoff. This metadata grants no observed RED, execution approval or V4 reuse. Ordinary behavior/quality eligibility and current independent V4 remain required.
+
+The native predecessor loader seals the exact bytes it reads, including recall selectors, obligation/source inputs and review metadata, into the scoped cache identity. A failed predecessor selection clears the previous role context. Changed captured inputs invalidate reuse before another eligibility decision.
+
+## Task extensions and evidence ledger
+
+Keep task-specific order, capability witnesses, exact paths/selectors, fixtures
+and evidence links in versioned task data. Use the existing source-scope,
+handoff, contract repair and controlled argv inputs first. An extension grants
+no permission, runtime-role, oracle, RED, Q7/Q8, terminal or Acceptance override.
+Freeze actual transitive code/tool/configuration/data/environment inputs using
+the existing execution owner. Incomplete closure grants no reuse conclusion.
+
+Use the task's append-only auxiliary ledger to bind plan/slice bytes, source
+revision/dirty inputs, tool admission and environment. Keep source facts,
+historical originals, current native validation and unknown blockers separate.
+Record execution order with its version/rationale separately from formal
+dependencies. Never infer a hard dependency from shared writes, an earlier Q7
+or a provider candidate. Preserve missing original receipts as missing. The
+ledger cannot publish native status; reconcile status from its owning receipt.
+
+Knowledge data maintenance belongs to `scripts/knowledge_binding.py`, not this
+Skill. Its `check`/`update` commands verify/bind already valid native publication
+without Skill regression or admission. Native publication retains its existing
+maintainer authorization. Stale or corrupt publication is not fixed by a hash
+edit. Only consumed changed read-set inputs invalidate dependent execution
+evidence; checker/policy/eligibility/selection changes retain their owning gates.
+
+The shared diagnostic owner is `scripts/task_ledger.py`. Read the explicitly
+selected store before choosing work, then append observations after recording
+the original source/evidence. This does not run the plan or validate native status:
+
+```text
+python -B scripts/task_ledger.py show --ledger <logs/task/ledger.v1.json> --slice <slice-id>
+python -B scripts/task_ledger.py record --ledger <logs/task/ledger.v1.json> --slice <slice-id> --observation <task-data/observation.json>
+```
+
+The task importer initializes a complete plan-bound snapshot. `show` checks the
+plan, slice/order coverage, imported inputs and immutable event chain; evidence
+freshness is a byte observation. `record` accepts source changes, located
+evidence, blockers, decisions and next actions, preserving hash-linked originals.
+Do not turn proposal rank, a same-bytes receipt or a ledger observation into a
+formal dependency, execution result or completion gate. A changed plan requires
+a new task import/store; retain the old store. See
+[the ledger and extension contract](../../../docs/workflows/task-ledger-and-extensions.md).
+
+For task artifacts beyond exact path rules, `vdd.task-bindings.v2` references a
+versioned `toolchain.task-extension.v1` manifest. Its explicit code/tool/config/data
+files become frozen read-only dependencies consumed by VDD and Quick Dev. The
+manifest is declarative: it imports no external code, grants no execution or
+reuse authority, and cannot change oracles, roles or forbidden paths. Supported
+platform/Python constraints are checked again on consumption. The actual execution
+owner must still prove runtime closure before reusing any execution.

@@ -68,6 +68,9 @@ def _expected_red_eligibility_findings(
             # deliberately outside runtime-marker eligibility and must not
             # invalidate an executable V3 result.
             if kind not in _RUNTIME_EXPECTED_RED_KINDS and requirement_type != "Governance":
+                import published_runtime_roles
+                if published_runtime_roles.permits(raw, raw_oid, value, obligation):
+                    continue
                 ineligible.append(
                     f"{raw_oid}={kind or 'missing-kind'}/{requirement_type or 'missing-type'}"
                 )

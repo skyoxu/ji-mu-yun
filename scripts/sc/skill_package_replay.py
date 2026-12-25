@@ -250,8 +250,13 @@ def _verify_fresh_replay(target: str, capability_path: str, validator: Path, ver
 
     stage_started = time.monotonic()
     enforce_budget("fresh-start")
-    checkout = Path(tempfile.mkdtemp(prefix="jimuyun-fresh-checkout-")) / "repo"
+    checkout = runtime._replay_filesystem_path(Path(tempfile.mkdtemp(prefix="jimuyun-fresh-checkout-"))) / "repo"
     try:
+        # Win32 extended file I/O does not remove CreateProcessW's current-
+        # directory limit. Refuse before launching rather than changing system
+        # settings, relocating inputs silently, or reporting a partial replay.
+        if os.name == "nt" and len(str(checkout).removeprefix(chr(92) * 2 + "?" + chr(92))) >= 259:
+            raise ValueError("fresh checkout exceeds Windows process-directory limit")
         # Accepted ADR-0058: reconstruct an independent candidate tree; Git is
         # used only for immutable object reads, as in native Matrix replay.
         checkout.mkdir()
@@ -269,7 +274,7 @@ def _verify_fresh_replay(target: str, capability_path: str, validator: Path, ver
                 raise ValueError("pinned input became stale before reconstruction: " + name)
             destination = runtime.relative(checkout, name)
             destination.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(source, destination)
+            shutil.copy2(runtime._replay_filesystem_path(source), destination)
         mark("materialize-inputs", stage_started)
         enforce_budget("materialize-inputs")
         stage_started = time.monotonic()

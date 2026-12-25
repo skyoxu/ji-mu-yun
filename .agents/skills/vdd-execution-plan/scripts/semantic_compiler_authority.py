@@ -296,6 +296,13 @@ def compile_plan(
         raise ValueError("recommendation-only cannot be combined with resume")
     root = gate.sc.repository_root(requirements.parent)
     source_index = gate.sc.build_source_index(root, requirements, companions)
+    import task_bindings
+    binding = task_bindings.description(root)
+    if binding is not None:
+        # Public load already validated all source bytes; reject changed parsing scope.
+        selected = task_bindings.selected_source_identity()
+        if selected != source_index['sha256']:
+            raise ValueError('task-bindings: source index changed during compilation')
     if candidate_v3_repair:
         from semantic_v3_contract_repair import validate_active_input
         validate_active_input(source_index, root=root, companions=companions)
