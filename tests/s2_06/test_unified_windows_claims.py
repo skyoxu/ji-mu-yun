@@ -9,10 +9,10 @@ from test_unified_runner_controls import verify_lifetime, verify_runner
 from test_node_role_closure_cer import LOCK, event
 
 ROOT = Path(__file__).resolve().parents[2]
-INPUTS = ROOT / "logs/s206-b16/s77-current/test-inputs.v1.json"
+INPUTS = ROOT / "logs/pr32-7a1810e17/s77-current/test-inputs.v1.json"
 
 def native_inputs():
-    assert sha256(INPUTS.read_bytes()).hexdigest() == "af7aef80173b1be39b939d02074b737167f1e3c59631dc54ec7af9685e488df8"
+    assert sha256(INPUTS.read_bytes()).hexdigest() == "97e0a477ee6fd7e6b953f0fd74ce81bd5923e6cedde4c8269389f46bcc94b521"
     index = json.loads(INPUTS.read_bytes())
     assert index["schema"] == "s206.s77-native-witness-inputs.v1" and index["slice_id"] == "S77"
 

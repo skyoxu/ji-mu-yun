@@ -17,23 +17,24 @@ def _s26_checked(path, expected):
     return raw
 
 
-CURRENT = WORKSPACE / "logs/pr32-lifecycle/managed26"
+CURRENT = WORKSPACE / "logs/pr32-closure16/managed/controls"
 
 def _s26_current_control(name):
     from entry_boundary_evidence import verify_managed_build
 
     verify_managed_build()
+    _check_retained_sources()
     app = WORKSPACE / "PhaseA.Platform.Tests/bin/Debug/net8.0/PhaseA.Platform.dll"
-    _s26_checked(app, "3e15def721dd739af0a4cd527e8e68b73db2a4a19775ed472e5f2f65f9e3d9ed")
+    _s26_checked(app, "81e732cd1b8baba422326ed4a321b121d6c0f13f8bb2bdfa12e740b9769513f8")
     test = app.with_name("PhaseA.Platform.Tests.dll")
-    _s26_checked(test, "b6d852db1b5f7ba26b212208e989e9bea4386e3bc56dd42f4cd98832a6782920")
+    _s26_checked(test, "309be150463fbd7cfcedc8eabdc720b6d5758e7e65d5a6ca2fce7718aae3320e")
     folder = CURRENT
-    assert _s26_checked(folder / "exit.txt", "13bf7b3039c63bf5a50491fa3cfd8eb4e699d1ba1436315aef9cbe5711530354").decode("utf-8-sig").strip() == "0"
-    trace = _s26_checked(folder / "host-trace.txt", "a6be63ecbdc802488141f0609c2cddbccdf67f21addadbe8c841957c93c0477e").decode("utf-8", errors="replace")
+    assert _s26_checked(folder / "exit.txt", "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9").decode("utf-8-sig").strip() == "0"
+    trace = _s26_checked(folder / "host.log", "778df30d3c5cc0aea58973a6b0059692fd521c71b7f2e20c9b52e87f326c42aa").decode("utf-8", errors="replace")
     trace = trace.replace(chr(92), "/").casefold()
     for binary in (app, test):
         assert f"adding tpa entry: {binary.as_posix().casefold()}," in trace
-    report = ET.fromstring(_s26_checked(folder / "controls.trx", "dda715b5fe75bc252c479f0a805e348d8d9c82ca90fd2f9057ce14b26a537f61"))
+    report = ET.fromstring(_s26_checked(folder / "result.trx", "2dea536aa0d0946404afd0da2ca6e1db234ee1113a6f1db4f55a92b8fdcee474"))
     definitions = {node.get("id"): node.find("{*}TestMethod") for node in report.findall(".//{*}UnitTest")}
     (result,) = (row for row in report.findall(".//{*}UnitTestResult")
                  if definitions[row.get("testId")].get("name") == name)
@@ -51,6 +52,10 @@ def _s26_check_ordinary_iteration_goal(_tmp_path, _failure_id):
 
 @pytest.fixture(autouse=True, scope="module")
 def verify_native_originals():
+    _check_retained_sources()
+
+
+def _check_retained_sources():
     raw = _s26_checked(INPUTS / "archive-view-manifest.json", "334b748b32cb3fecaf9dd92f0db902c8f6be2c0563d171c7d56baa68568df515")
     for relative, expected in json.loads(raw).items():
         path = (ROOT / relative).resolve(strict=True)
@@ -60,7 +65,7 @@ def verify_native_originals():
             # The preserved Windows archive keeps its exact historical sources.
             # The current Program.cs is independently pinned to the PR 32 managed controls.
             if relative == "PhaseA.Platform/Program.cs":
-                _s26_checked(WORKSPACE / relative, "b225675a5eb2d62f2ec3134b41fe17b93a40f978e08291e839d584887cd4c607")
+                _s26_checked(WORKSPACE / relative, "f8be9ada22dc3df25da7e601c3bd0b48bb8ae95179441139e8eec6bb9b5562a5")
             else:
                 _s26_checked(WORKSPACE / relative, expected)
 

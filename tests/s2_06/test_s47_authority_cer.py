@@ -2,6 +2,11 @@ from pathlib import Path
 
 import pytest
 
+# Pinned native inputs for the S29 HTTP controls.
+S29_INTAKE = Path(__file__).resolve().parents[2] / "logs/pr32-closure13/s47-intake.json"
+S29_HTTP = Path(__file__).resolve().parents[2] / "logs/pr32-source-08/pr32-native-81e732/s47-verified"
+S29_INTAKE_SHA256 = "f5c58c2f940d8c4dc1589ef8629730750f64fac7fbce6c8e9c56273246786d87"
+
 from test_node_authority_cer import (
     projection_contract_audit,
     s44_central_status_boundary,
@@ -242,14 +247,14 @@ def test_stamped_owner_and_indirect_lookup_share_server_authority(tmp_path, s47_
     check_local_consumers(local)
 
     repository = Path(__file__).resolve().parents[2]
-    witnesses = repository / "logs/s206-unified-recovery-01/s47-current-intake/native-40aefad16a00-verified"
+    witnesses = repository / "logs/pr32-source-08/pr32-native-81e732/s47-verified"
     evidence = witnesses
     verifier = witnesses / "verify_http_cases.py"
     assert sha256(verifier.read_bytes()).hexdigest() == (
-        "45f6cb16527e2df2c6621cbebc3c6e20fd1e2e1c10324c9c604c1796819307fc"
+        "29ff5bef8b0f01b02a48165d01905971fba74a7b1979e7a773b1bb5dbbaa7472"
     )
     raw = (evidence / "result.json").read_bytes()
-    assert sha256(raw).hexdigest() == "bb903d0c22b621e39dbe016f996ac5938754b0a3055212f0d03e78e96cccc929"
+    assert sha256(raw).hexdigest() == "435691cab673c1df6c4647e9eaa809b9101e6c3ee8664c3212cdd0296cba4863"
     summary = json.loads(raw.decode("utf-8-sig"))
     candidate = repository / "PhaseA.Platform/bin/Debug/net8.0/PhaseA.Platform.dll"
     assert summary["candidate"] == sha256(candidate.read_bytes()).hexdigest()
@@ -355,9 +360,9 @@ def s47_native_artifact_scope():
     from xml.etree import ElementTree
 
     repository = Path(__file__).resolve().parents[2]
-    evidence = repository / "logs/s206-unified-recovery-01/s44-current-intake/native-c08ffb9cd213"
+    evidence = repository / "logs/pr32-source-08/pr32-native-81e732/s44-verified"
     raw = (evidence / "result.json").read_bytes()
-    assert sha256(raw).hexdigest() == "bbc392153735fea807233b33568724ee9bd4f97c468b2f42d8399780a8ce2e02"
+    assert sha256(raw).hexdigest() == "1f54c00f4661d5b2ebd604535f4b593e070fe5dfe501c056e92afd008a1e8956"
     summary = json.loads(raw.decode("utf-8-sig"))
     current = repository / "PhaseA.Platform.Tests/bin/Debug/net8.0/PhaseA.Platform.dll"
     candidate = sha256(current.read_bytes()).hexdigest()
@@ -463,9 +468,9 @@ def test_uninitialized_or_inconsistent_self_gets_safe_409_before_any_file_access
     from hashlib import sha256
 
     root = Path(__file__).resolve().parents[2]
-    observation = root / "logs/s47p/legacy.stdout"
+    observation = root / "logs/pr32-7a1810e17/installation-observations/s45-unified-absent-owner-legacy/witness.stdout"
     raw = observation.read_bytes()
-    assert sha256(raw).hexdigest() == "94915de72d29061fac74e95397d336f0672ecec9f66d01b9a3956b87de75524f"
+    assert sha256(raw).hexdigest() == "1fdbfd8d8204cb9948b2a413f1f4fc6089345fc55fe64100741b40eac97870c4"
     prefix = "S206_ENTRY_WITNESS:"
     [text] = [row[len(prefix):] for row in raw.decode("utf-8-sig").splitlines() if row.startswith(prefix)]
     uninitialized = json.loads(text)
@@ -700,7 +705,7 @@ def test_publication_uses_complete_current_ownership_equality(s47_current_path_p
     from hashlib import sha256
 
     root = Path(__file__).resolve().parents[2]
-    evidence = root / "logs/s47p"
+    evidence = root / "logs/pr32-source-08/pr32-native-81e732/s47"
     binary = root / "PhaseA.Platform/bin/Debug/net8.0/PhaseA.Platform.dll"
     candidate = sha256(binary.read_bytes()).hexdigest()
 
@@ -715,7 +720,7 @@ def test_publication_uses_complete_current_ownership_equality(s47_current_path_p
     counters = {
         row["name"]: row for row in publication_observation(
             "o47/result.json",
-            "a6888af08b88ac10039fa68a48f577363f567e82429449cbc0840c5205389360",
+            "46320c5ce7779477b99090fcb657941642117fc950ea4f9cd68512788fd017dc",
         )
     }
     reasons = {"account-home": "current_node_authority_required", "project-node": "project_ownership_mismatch"}
@@ -729,7 +734,7 @@ def test_publication_uses_complete_current_ownership_equality(s47_current_path_p
     revisions = {
         row["mode"]: row for row in publication_observation(
             "p47/result.json",
-            "f1c1fa972bc3ea4c4cdd5471298a84dd1bd159d9cad73093c896c5ed0381d08e",
+            "23746125adf49acb69a3eb740a9c6855255a00a54997002a800601d28cead335",
         )
     }
     assert revisions["current"]["publicationDecision"] == "Published" and revisions["current"]["published"]
@@ -742,7 +747,7 @@ def test_publication_uses_complete_current_ownership_equality(s47_current_path_p
     roles = {
         row["mode"]: row for row in publication_observation(
             "r47/result.json",
-            "fc8bba297aae083f5681a9f16e3643a3a4e638dbba4186bca30a31cec8e8f363",
+            "4f78f159d46e6938ae22ff53b38a2bba7b91b2a2526501b7957a1c0b8f974408",
         )
     }
     assert roles["current"]["decision"] == "Published" and roles["current"]["published"]

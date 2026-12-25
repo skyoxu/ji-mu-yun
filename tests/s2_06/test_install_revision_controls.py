@@ -3,19 +3,19 @@ import pytest
 from test_node_persistence_cer import s45_current
 from test_node_authority_cer import s57_local_authority, _assert_current_projection_revision
 
-CANDIDATE = "0d2874cd322653a450f6ef209988c4685e60f54a349cff9ab0a554052cc1da30"
+CANDIDATE = "81e732cd1b8baba422326ed4a321b121d6c0f13f8bb2bdfa12e740b9769513f8"
 
 
 @pytest.fixture(scope="module")
 def s31_local_binding_evidence(s45_current):
-    """Bind the B16 migration and reentry on the same isolated project."""
+    """Bind the PR32 migration and reentry on the same isolated project."""
     from hashlib import sha256
     import json
     from pathlib import Path
 
     root = Path(__file__).resolve().parents[2]
-    raw = (root / "logs/s206-b16/legacy31/witness.stdout").read_bytes()
-    assert sha256(raw).hexdigest() == "83d217338fd36ac8d4780f3a9748419756e7660325539ef876a492242cce4aa5"
+    raw = (root / "logs/pr32-7a1810e17/legacy31/witness.stdout").read_bytes()
+    assert sha256(raw).hexdigest() == "8560d650cdd7094f979bfa6f1d622fcf1478503c55a3f2ae370dc1871a49b967"
     prefix, body = raw.decode("utf-8-sig").strip().split(":", 1)
     assert prefix == "S206_S31_LEGACY_BINDING"
     legacy = json.loads(body)

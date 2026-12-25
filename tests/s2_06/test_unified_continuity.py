@@ -6,19 +6,19 @@ import pytest
 from test_node_configuration_cer import s14_scope
 
 ROOT = Path(__file__).resolve().parents[2]
-BASE = ROOT / "logs/s206-b16/paired"
+BASE = ROOT / "logs/pr32-7a1810e17/paired-pr32"
 RAW = BASE / "raw"
 
 
 def verified_inputs(label):
     contents = (BASE / "test-inputs.json").read_bytes()
-    assert sha256(contents).hexdigest() == "722a747973883008de485038afcd452767f6613332ed3bbff61a14be22af3265"
+    assert sha256(contents).hexdigest() == "c29b2be7689d52caf5e057f505ebd89fb0bd7fb89a6c9194e1e31d9ba8e13522"
     hashes = json.loads(contents)
     for name, expected in hashes.items():
         path = (ROOT / name).resolve()
         assert path.is_relative_to(ROOT) and sha256(path.read_bytes()).hexdigest() == expected, name
     manifest = json.loads((RAW / label / "package-manifest.json").read_bytes())
-    candidate = hashes["logs/s206-b16/build/net8.0/PhaseA.Platform.dll"]
+    candidate = hashes["logs/pr32-7a1810e17/frozen-7a1810e17/PhaseA.Platform.dll"]
     assert manifest["slice"] == label and manifest["userHost"] == "CHATGPT"
     assert manifest["assemblySha256"] == manifest["files"]["app/PhaseA.Platform.dll"] == candidate
     assert json.loads((RAW / label / "fixture-input.json").read_bytes())["Candidate"] == candidate

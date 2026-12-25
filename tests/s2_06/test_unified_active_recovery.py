@@ -8,15 +8,15 @@ import xml.etree.ElementTree as ET
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-FIXTURE = ROOT / "logs/s206-q8-gap-audit-01/s30-current"
-ASSEMBLY = ROOT / "PhaseA.Platform.Tests/bin/Debug/net8.0/PhaseA.Platform.dll"
-CANDIDATE = "34c00d3e0f6ecc79fe67097d5dd7192733ceb9d994968f0257fc18b285287047"
+FIXTURE = ROOT / "logs/pr32-7a1810e17/s30-r2-raw"
+ASSEMBLY = ROOT / "PhaseA.Platform.Tests/bin/PR32/net8.0/PhaseA.Platform.dll"
+CANDIDATE = "81e732cd1b8baba422326ed4a321b121d6c0f13f8bb2bdfa12e740b9769513f8"
 DIGESTS = {
-    "active-owned-runners.json": "323b8b7cf9f93eafce2035124ba4529b9c1c8d8345b5015c1a0093dbd1649e7f",
-    "native-cleanup-verified.json": "db17a7ed24f87a328c1aacc786302709027cbcd9f240c22d48a1c84ed90a518f",
-    "native-controller.json": "ae0516059bbdc9dcbedb8c42bf7e97065c1cdd327ae9effdfaa55a60fc30948a",
-    "native-recovery.json": "e677ec125173c339679f73ff92f93d4328982c28233675c801d34726118ba36f",
-    "package-manifest.json": "ac3e753aaaab0854b80659302d2d1f90dee3f6f493fecb9ae6163802c5dde1ec"
+    "active-owned-runners.json": "9c729333cb91f9136ede67b56840833420055d8fb2a667a64fbd58bf415697a3",
+    "native-cleanup-verified.json": "7319d8545bba1cf72c7974f6cfa1af17b6b0bf253dfc47e05e45e159f6d7e5cd",
+    "native-controller.json": "7725fdbeb31122db70f18af2b9ee20ad06783a36035f0746684df085e9ecfa49",
+    "native-recovery.json": "20de4a9d88137ac7e5839469d4793698dbec35f216625cabc6765ffc10e9f222",
+    "package-manifest.json": "25e24a4e5890c33824d00cef5c0b6664ad6603ccfca8a33ce5a51d1d86fcc776"
 }
 NEGATIVE = "PhaseA.Platform.Tests.NodeIdentity.S30VerifiedStartupRecoveryHandoffTests.RefusesUnknownAndStaleEvidence"
 
@@ -31,7 +31,7 @@ def _verify_native():
     manifest = _read_native("package-manifest.json")
     assert manifest["candidateAssemblySha256"] == CANDIDATE == manifest["files"]["app/PhaseA.Platform.dll"]
     assert manifest["machine"] == "CHATGPT" and manifest["sliceId"] == "S30"
-    assert manifest["planSha256"] == "sha256:ca044aa83a89fac1e38a5ac58d9addbfa220b816f35364b4f6e5afaf24c20d90"
+    assert manifest["planSha256"] == "sha256:9292adab7a808306cd22072a63bc26bf5b03dd61eb4eadebc258912779d82d93"
     active = _read_native("active-owned-runners.json")
     controller = _read_native("native-controller.json")
     recovery = _read_native("native-recovery.json")

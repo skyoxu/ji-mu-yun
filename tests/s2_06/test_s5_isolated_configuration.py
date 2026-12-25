@@ -26,14 +26,14 @@ def test_explicit_persisted_node_identity_is_stable_independent_of_diagnostics(t
         return process.stdout
 
     run("build", "PhaseA.Platform/PhaseA.Platform.csproj", "--no-restore", "-v:q", "--output", tmp_path / "product-build", cwd=root)
-    assert hashlib.sha256((root / "PhaseA.Platform/bin/Debug/net8.0/PhaseA.Platform.dll").read_bytes()).hexdigest() == "34c00d3e0f6ecc79fe67097d5dd7192733ceb9d994968f0257fc18b285287047"
+    assert hashlib.sha256((tmp_path / "product-build/PhaseA.Platform.dll").read_bytes()).hexdigest() == "81e732cd1b8baba422326ed4a321b121d6c0f13f8bb2bdfa12e740b9769513f8"
     empty_feed = tmp_path / "empty-feed"
     empty_feed.mkdir()
     run("restore", "ConfigurationIdentityAudit.csproj", "--source", empty_feed, "-v:q", cwd=tmp_path)
-    run("build", "ConfigurationIdentityAudit.csproj", "--no-restore", "-v:q", cwd=tmp_path)
+    run("build", "ConfigurationIdentityAudit.csproj", "--no-restore", "-v:q", "--output", tmp_path / "audit", cwd=tmp_path)
     cases = {row["name"]: row for row in json.loads(run(
-        "bin/Debug/net8.0/ConfigurationIdentityAudit.dll",
-        root / "PhaseA.Platform/bin/Debug/net8.0/PhaseA.Platform.dll", cwd=tmp_path,
+        "audit/ConfigurationIdentityAudit.dll",
+        tmp_path / "product-build/PhaseA.Platform.dll", cwd=tmp_path,
     ))}
     saved = (case / "retained-binding.json").read_bytes()
     assert hashlib.sha256(saved).hexdigest() == "1a29837bba3b9a02c09d429bf9837ef54867e7dcffd5f4380c71ea353c1e9216"

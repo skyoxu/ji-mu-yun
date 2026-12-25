@@ -8,8 +8,8 @@ import pytest
 
 
 ROOT = Path(__file__).resolve().parents[2]
-TASK = ROOT / "logs/s206-unified-recovery-01"
-CANDIDATE = "34c00d3e0f6ecc79fe67097d5dd7192733ceb9d994968f0257fc18b285287047"
+TASK = ROOT / "logs/pr32-closure14/managed"
+CANDIDATE = "81e732cd1b8baba422326ed4a321b121d6c0f13f8bb2bdfa12e740b9769513f8"
 S16_QUEUE_FAMILIES = {"project-creation", "unkeyed", "prototype-creation", "asset-generation", "web-preview"}
 S16_WAITING_OVERLOADS = {"execute", "execute-with-start", "execute-authorized", "enter"}
 
@@ -25,8 +25,8 @@ def read_verified(root, reference):
 @pytest.fixture
 def s16_current_queue_observations():
     data = read_verified(TASK, {
-        "path": "s16-s4-binding-intake/s16-observations.v1.json",
-        "sha256": "3a387b810d4d29c6b56449190c5668a2bd7be5b8680b54e26f07045a01c0c2ed",
+        "path": "m16.json",
+        "sha256": "308f1a29ab833e67c35a85a5d180809e41a1693432b8b9be4cbd16f66cef5c95",
     })
     evidence = json.loads(data)
     assert evidence["candidate"] == CANDIDATE
@@ -38,10 +38,10 @@ def s16_current_queue_observations():
 
 
 def read_s39_current_observations():
-    root = TASK / "s39-current-replay"
+    root = TASK
     evidence = json.loads(read_verified(root, {
-        "path": "verified-current-observations.v1.json",
-        "sha256": "3e73831c273d976dc0ea2afcf6ceacfc6ced1acfee80161063cc5c389ec3016e",
+        "path": "m39.json",
+        "sha256": "e8a8a68c6f1bef861d2c49c541f4843351e6714ae282eda5c3b602fc3376b973",
     }))
     assert evidence["candidate"] == evidence["product"]["sha256"] == CANDIDATE
     read_verified(root, evidence["product"])

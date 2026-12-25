@@ -461,8 +461,8 @@ def s45_current():
 
     root = Path(__file__).resolve().parents[2]
     # ADR-0061: consume the frozen current-candidate installation witness.
-    evidence = (root / "logs/s206-b16/installation-observations/s45-current-evidence.v3.json").read_bytes()
-    assert sha256(evidence).hexdigest() == "e6484824723599e82510246ed0ada274feb37e203a9e42eb45569994f6640374"
+    evidence = (root / "logs/pr32-7a1810e17/installation-observations/s45-current-evidence.v3.json").read_bytes()
+    assert sha256(evidence).hexdigest() == "1917b6e5b7a1efeeb898d7eb13c27dbdebe31bee58a4699ce8956458e5f8017f"
     index = json.loads(evidence)
     for name, digest in index["official_source"].items():
         assert sha256((root / name).read_bytes()).hexdigest() == digest, name
@@ -621,7 +621,8 @@ def test_restore_attempt_remains_append_only_until_verified_publication():
     import json
 
     root = Path(__file__).resolve().parents[2]
-    index = root / "logs/qd-s41-d4e679/current-evidence.v2.json"
+    index = root / "logs/pr32-7a1810e17/s41-current/current-evidence.json"
+    assert sha256(index.read_bytes()).hexdigest() == "471d331dd4633beb64d561962f7e4e461aceac002f62d922f5370caa29c9ef95"
     evidence = json.loads(index.read_bytes())
     data = (root / evidence["path"]).read_bytes()
     assert sha256(data).hexdigest() == evidence["sha256"]
@@ -649,8 +650,8 @@ def s69_preflight_evidence():
 
     root = Path(__file__).resolve().parents[2]
     # ADR-0061: consume the frozen read-only preflight for the current candidate.
-    evidence = (root / "logs/s206-b16/installation-observations/s69-current-intake.v2.json").read_bytes()
-    assert hashlib.sha256(evidence).hexdigest() == "5f26fcd1fe6b282ebbe796961c8336297605c84b37a4e56328aa4b2457129ed8"
+    evidence = (root / "logs/pr32-7a1810e17/installation-observations/s69-current-intake.v2.json").read_bytes()
+    assert hashlib.sha256(evidence).hexdigest() == "84720f714ef66b47dd4035524d297c73c83232e5ce7438c0348962c29d359e1f"
     intake = json.loads(evidence)
     source = {}
     for key, ref in intake["references"].items():

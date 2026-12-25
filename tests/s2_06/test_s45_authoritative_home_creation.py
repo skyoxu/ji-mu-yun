@@ -9,8 +9,8 @@ from test_node_authority_cer import test_one_home_serves_all_owned_object_kinds 
 from test_node_persistence_cer import s45_current
 
 ROOT = Path(__file__).resolve().parents[2]
-EVIDENCE = ROOT / "logs/s206-unified-recovery-01/s45-creation-current/verified-creation-evidence.v1.json"
-CANDIDATE = "34c00d3e0f6ecc79fe67097d5dd7192733ceb9d994968f0257fc18b285287047"
+EVIDENCE = ROOT / "logs/pr32-7a1810e17/s45-create/verified-creation-evidence.v1.json"
+CANDIDATE = "81e732cd1b8baba422326ed4a321b121d6c0f13f8bb2bdfa12e740b9769513f8"
 
 
 @pytest.mark.cer_assertion(
@@ -27,6 +27,21 @@ def test_created_and_retained_objects_share_one_authoritative_home(s45_current):
         path = (ROOT / item["path"]).resolve(strict=True)
         assert path.is_relative_to(ROOT)
         data = path.read_bytes()
+        if item["path"] == "PhaseA.Platform.Tests/NodeIdentity/S206TestSupport.cs":
+            # The creation TRX predates the merge of the role-observation transport.
+            # Verify the exact source used to build it and the current helper independently.
+            assert sha256(data).hexdigest() == "1675ec14c0beacc63038df22fb886892f917beb70641e175eebc89823e45f252"
+            transport = ROOT / "PhaseA.Platform.Tests/NodeIdentity/RoleObservationHttpTransportTests.cs"
+            assert sha256(transport.read_bytes()).hexdigest() == "7c6b072fa7d469075249d6372386704ae8c375892c491bedda6cd9f86975ad03"
+            original = (ROOT / "logs/pr32-closure16/sync2/original" / item["path"]).resolve(strict=True)
+            assert original.is_relative_to(ROOT)
+            current, data = data, original.read_bytes()
+            assert sha256(data).hexdigest() == "3523c87a62c82577ba0697b66ca6ae813aa61381f210a9a3b20fbd3bc952eb60"
+            before, after = data.splitlines(keepends=True), current.splitlines(keepends=True)
+            assert before[:213] == after[:213] and before[214:219] == after[214:219]
+            assert before[221:] == after[220:]
+            assert b"RoleObservationHttpTransport.CreateClient(url)" in after[213]
+            assert b"RoleObservationHttpTransport.IsHealthyAsync(client)" in after[219]
         assert sha256(data).hexdigest() == item["sha256"], item["path"]
         sources[path.name] = data
     assert sha256(sources["PhaseA.Platform.dll"]).hexdigest() == CANDIDATE
@@ -44,3 +59,5 @@ def test_created_and_retained_objects_share_one_authoritative_home(s45_current):
     assert observed["singleHome"] == "s45-ordinary-home" and observed["homeRevision"] > 0
     assert all(observed[kind] for kind in ("project", "execution", "package", "snapshot"))
     assert observed["runnerLaunches"] == 0
+    assert "S206TestSupport.cs" in sources
+    assert b"ObserveRoleAsync" not in sources["S45OwnedObjectCreationTests.cs"]

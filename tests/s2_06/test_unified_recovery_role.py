@@ -8,7 +8,7 @@ import pytest
 
 
 ROOT = Path(__file__).resolve().parents[2]
-EVIDENCE = ROOT / "logs/s206-b16/s59-current"
+EVIDENCE = ROOT / "logs/pr32-7a1810e17/s59-current"
 
 
 def read_bound(path, expected):
@@ -34,12 +34,12 @@ def read_observation(name, observation, marker, manifest):
 )
 def test_recovery_checks_current_production_role():
     """Check role denial and the authorized control across HTTP and owned recovery."""
-    manifest = json.loads(read_bound(EVIDENCE / "s59-after-archive-binding.json", "a26143bd0802e7b54a90ced500320024f05e65aeed4c18fa7c8b006c5c71bd44"))
+    manifest = json.loads(read_bound(EVIDENCE / "s59-after-archive-binding.json", "8e99bf6e4356fe71e2c985e1ad573c324953c7b09b699298c030ea0a1dfaefd8"))
     observations = json.loads(
         read_bound(EVIDENCE / "s59-after-archive.json", manifest["observation_sha256"])
     )
     assert observations["candidate"] == manifest["candidate"] and observations["native_runner_launches"] == 0
-    read_bound(EVIDENCE / "bin/Debug/net8.0/PhaseA.Platform.dll", manifest["candidate"])
+    read_bound(EVIDENCE / "app/PhaseA.Platform.dll", manifest["candidate"])
     for name, digest in manifest["source_owners"].items():
         read_bound(ROOT / name, digest)
 

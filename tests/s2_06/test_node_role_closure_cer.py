@@ -652,9 +652,18 @@ def test_trusted_local_channel_adds_no_network_install_or_approval_rights(s27_gr
         and b"[FromServices] NodeAccountProjectionReader projectionReader" in current_program
         and b"projectionReader.GetCurrentNodeProjectionAsync(CurrentRequestContext(context), cancellationToken)" in current_program
     )
-    if session_projection_is_separate and observed_registrations.count(approved_session_reader) == 1:
+    # A committed projection is already part of the comparison baseline.
+    # Only normalize the precise read-only addition against a pre-projection baseline.
+    baseline_readers = baseline_registrations.count(approved_session_reader)
+    observed_readers = observed_registrations.count(approved_session_reader)
+    if baseline_readers == 0 and observed_readers == 1 and session_projection_is_separate:
         observed_registrations = observed_registrations.replace(approved_session_reader, b"", 1)
-    same_service_registration = observed_registrations == baseline_registrations
+    same_service_registration = (
+        baseline_readers in (0, 1)
+        and observed_readers == 1
+        and session_projection_is_separate
+        and observed_registrations == baseline_registrations
+    )
     evidence = (
         same_service_registration
         and all((root / path).read_bytes() == committed(path) for path in scope_owners)
@@ -1235,11 +1244,32 @@ def _assert_ownership_errors_keep_legacy_and_redacted_contract(tmp_path):
     assert result.returncode == 0 and case.attrib["outcome"] == "Passed"
 
     # ADR-0061: rebind the retained production-role test to the verified current candidate.
-    native_path = root / "logs/s206-unified-recovery-01/s14-current-intake/native-ddc32470cb80/s8/result.json"
-    assert native_path.is_file(), "Current-candidate production-role HTTP observations are required for S8."
-    native_bytes = native_path.read_bytes()
-    assert sha256(native_bytes).hexdigest() == "51d68a45e5b1eb0e7a912a15a0b005c5067b8ca951068c716efd347607c11ae1"
-    native = json.loads(native_bytes)
+    bound = {
+        "logs/pr32-7a1810e17/s8-raw/result.json": "46605eeafe987717e3a0ead216e14018f12aebb944ed283ca620afc47eefab0b",
+        "logs/pr32-7a1810e17/s8-raw/results/s8-native.trx": "4e8a17cb1a909c456a2ca981619d76655ecf5bf4a29c67c31567747c3686210b",
+        "logs/pr32-7a1810e17/s8-raw/fixture/http-observations.json": "ecfca3dfa5651aae7cd93ecae971f4ee20f2f1b97fa579ede9ef63a0921f8262",
+        "logs/pr32-7a1810e17/s8-raw/fixture/startup-preflight.json": "1f897592f0feff13eeafc467c890ccc088b32f5bc97767275239eb969b83c9aa",
+        "logs/pr32-7a1810e17/s8-pr32-81e732cd1b8b/package-manifest.json": "8892d9eb19a51f204aeebca3f0d50a766f2dfcc9a7eb0ae7293899ef6581a143",
+        "logs/pr32-7a1810e17/s8-pr32-81e732cd1b8b/Run-Approved-S8.ps1": "e0255d8def3b213f0da0963ecca54954c0f5d220f5a42d92411325628556ae59",
+        "logs/pr32-7a1810e17/s8-pr32-81e732cd1b8b/app/PhaseA.Platform.dll": "81e732cd1b8baba422326ed4a321b121d6c0f13f8bb2bdfa12e740b9769513f8",
+        "logs/pr32-7a1810e17/s8-pr32-81e732cd1b8b/app/PhaseA.Platform.Tests.dll": "45972a5fc62c342512bfe2c8387aab4b30d3fb84189d6731dfe8195cc6e5e22f",
+        "logs/pr32-7a1810e17/frozen-7a1810e17/PhaseA.Platform.dll": "81e732cd1b8baba422326ed4a321b121d6c0f13f8bb2bdfa12e740b9769513f8",
+    }
+    for path, expected in bound.items():
+        assert sha256((root / path).read_bytes()).hexdigest() == expected, path
+    evidence_root = root / "logs/pr32-7a1810e17/s8-raw"
+    native = json.loads((evidence_root / "result.json").read_bytes())
+    assert native["machine"] == "CHATGPT" and native["native"] is True and native["testExit"] == 0
+    assert native["error"] is native["cleanupError"] is None
+    assert native["runnerRegistrations"] == native["runnerLaunches"] == 0
+    assert native["workspaceRegistrations"] == 1
+    assert native["startupPreflight"] == json.loads((evidence_root / "fixture/startup-preflight.json").read_bytes())
+    assert native["startupPreflight"] == dict(registrationVisible=True, registrationAclVerified=True, windowsAccountCreated=False)
+    assert native["observations"] == json.loads((evidence_root / "fixture/http-observations.json").read_bytes())
+    native_case, = ET.parse(evidence_root / "results/s8-native.trx").findall(".//{*}UnitTestResult")
+    assert native_case.get("testName") == "PhaseA.Platform.Tests.S8NativeRegisteredHttp.CurrentApplicationPreservesLegacyHttpResponses"
+    assert native_case.get("computerName", "").upper() == "CHATGPT" and native_case.get("outcome") == "Passed"
+    assert assembly_digest == bound["logs/pr32-7a1810e17/frozen-7a1810e17/PhaseA.Platform.dll"]
     assert native["candidate"] == assembly_digest, "Production-role observations use different binary bytes."
     assert native["legacyHttpVerified"] and native["processExited"] and native["cleanupVerified"]
     legacy = native["observations"]
@@ -2797,7 +2827,7 @@ def test_seeding_and_recovery_registration_require_production(s76_maintenance):
     )
 
 
-_S44_BROWSER_EVIDENCE = ROOT / "logs/s206-unified-recovery-01/s44-current-browser"
+_S44_BROWSER_EVIDENCE = ROOT / "logs/pr32-closure13/browser"
 _S44_BROWSER_ASSEMBLY = ROOT / "PhaseA.Platform.Tests/bin/Debug/net8.0/PhaseA.Platform.dll"
 
 
@@ -2808,7 +2838,7 @@ def _s44_read_pinned(path, expected):
 
 
 def _s44_browser_evidence():
-    record = json.loads(_s44_read_pinned(_S44_BROWSER_EVIDENCE / "formal-browser-input.v1.json", "e9acb7453488eb27562486e0cbb55a7648160a95596944eb3cdb3c1daa4dc87f"))
+    record = json.loads(_s44_read_pinned(_S44_BROWSER_EVIDENCE / "formal-browser-input.v1.json", "5f0afbeb830e0768f31b803c7a358b9cb6d71571aa6ccbd1e8313cfeb2b0604a"))
     _s44_read_pinned(_S44_BROWSER_ASSEMBLY, record["candidate"])
     native = json.loads(_s44_read_pinned(ROOT / record["nativeServerResult"], record["nativeSha256"]))
     caller = json.loads(_s44_read_pinned(_S44_BROWSER_EVIDENCE / "caller.json", record["callerSha256"]))
@@ -2819,7 +2849,7 @@ def _s44_browser_evidence():
 
 
 def _s44_entry_evidence(candidate):
-    result = json.loads(_s44_read_pinned(_S44_BROWSER_EVIDENCE / "formal-entry-input.v1.json", "613f912c6a841956713ee1fe14177a389a950428f27e578a089ff07853b96402"))
+    result = json.loads(_s44_read_pinned(_S44_BROWSER_EVIDENCE / "formal-entry-input.v1.json", "cbfe6579faeefb200f5db2236c00ca214ee452a9bca7198d6e7e8a9c61c69c01"))
     assert result["candidate"] == candidate
     from xml.etree import ElementTree
     trx = ElementTree.fromstring(_s44_read_pinned(ROOT / result["entryTrx"], result["entryTrxSha256"]))

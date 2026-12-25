@@ -989,10 +989,27 @@ def s28_scope_sources():
     registry = json.loads(read("logs/s2-06-continue-q8-20261202-dependency-batch/current-native-proofs.v1.json"))
     bundle = root / "execution-plans/2026-12-01-s2-06-s38-split-dependencies/semantic-plan-bundle.v1.json"
     plan = json.loads(bundle.read_bytes())
-    changed = subprocess.check_output(
-        ["git", "diff", "--name-only", "-z", "HEAD", "--", "PhaseA.Platform"], cwd=root,
-    ).decode("utf-8").split(chr(0))
-    changed = {name for name in changed if name}
+    # Include the committed PR delta as well as local work. A clean checkout
+    # must not hide committed paths or allow a local revert to hide one.
+    base = "02ace0342ddc9e882bc3d647fa0067c3051a3591"
+    subprocess.run(["git", "merge-base", "--is-ancestor", base, "HEAD"], cwd=root, check=True)
+    changed = set()
+    for args in (
+        ["diff", "--name-only", "--no-renames", "-z", base, "HEAD"],
+        ["diff", "--name-only", "--no-renames", "-z", "HEAD"],
+        ["ls-files", "--others", "--exclude-standard", "-z"],
+    ):
+        data = subprocess.check_output(["git", *args, "--", "PhaseA.Platform"], cwd=root)
+        changed.update(name for name in data.decode("utf-8").split(chr(0)) if name)
+    current_scope = (root / "logs/pr32-fd7/s206-source-scope.json").read_bytes()
+    assert hashlib.sha256(current_scope).hexdigest() == "ac8b3047d14b27142b12fb68b4c06b4ba9732d8c5899c63787d7f8a0e833b933"
+    published = json.loads(current_scope)
+    assert published["task_id"] == "S2-06" and published["authorizes"] == []
+    assert published["adr"]["path"] == scope["adr"]["path"]
+    assert published["requirements"]["sha256"] == hashlib.sha256(
+        (root / "docs/requirements/s2-06/windows-vdd-input-read-roles.md").read_bytes()
+    ).hexdigest()
+    declared = set(published["write_paths"] + published["support_paths"])
     by_id = {x["slice_id"]: x for x in plan["slices"]}
     return {
         "root": root, "spec": spec, "handoff": handoff, "handoff_text": handoff_text, "adr": adr, "scope": scope,
@@ -1001,7 +1018,7 @@ def s28_scope_sources():
         "options": read("PhaseA.Platform/Configuration/PhaseAPlatformOptions.cs"),
         "schema": read("PhaseA.Platform/Data/SqliteMetadataSchema.cs"),
         "metadata": read("PhaseA.Platform/Data/PhaseAMetadataStore.cs"),
-        "changed": changed, "declared": set(scope["write_paths"] + scope["support_paths"]),
+        "changed": changed, "declared": declared,
         "registry": registry, "plan": plan, "slices": by_id,
         "plan_sha": "sha256:" + hashlib.sha256(bundle.read_bytes()).hexdigest(),
     }
@@ -2018,9 +2035,9 @@ def test_approved_review_must_bind_windows_anchor_policy():
 
     root = Path(__file__).resolve().parents[2]
     # ADR-0061: bind the current Windows preflight and cleanup observations.
-    evidence = root / "logs/s206-b16/returned2/S56"
+    evidence = root / "logs/pr32-7a1810e17/s56-raw"
     raw_intake = (evidence / "intake.v1.json").read_bytes()
-    assert hashlib.sha256(raw_intake).hexdigest() == "faa47977d10b47534aab32fd702dba75eacc188eecf788d752a80811588e65b1"
+    assert hashlib.sha256(raw_intake).hexdigest() == "bfcf8d4bdc2386d45c51124584ade1dd8963300df39897ea140bb143599797d7"
     collected = json.loads(raw_intake)
     manifest_bytes = (evidence / "package-manifest.json").read_bytes()
     result = json.loads((evidence / "result.json").read_bytes())
@@ -2160,8 +2177,8 @@ def s14_read_current_scope():
 
     root = Path(__file__).resolve().parents[2]
     # ADR-0061: preserve the historical scope and bind the current native originals.
-    scope_bytes = (root / "logs/s206-b16/returned2/scope.v1.json").read_bytes()
-    assert sha256(scope_bytes).hexdigest() == "d5f9b2d294c2ef29193affc7d42a8eb1ae4d004c35f9937274dcc12b216515db"
+    scope_bytes = (root / "logs/pr32-7a1810e17/pr32-scope.v1.json").read_bytes()
+    assert sha256(scope_bytes).hexdigest() == "32d2ec8b02810832a2d6bf7e285e3259abacbdcef5f33c718b400c52676dbe89"
     manifest = json.loads(scope_bytes)
     raw = {}
     for kind, item in manifest["files"].items():

@@ -9,17 +9,17 @@ from test_approved_source_cer import s49_local_source
 
 ROOT = Path(__file__).resolve().parents[2]
 PINS = {
-    "logs/s206-q8-125-b15/verify-89b5591/results.json": "14aaec52a4a6f5a802efd3ca8af6fd050389ea2d79f00b58a85ca6618a312f95",
+    "logs/pr32-7a1810e17/verification-controls/results.json": "54202302e21aa72456bb0a204451221a21420d8647dd1ba02aabadd35eb9eb37",
     "tests/s2_06/verification_controls/Observe.csproj": "d018f439717605217f6cba8c276914fdb3d05223bc6a1a46f1891640931da127",
     "tests/s2_06/verification_controls/Program.cs": "3830c45c42ea351a22c00d72d7db50b22083b6ab3de6d614ef5b6dced01ff1ee",
-    "logs/s206-q8-125-b15/verify-89b5591/bin/Debug/net8.0/e_sqlite3.dll": "709f59cf73c06b03ebe6dd52645632522ec4c684558d6267f017aa46e1e3d313",
-    "logs/s206-q8-125-b15/verify-89b5591/bin/Debug/net8.0/Microsoft.Data.Sqlite.dll": "a144bc47efacb89483747fea39bbaf7ab18db12abdf9db48d3a4a4c6f142878b",
-    "logs/s206-q8-125-b15/verify-89b5591/bin/Debug/net8.0/PhaseA.Platform.dll": "34c00d3e0f6ecc79fe67097d5dd7192733ceb9d994968f0257fc18b285287047",
-    "logs/s206-q8-125-b15/verify-89b5591/bin/Debug/net8.0/PhaseA.Platform.Tests.dll": "f2ea36e2b8caa2436476f8582c1868eda96a67a363ed46604d8958a44aac648c",
-    "logs/s206-q8-125-b15/verify-89b5591/bin/Debug/net8.0/SQLitePCLRaw.batteries_v2.dll": "f3010c16f4084897717995afd708564ec55e6614a5663ab4a204ec0cfd048907",
-    "logs/s206-q8-125-b15/verify-89b5591/bin/Debug/net8.0/SQLitePCLRaw.core.dll": "5d0107b1a835eb0470223f7256dfb5326ef5b81e322b5be8ea8041da25e0ab3d",
-    "logs/s206-q8-125-b15/verify-89b5591/bin/Debug/net8.0/SQLitePCLRaw.provider.e_sqlite3.dll": "46ee772c3bd2458eb51db54354652a0e770d15b9b588dc19638a680806378626",
-    "PhaseA.Platform/Data/PhaseAMetadataStore.cs": "c264212fd1a4bd2fdfc9f2de2595035fb27271a3d86fab77d1932f1a0f2a07e4",
+    "logs/pr32-7a1810e17/verification-controls/bin/Debug/net8.0/e_sqlite3.dll": "709f59cf73c06b03ebe6dd52645632522ec4c684558d6267f017aa46e1e3d313",
+    "logs/pr32-7a1810e17/verification-controls/bin/Debug/net8.0/Microsoft.Data.Sqlite.dll": "a144bc47efacb89483747fea39bbaf7ab18db12abdf9db48d3a4a4c6f142878b",
+    "logs/pr32-7a1810e17/verification-controls/bin/Debug/net8.0/PhaseA.Platform.dll": "81e732cd1b8baba422326ed4a321b121d6c0f13f8bb2bdfa12e740b9769513f8",
+    "logs/pr32-7a1810e17/verification-controls/bin/Debug/net8.0/PhaseA.Platform.Tests.dll": "4a2d9e958db18bbfb3021281db0d68b38f6b245723ea7e74ac469dd333c3e81f",
+    "logs/pr32-7a1810e17/verification-controls/bin/Debug/net8.0/SQLitePCLRaw.batteries_v2.dll": "f3010c16f4084897717995afd708564ec55e6614a5663ab4a204ec0cfd048907",
+    "logs/pr32-7a1810e17/verification-controls/bin/Debug/net8.0/SQLitePCLRaw.core.dll": "5d0107b1a835eb0470223f7256dfb5326ef5b81e322b5be8ea8041da25e0ab3d",
+    "logs/pr32-7a1810e17/verification-controls/bin/Debug/net8.0/SQLitePCLRaw.provider.e_sqlite3.dll": "46ee772c3bd2458eb51db54354652a0e770d15b9b588dc19638a680806378626",
+    "PhaseA.Platform/Data/PhaseAMetadataStore.cs": "57a8eee2ef445cff47d9fe357c4d826f92a402a3684a92cb00874a40e6c7f385",
     "PhaseA.Platform/Readback/ProjectAssetLibraryService.cs": "060ae61760e653ab2bfa8aa42e39a1ab88f4696e5ed700c451b04f79708552ad"
 }
 

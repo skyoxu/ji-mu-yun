@@ -10,9 +10,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 CANDIDATE = ROOT / "PhaseA.Platform.Tests/bin/Debug/net8.0/PhaseA.Platform.dll"
-INTAKE = ROOT / "logs/s206-q8-125-b12/s29-current-native-evidence-intake.json"
-HTTP = ROOT / "logs/s206-unified-recovery-01/s47-current-intake/native-40aefad16a00-verified"
-BROWSER = ROOT / "logs/s206-q8-125-b13/s38-browser-session-observations.json"
+BROWSER = ROOT / "logs/pr32-closure11/s38-observations/browser/browser-session-observations.json"
 
 
 def digest(path):
@@ -24,7 +22,9 @@ def digest(path):
     "S206_FOUR_OWNED_ENTRY_SURFACES_REPORT_MATCHING_BOUNDARY_EVIDENCE_DECISION",
 )
 def test_four_retained_entry_controls_bind_actual_current_routes():
-    assert digest(INTAKE) == "45a755478007bf1cebb6e4fd766318d8f039f5356565383297f7df80cafbfba5"
+    # Only the route case consumes the original Windows evidence.
+    from test_s47_authority_cer import S29_INTAKE as INTAKE, S29_HTTP as HTTP, S29_INTAKE_SHA256
+    assert digest(INTAKE) == S29_INTAKE_SHA256
     intake = json.loads(INTAKE.read_bytes())
     assert intake["observations"] == 8
     for relative, expected in intake["checked_files"].items():
@@ -53,9 +53,8 @@ def test_four_retained_entry_controls_bind_actual_current_routes():
     "S206_AD15_ACTIVE_CONTENT_SESSION_BOUNDARY_DECISION",
 )
 def test_retained_browser_control_keeps_session_on_workbench():
-    from entry_boundary_evidence import verify_entry_boundary
-    verify_entry_boundary()
-    assert digest(BROWSER) == "b003b4398d5d0ceba805f36d9011bd7bad7e1ee6b00f635946a2187bc46dfd76"
+    verify_retained_entry_boundary()
+    assert digest(BROWSER) == "cea9289d35708c7fdf0c41611b0b866638396c427cb50a4ddd85d0134ad3ad9f"
     result = json.loads(BROWSER.read_bytes())
     assert result["candidateSha256"] == digest(CANDIDATE)
     assert result["processExited"] is True
@@ -70,3 +69,60 @@ def test_retained_browser_control_keeps_session_on_workbench():
     content = result["content"]
     assert not any(content[field] for field in ("cookiePresent", "authorizationPresent", "platformHeaderPresent"))
     assert result["cookieScope"][0]["domain"] == "workbench.example.invalid"
+
+
+def verify_retained_managed_build():
+    import subprocess
+    from entry_boundary_evidence import BOUND
+    assert digest(ROOT / "tests/s2_06/entry_boundary_evidence.py") == "02fa225e016630f66c98c2312307381b0e25650a1f06f1d17993d1e751c3227f"
+    parent = subprocess.check_output(["git", "rev-parse", "HEAD^1"], cwd=ROOT, text=True).strip()
+    assert parent == "7a1810e17d97a2381e4d19b2437d1b91a78891a7"
+    support = "PhaseA.Platform.Tests/NodeIdentity/S206TestSupport.cs"
+    original = subprocess.check_output(["git", "show", parent + ":" + support], cwd=ROOT)
+    current = (ROOT / support).read_bytes()
+    assert sha256(original).hexdigest() == "3523c87a62c82577ba0697b66ca6ae813aa61381f210a9a3b20fbd3bc952eb60"
+    assert sha256(current).hexdigest() == "1675ec14c0beacc63038df22fb886892f917beb70641e175eebc89823e45f252"
+    assert digest(ROOT / "PhaseA.Platform.Tests/NodeIdentity/RoleObservationHttpTransportTests.cs") == "7c6b072fa7d469075249d6372386704ae8c375892c491bedda6cd9f86975ad03"
+    entry = (ROOT / "PhaseA.Platform.Tests/NodeIdentity/EntryBoundaryTests.cs").read_bytes()
+    assert b"ObserveRoleAsync" not in entry and entry.count(b"S206TestSupport.") == entry.count(b"S206TestSupport.CreateOwnedFixtureRoot(") == 1
+    marker = b"internal static async Task<object> ObserveRoleAsync"
+    assert original.count(marker) == current.count(marker) == 1
+    assert original.partition(marker)[0] == current.partition(marker)[0]
+    changed = []
+    for path, expected in BOUND.items():
+        assert "sha256:" + sha256((ROOT / path).read_bytes()).hexdigest() == expected
+    records = json.loads((ROOT / "logs/pr32-closure11/s38-observations/managed-provenance.json").read_bytes())
+    assert {r["file"] for r in records} == {"PhaseA.Platform.dll", "PhaseA.Platform.Tests.dll"}
+    for record in records:
+        assert record["sha256"] == BOUND["PhaseA.Platform.Tests/bin/PR32/net8.0/" + record["file"]]
+        assert record["documents"]
+        for doc in record["documents"]:
+            data = (ROOT / doc["path"]).read_bytes()
+            if doc["path"] == support:
+                assert record["file"] == "PhaseA.Platform.Tests.dll" and data == current
+                changed.append(doc["path"])
+                data = original
+            assert doc["matches"] and "sha256:" + sha256(data).hexdigest() == doc["sha256"]
+    assert changed == [support] and sum(len(r["documents"]) for r in records) == 542
+
+
+def verify_retained_entry_boundary():
+    import xml.etree.ElementTree as ET
+    from entry_boundary_evidence import BOUND, ENTRY
+    verify_retained_managed_build()
+    # Bind the original absolute host trace to its recording workspace.
+    recorded_root = Path("C:/s32next")
+    for path, expected in ENTRY.items():
+        assert "sha256:" + sha256((ROOT / path).read_bytes()).hexdigest() == expected
+    folder = ROOT / "logs/pr32-closure11/s38-observations/managed-entry"
+    assert (folder / "exit.txt").read_text(encoding="utf-8-sig").strip() == "0"
+    trace = (folder / "host-trace.txt").read_text(encoding="utf-8", errors="replace").replace(chr(92), "/").casefold()
+    for binary in (path for path in BOUND if path.endswith(".dll")):
+        assert f"adding tpa entry: {(recorded_root / binary).as_posix().casefold()}," in trace
+    report = ET.parse(ROOT / next(p for p in ENTRY if p.endswith('.trx')))
+    rows = report.findall('.//{*}UnitTestResult')
+    expected = {f'SessionHostCannotServeActiveContentOnAnotherPort(host: "{purpose}.example.invalid")'
+                for purpose in ('login','public','workbench')}
+    expected.update(f'BindingErrorsAreBoundedWithoutWriting(bound: {bound})' for bound in (True,False))
+    assert len(rows) == 5 and all(row.get("outcome") == "Passed" for row in rows)
+    assert {row.get("testName") for row in rows} == {"PhaseA.Platform.Tests.NodeIdentity.EntryBoundaryTests."+name for name in expected}

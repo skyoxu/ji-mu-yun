@@ -11,16 +11,18 @@ from zipfile import ZipFile
 from test_node_role_closure_cer import s27_grants
 from test_unified_active_recovery import _verify_native
 ROOT = Path(__file__).resolve().parents[2]
-PRODUCT = ROOT / "PhaseA.Platform.Tests/bin/Debug/net8.0/PhaseA.Platform.dll"
-LIFETIME = ROOT / "logs/s206-q8-gap-audit-01/s60-current"
-RUNNER = ROOT / "logs/s206-unified-recovery-01/remaining-native-chatgptpc/verified-native-evidence/S36"
+PRODUCT = ROOT / "logs/pr32-7a1810e17/frozen-7a1810e17/PhaseA.Platform.dll"
+LIFETIME = ROOT / "logs/pr32-7a1810e17/lifetime"
+HISTORICAL_RUNNER = ROOT / "logs/s206-unified-recovery-01/remaining-native-chatgptpc/verified-native-evidence/S36"
 
 
+RUNNER = ROOT / "logs/pr32-7a1810e17/returned36/S36"
 S60_S78_NATIVE_INTAKE = LIFETIME
 
 def s60_current_native_scope():
     """ADR-0061: bind the separate, owned native Runner observation and its cleanup."""
-    reference = json.loads((S60_S78_NATIVE_INTAKE / "verified-native-inputs.v1.json").read_bytes())
+    assert digest(S60_S78_NATIVE_INTAKE / "verified-test-inputs.v1.json") == "2ffb0f6a2233bf5aac0536c2415bda9092e797efa211d62b3356ba54e176734d"
+    reference = json.loads((S60_S78_NATIVE_INTAKE / "verified-test-inputs.v1.json").read_bytes())
 
     def original(ref):
         path = (ROOT / ref["path"]).resolve()
@@ -100,15 +102,15 @@ def require(condition, failure_id, detail):
 
 def current_scope():
     candidate = digest(PRODUCT)
-    assert candidate == "34c00d3e0f6ecc79fe67097d5dd7192733ceb9d994968f0257fc18b285287047"
-    assert digest(LIFETIME / "verified-native-inputs.v1.json") == "f39a123057e877f5f87a5e6582ed0b803720b62470cb36dbc6c7e1a6df0b0710"
+    assert candidate == "81e732cd1b8baba422326ed4a321b121d6c0f13f8bb2bdfa12e740b9769513f8"
+    assert digest(LIFETIME / "verified-test-inputs.v1.json") == "2ffb0f6a2233bf5aac0536c2415bda9092e797efa211d62b3356ba54e176734d"
     archive = ROOT / "logs/s206-unified-recovery-01/remaining-native-chatgptpc/s206-q7-chatgptpc-34c00d3e0f6e-evidence.zip"
     assert digest(archive) == "d63ba4389e939b54569cd430bee5515e01f4ccbda56a80a7f75d63e1d5ca8a66"
     with ZipFile(archive) as evidence:
         for name in evidence.namelist():
             if name.startswith(("evidence/S36/", "evidence/S68/")) and not name.endswith("/"):
-                path = (RUNNER.parent / name.removeprefix("evidence/")).resolve()
-                assert path.is_relative_to(RUNNER.parent) and evidence.read(name) == path.read_bytes()
+                path = (HISTORICAL_RUNNER.parent / name.removeprefix("evidence/")).resolve()
+                assert path.is_relative_to(HISTORICAL_RUNNER.parent) and evidence.read(name) == path.read_bytes()
     result, cleanup, test = s60_current_native_scope()
     assert result["candidateAssemblySha256"] == candidate
     assert result["result"] == "passed" and result["windows"].startswith("Microsoft Windows NT")
@@ -141,10 +143,11 @@ def verify_lifetime(candidate):
 
 
 def verify_runner(candidate, machine):
+    assert digest(RUNNER / "s36-native-summary.v1.json") == "de95515cd5805a4274a51cfd9461fc6a0c0d39f50f0e73e0e1f5c20553297f3b"
     summary = load(RUNNER / "s36-native-summary.v1.json")
     manifest = load(RUNNER / "package-manifest.v1.json")
-    package = ROOT / "logs/s206-unified-recovery-01/s36-native-staging/s36-windows-runner-34c00d3e0f6e.zip"
-    assert digest(package) == "365e4af12f8aaeafe50cee0f4391c0846fd37eba2455899dbc3f2953fe19aeb6"
+    package = ROOT / "logs/pr32-7a1810e17/runner-pair-staged/s36-windows-runner-81e732cd1b8b.zip"
+    assert digest(package) == "7d001ec08dd0f9f6d0885ed16b1712700ba4883c617d02af612be5fc8e3e30b3"
     with ZipFile(package) as original:
         assert original.read("package-manifest.v1.json") == (RUNNER / "package-manifest.v1.json").read_bytes()
         assert sha256(original.read("bin/PhaseA.Platform.dll")).hexdigest() == candidate
@@ -233,7 +236,7 @@ def test_runner_and_project_scope_excludes_central_resource_capabilities(s27_gra
         and declared["scope"]["LowPrivilegeRequired"] and declared["scope"]["JobObjectRequired"]
         and declared["scope"]["NtfsAclRequired"]
     )
-    candidate = sha256((ROOT / "PhaseA.Platform.Tests/bin/Debug/net8.0/PhaseA.Platform.dll").read_bytes()).hexdigest()
+    candidate = sha256((ROOT / "logs/pr32-7a1810e17/frozen-7a1810e17/PhaseA.Platform.dll").read_bytes()).hexdigest()
     valid = (
         allowed_project and native["candidateAssemblySha256"] == candidate
         and native["result"] == "passed" and s60_scoped_grants(native)

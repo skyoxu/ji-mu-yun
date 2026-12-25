@@ -910,10 +910,18 @@ def test_approved_immutable_source_shares_only_read_version(s93_local_source):
 
 @pytest.mark.cer_assertion("APPROVED_COPY_ACTUAL_HASH_BOUNDARY", "APPROVED_COPY_ACTUAL_HASH_RESULT")
 def test_edited_copy_reports_its_own_byte_identity(s93_local_source):
-    _, case = s93_local_source
+    """ADR-0061. Check each result against its own pre-edit baseline."""
+    from hashlib import sha256
+    result, case = s93_local_source
+    approved = case["before"]["Reference"]["ContentHash"]
+    original = sha256(case["before"]["Content"].encode("utf-8")).hexdigest()
     observed = (
         _s93_same_owned_copy(case) and case["edited"]["ActualContentHash"] == case["firstAfterUpdate"]
         and case["firstAfterUpdate"] != case["secondAfterUpdate"] == case["originalAfterUpdate"]
+        and case["originalAfterUpdate"] == original == approved == result["sourceHash"]
+        and case["secondAfterUpdate"] == case["secondOriginal"] == case["secondCopy"]["ActualContentHash"] == approved
+        and case["edited"]["ActualContentHash"] == case["independentlyEdited"] != approved
+        and case["edited"]["SourceRef"]["ContentHash"] == approved
     )
     _s93_assert(observed, "APPROVED_COPY_ACTUAL_HASH", case)
 
@@ -940,14 +948,54 @@ def test_copy_checks_current_source_approval_hash_scope_and_visibility(s93_local
     _s93_assert(observed, "S206_COPY_CHECKS_CURRENT_SOURCE_APPROVAL_HASH_SCOPE_AND_VISIBILITY", case)
 
 
+def _s63_current_inventory_reads():
+    """Check actual cache responses separately from the project eligibility matrix."""
+    import hashlib
+    import json
+
+    root = Path(__file__).resolve().parents[2]
+    record = (root / "logs/pr32-7a1810e17/private-inventory-63/exit.json").read_bytes()
+    assert hashlib.sha256(record).hexdigest() == "a7a70638010a00ad3edb91d8bdc30b2ba17b5cb6ec6d802de8dee8ff02e90d9d"
+    receipt = json.loads(record)
+    assert receipt["exit"] == 0 and receipt["formalQ7"] is False
+    for key in ("source", "observer", "output", "product"):
+        ref = receipt[key]
+        path = (root / ref["path"]).resolve()
+        assert path.is_relative_to(root)
+        data = path.read_bytes()
+        assert "sha256:" + hashlib.sha256(data).hexdigest() == ref["sha256"]
+        if key == "output":
+            facts = json.loads(data)
+    assert facts["assembly"] == "81e732cd1b8baba422326ed4a321b121d6c0f13f8bb2bdfa12e740b9769513f8"
+    assert receipt["product"]["sha256"] == "sha256:" + facts["assembly"]
+    assert hashlib.sha256((root / "PhaseA.Platform/bin/PR32/net8.0/PhaseA.Platform.dll").read_bytes()).hexdigest() == facts["assembly"]
+    rows = facts["privateReads"]
+    assert len(rows) == 4 and {(r["actor"], r["owner"]) for r in rows} == {
+        ("a", "a"), ("a", "b"), ("b", "a"), ("b", "b")
+    }
+    for item in rows:
+        own = item["actor"] == item["owner"]
+        assert item["returned"] is own and item["readable"] is own and item["matches"] is own
+        assert item["denied"] is (not own) and item["before"] == item["after"]
+    shared = facts["sharedReads"]
+    assert len(shared) == 2 and {r["actor"] for r in shared} == {"a", "b"}
+    assert all(r["ContentHash"] == facts["approvedDigest"] for r in shared)
+    return facts["approvedDigest"]
+
+
 @pytest.mark.cer_assertion("PRIVATE_CACHE_SCOPE_BOUNDARY", "PRIVATE_CACHE_SCOPE_RESULT")
 def test_private_cache_entitlements_are_owner_partitioned(s93_local_source):
+    try:
+        approved_hash = _s63_current_inventory_reads()
+    except AssertionError:
+        print("FAILURE_ID:PRIVATE_CACHE_SCOPE")
+        raise
     result, case = s93_local_source
     decisions = {(item["actor"], item["owner"]): item["eligible"] for item in result["privatePolicy"]}
     observed = (
         _s93_private_scope(result) and _s93_shared_read(case)
         and decisions == {("a", "a"): True, ("a", "b"): False, ("b", "a"): False, ("b", "b"): True}
-        and case["before"]["ContentHash"] == case["secondRead"]["ContentHash"]
+        and case["before"]["ContentHash"] == case["secondRead"]["ContentHash"] == approved_hash
     )
     _s93_assert(observed, "PRIVATE_CACHE_SCOPE", decisions)
 

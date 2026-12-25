@@ -13,11 +13,11 @@ from trx_support import read_observations
 
 
 ROOT = Path(__file__).resolve().parents[2]
-WITNESSES = ROOT / "logs/s47-q7-work-01"
+WITNESSES = ROOT / "logs/pr32-source-08/pr32-native-81e732/s47"
 CANDIDATE = ROOT / "PhaseA.Platform/bin/Debug/net8.0/PhaseA.Platform.dll"
-PUBLICATION_COUNTERS = "current-publication-local-witnesses/r1-owned-effect-counters-01/native.stdout"
-PROJECTION_CHANGES = "pub-short-01/local-result.json"
-ROLE_CHANGES = "native-11dc62f25d10/remaining-r3-smoke/fresh-extract/publication-role/local-result.json"
+PUBLICATION_COUNTERS = "o47/result.json"
+PROJECTION_CHANGES = "p47/result.json"
+ROLE_CHANGES = "r47/result.json"
 
 
 @contextmanager
@@ -45,9 +45,9 @@ def read_native_cases(relative, expected_digest, key):
 @pytest.fixture(scope="module")
 def current_effect_controls():
     return (
-        read_native_cases(PUBLICATION_COUNTERS, "1cf39a0c6838f3e3d83ce48196d4a72e649582770f89211c4fc1b41a49e35bf5", "name"),
-        read_native_cases(PROJECTION_CHANGES, "919cb4863165b6b95f96dda80c1bf9b94284fc9d6f07f4932e97086747ba628d", "mode"),
-        read_native_cases(ROLE_CHANGES, "d9cb20b6cae1fac711d2ee6373c1539a20c861c21ecc498581cc96425973a99e", "mode"),
+        read_native_cases(PUBLICATION_COUNTERS, "46320c5ce7779477b99090fcb657941642117fc950ea4f9cd68512788fd017dc", "name"),
+        read_native_cases(PROJECTION_CHANGES, "23746125adf49acb69a3eb740a9c6855255a00a54997002a800601d28cead335", "mode"),
+        read_native_cases(ROLE_CHANGES, "4f78f159d46e6938ae22ff53b38a2bba7b91b2a2526501b7957a1c0b8f974408", "mode"),
     )
 
 

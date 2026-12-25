@@ -70,10 +70,10 @@ def s14_scope():
 @pytest.fixture(scope="module")
 def current_startup_scope():
     """AD18/20: pair live startup gates only with entry data from the identical assembly."""
-    directory = ROOT / "logs/s206-b16/s59-current"
+    directory = ROOT / "logs/pr32-7a1810e17/s59-current"
     manifest = json.loads(read_bound(
         directory / "s59-after-archive-binding.json",
-        "a26143bd0802e7b54a90ced500320024f05e65aeed4c18fa7c8b006c5c71bd44",
+        "8e99bf6e4356fe71e2c985e1ad573c324953c7b09b699298c030ea0a1dfaefd8",
     ))
     for source, expected in manifest["source_owners"].items():
         read_bound(ROOT / source, expected)
@@ -92,7 +92,7 @@ def current_startup_scope():
             facts, = (json.loads(line[len(marker):]) for line in raw.splitlines() if line.startswith(marker))
     assert facts == entry["facts"] and facts["mode"] == "bound" and facts["sessionPass"] is True
     assert facts["assemblySha256"] == evidence["candidate"] == manifest["candidate"]
-    read_bound(ROOT / "logs/s206-b16/build/net8.0/PhaseA.Platform.dll", manifest["candidate"])
+    read_bound(ROOT / "logs/pr32-7a1810e17/frozen-7a1810e17/PhaseA.Platform.dll", manifest["candidate"])
     # Only the entry record is consumed by the two original startup assertions.
     return ROOT, facts, None, None, None, None
 
