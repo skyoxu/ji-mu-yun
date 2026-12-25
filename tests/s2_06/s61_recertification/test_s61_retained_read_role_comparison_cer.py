@@ -9,9 +9,9 @@ import pytest
 from _s61_current_managed_witness import CANDIDATE, read_observation, read_witness
 
 ROOT = Path.cwd()
-NATIVE = ROOT / "logs/s206-unified-recovery-01/remaining-native-chatgptpc/verified-native-evidence"
-PRODUCT = "sha256:34c00d3e0f6ecc79fe67097d5dd7192733ceb9d994968f0257fc18b285287047"
-MANIFEST_SHA = "72dd82e6b3c640ccac27d7566e7045afd00a8e9ad8b53260f88c65b5a70a014b"
+NATIVE = ROOT / "logs/pr32-closure14/native/r2/verified"
+PRODUCT = "sha256:81e732cd1b8baba422326ed4a321b121d6c0f13f8bb2bdfa12e740b9769513f8"
+MANIFEST_SHA = "15fd26b8b34c957ce7809124d91e10377c34f997ee357d88053e89f81bc1b8f1"
 EXPECTED = {
     "nq7v": {"project-list","project-runs","run","artifact","package-list","chat-history"},
     "nq7ab": {"workflow-route","asset-inventory"},

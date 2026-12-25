@@ -57,7 +57,7 @@ def _scope(current_grants):
         and declared["scope"]["LowPrivilegeRequired"] and declared["scope"]["JobObjectRequired"]
         and declared["scope"]["NtfsAclRequired"]
     )
-    candidate = sha256((ROOT / "logs/s206-b16/build/net8.0/PhaseA.Platform.dll").read_bytes()).hexdigest()
+    candidate = sha256((ROOT / "logs/pr32-7a1810e17/frozen-7a1810e17/PhaseA.Platform.dll").read_bytes()).hexdigest()
     valid = (
         allowed_project and native["candidateAssemblySha256"] == candidate
         and native["result"] == "passed" and s60_scoped_grants(native)

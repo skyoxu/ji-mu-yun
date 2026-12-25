@@ -836,15 +836,17 @@ def s44_notice_effect_observations():
     import json
 
     repo = Path(__file__).resolve().parents[2]
-    evidence = repo / "logs/s206-unified-recovery-01/s44-current-notice"
+    evidence = repo / "logs/pr32-closure11/notice-current"
     reader = evidence / "notice-effects"
     raw = (reader / "observation.stdout").read_bytes()
-    assert hashlib.sha256(raw).hexdigest() == "f3ab08e39c334752a6eb7c98789357938bd29558909700de17fbf34f5e29d15d"
+    assert hashlib.sha256(raw).hexdigest() == "5aa4de27d4e9feb036eb5b6d0a9494b5a19d7486f188ea94e5c8c2362b816b84"
     permission = (evidence / "notice-acl/observation.stdout").read_bytes()
-    assert hashlib.sha256(permission).hexdigest() == "65c14f662103fa58dcc9887a84bde7f62745caaf0e5a2a63a2caff3c837a9465"
+    assert hashlib.sha256(permission).hexdigest() == "9d70a64139fc31c828bae4f3553f2308206a2194529131f77f66bc3d8694e14b"
     record, permission_record = json.loads(raw), json.loads(permission)
     assembly = repo / "PhaseA.Platform.Tests/bin/Debug/net8.0/PhaseA.Platform.dll"
     assert record["candidateAssembly"] == permission_record["candidateAssembly"] == hashlib.sha256(assembly.read_bytes()).hexdigest()
+    assert record["candidateAssembly"] == "81e732cd1b8baba422326ed4a321b121d6c0f13f8bb2bdfa12e740b9769513f8"
+    assert record["planSha256"] == permission_record["planSha256"] == "sha256:59acff635d8235c6e14b7cdd8d54f6be687e60d2546dc4c7b02638aa96656dae"
     assert record["formalQ7"] is False and permission_record["formalQ7"] is False
     assert record["authorizes"] == permission_record["authorizes"] == []
     return reader, record, permission_record
@@ -889,7 +891,7 @@ def test_notice_body_is_inert_credential_free_content(s44_notice_effect_observat
         assert record["readbackLiteral"] and record["privateFixtureValuesExcluded"]
         assert_s44_notice_managed_effects_unchanged(record, permission_record)
         database = reader / "fixture-01/metadata.sqlite3"
-        assert hashlib.sha256(database.read_bytes()).hexdigest() == "dcdddbb9ddaf11432ca84fee18f923c172c192c3e4e2ea572b7f3f5069ac7f91"
+        assert hashlib.sha256(database.read_bytes()).hexdigest() == "248f9997155c4f12a7244b7d138b1669eecd47fb356f08e6ab41249375244e9e"
         with sqlite3.connect(database.as_uri() + "?mode=ro", uri=True) as connection:
             assert connection.execute("SELECT notice_id, body FROM notice_facts").fetchall() == [
                 ("maintenance", "Scheduled maintenance on Thursday. Review window: 10:00 to 11:00."),

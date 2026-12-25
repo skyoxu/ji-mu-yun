@@ -44,6 +44,63 @@ def test_readback_exposes_only_data_in_explicit_redacted_scope():
     assert allowed and denied, (eligible, row["unavailable"])
 
 
+def _s44_frozen_projection_observations():
+    """ADR-0061 AD14/19. Recheck the assembly and the isolated control observations."""
+    from hashlib import sha256
+    import json
+
+    root = Path(__file__).resolve().parents[2]
+    folder = root / "logs/pr32-7a1810e17/projection-contract-06"
+    packet = (folder / "intake.json").read_bytes()
+    assert sha256(packet).hexdigest() == "99e8cc110cd06b52ee3c7a3c2059289b68cfa1425d2ec7cd3871cef898844c7b"
+    record = json.loads(packet)
+    assert record["compileExit"] == record["observationExit"] == 0
+    files = {row["path"]: row["sha256"] for row in record["files"]}
+    data = {}
+    for key, expected in files.items():
+        path = (root / key).resolve()
+        assert path.is_relative_to(root)
+        contents = path.read_bytes()
+        assert sha256(contents).hexdigest() == expected, key
+        if path == folder / "observe.out":
+            data = json.loads(contents)
+    candidate = "81e732cd1b8baba422326ed4a321b121d6c0f13f8bb2bdfa12e740b9769513f8"
+    assert files["PhaseA.Platform.Tests/bin/PR32/net8.0/PhaseA.Platform.dll"] == candidate
+    assert data["projection"]["assembly"] == record["candidate"] == candidate
+    return data
+
+
+def _s44_assert_projection_contract(view):
+    """Check the actual reader and DTO, including new methods regardless of naming."""
+    assert view["type"] == "NodeAccountProjectionReader"
+    assert view["readOnly"] is True and view["contracts"] == []
+    assert view["operations"] == ["GetCurrentNodeProjectionAsync"]
+    assert view["readResult"] == "NodeAccountProjection"
+    names = {"AccountId", "AuthorityRevision", "HomeNodeId", "IsEnabled"}
+    assert view["dtoFields"] == sorted(names)
+    expected = {"<Clone>$", "Deconstruct", "Equals", "GetHashCode", "ToString",
+                "op_Equality", "op_Inequality"} | {prefix + name for prefix in ("get_", "set_") for name in names}
+    assert set(view["publicDtoMethods"]) == expected
+    assert set(view["central"]) == {"CreateUserAccountAsync", "RotateUserTokenAsync"}
+
+
+def _s44_assert_current_writer_matrix(data, origins):
+    assert origins == {"NodeAccountProjectionReader", "NodeProjectMetadata"}
+    [owner] = data["initial"]
+    assert owner and data["rotated"] == owner
+    matrix = data["matrix"]
+    for origin in sorted(origins):
+        for duty in ("account", "home", "credential"):
+            key = origin, duty
+            matched = [r for r in matrix if (r["origin"], r["duty"]) == key]
+            assert len(matched) == 1, key
+            row = matched[0]
+            assert row["narrow"] is True and row["unavailable"] is True, key
+            assert len(row["before"]) == 2 and row["before"] == row["after"], key
+            assert any(x.startswith(owner + "|owned-node|") and x.endswith("|0|1") for x in row["before"]), key
+    assert len(matrix) == 6
+
+
 @pytest.mark.cer_assertion(
     "S206_PROJECTION_DTO_KEEPS_ONLY_FOUR_AUTHORITY_FIELDS_BOUNDARY",
     "S206_PROJECTION_DTO_KEEPS_ONLY_FOUR_AUTHORITY_FIELDS_DECISION",
@@ -58,6 +115,11 @@ def test_projection_dto_keeps_only_four_authority_fields():
     assert projected["accountId"] == row["account"]
     assert projected["homeNodeId"] == row["nodeId"] == "owned-ci-node"
     assert projected["isEnabled"] is True and projected["authorityRevision"] > 0
+    try:
+        _s44_assert_projection_contract(_s44_frozen_projection_observations()["projection"])
+    except AssertionError:
+        print("FAILURE_ID:S206_PROJECTION_DTO_KEEPS_ONLY_FOUR_AUTHORITY_FIELDS")
+        raise
 
 
 from test_node_persistence_cer import s45_current
@@ -499,14 +561,14 @@ def projection_contract_audit(tmp_path_factory):
         )
         return completed.stdout
 
-    candidate = repo / "PhaseA.Platform/bin/Debug/net8.0/PhaseA.Platform.dll"
-    assert hashlib.sha256(candidate.read_bytes()).hexdigest() == "34c00d3e0f6ecc79fe67097d5dd7192733ceb9d994968f0257fc18b285287047"
+    candidate = repo / "PhaseA.Platform/bin/PR32/net8.0/PhaseA.Platform.dll"
+    assert hashlib.sha256(candidate.read_bytes()).hexdigest() == "81e732cd1b8baba422326ed4a321b121d6c0f13f8bb2bdfa12e740b9769513f8"
     package_source = tmp_path / "empty-feed"
     package_source.mkdir()
     dotnet("restore", "ProjectionContractAudit.csproj", "--source", package_source, "-v:q", cwd=tmp_path)
-    dotnet("build", "ProjectionContractAudit.csproj", "--no-restore", "-v:q", cwd=tmp_path)
+    dotnet("build", "ProjectionContractAudit.csproj", "--no-restore", "--output", tmp_path / "audit-bin", "-v:q", cwd=tmp_path)
     report = json.loads(dotnet(
-        "bin/Debug/net8.0/ProjectionContractAudit.dll", candidate, repo / "PhaseA.Platform/Program.cs",
+        tmp_path / "audit-bin/ProjectionContractAudit.dll", candidate, repo / "PhaseA.Platform/Program.cs",
         cwd=tmp_path,
     ))
     assert report["assemblySha256"] == hashlib.sha256(candidate.read_bytes()).hexdigest()
@@ -731,7 +793,7 @@ def s5_project_description_audit(tmp_path_factory):
 
     import hashlib
     product = root / "PhaseA.Platform/bin/Debug/net8.0/PhaseA.Platform.dll"
-    assert hashlib.sha256(product.read_bytes()).hexdigest() == "34c00d3e0f6ecc79fe67097d5dd7192733ceb9d994968f0257fc18b285287047"
+    assert hashlib.sha256(product.read_bytes()).hexdigest() == "81e732cd1b8baba422326ed4a321b121d6c0f13f8bb2bdfa12e740b9769513f8"
     no_feed = work / "empty-feed"
     no_feed.mkdir()
     run("restore", "ProjectDescriptionAudit.csproj", "--source", no_feed, "-v:q", cwd=work)
@@ -898,12 +960,25 @@ def test_admin_diagnostic_only_exposes_safe_scoped_record(s44_central_status_bou
     assert admin["status"] == 200 and admin["node"] == row["nodeId"] and admin["scope"] == "single_node_test"
     assert set(admin["fields"]) == {"nodeId", "bindingVersion", "initializationScope"}
     assert ordinary["status"] == 403 and ordinary["error"] == "admin_required"
-    assert set(ordinary["fields"]) <= {"error", "requestId"} and ordinary["node"] is None
+    # ADR-0038 / ADR-0061. Bind the same four public fields as EntryBoundaryTests.
+    assert sorted(ordinary["fields"]) == ["code", "error", "message", "requestId"]
+    assert ordinary["code"] == ordinary["error"] and ordinary["requestIdPresent"] is True
+    assert all(ordinary[key] is None for key in ("account", "home", "node", "role", "scope"))
+    assert all(not ordinary[key] for key in ("ownershipFields", "capacityFields", "endpointFields", "detailFields"))
+    from hashlib import sha256
+    from xml.etree import ElementTree
+    root = Path(__file__).resolve().parents[2]
+    entry = (root / "logs/pr32-closure11/s38-observations/managed-entry/controls.trx").read_bytes()
+    assert sha256(entry).hexdigest() == "908b48947ee6e3dec4b253447e4e1efba3c96acebbef8e839d105e23b27390b9"
+    [denial] = [case for case in ElementTree.fromstring(entry).findall(".//{*}UnitTestResult")
+                if case.get("testName") == "PhaseA.Platform.Tests.NodeIdentity.EntryBoundaryTests.BindingErrorsAreBoundedWithoutWriting(bound: True)"]
+    assert denial.get("outcome") == "Passed"
 
     program = (Path(__file__).resolve().parents[2] / "PhaseA.Platform/Program.cs").read_text(encoding="utf-8-sig")
     handler = program.split('app.MapGet("/api/admin/node-binding",', 1)[1].split("\n});", 1)[0]
     assert "RejectNonAdministrator(context)" in handler and "ReadPersistedNodeBindingAsync(cancellationToken)" in handler
     assert "context.Request.Query" not in handler
+    assert 'message = "Administrator access is required."' in handler and "requestId = context.TraceIdentifier" in handler
 
 
 @pytest.mark.cer_assertion(
@@ -1020,6 +1095,9 @@ def _s44_current_writer_graph(report):
     assert {"CreateUserAccountAsync", "RotateUserTokenAsync"} <= set(report["centralControlMembers"])
     assert not any(("home" in name.casefold() or "password" in name.casefold()) and name.casefold().startswith(("set", "update", "replace", "rotate", "assign"))
                    for name in report["publicProjectOperations"])
+    facts = _s44_frozen_projection_observations()
+    assert report["assemblySha256"] == facts["projection"]["assembly"]
+    _s44_assert_current_writer_matrix(facts, {project["name"], projection["name"]})
     return project, projection
 
 
@@ -1608,7 +1686,7 @@ def s44_q7_authority_witness():
     import xml.etree.ElementTree as xml
 
     root = Path(__file__).resolve().parents[2]
-    expected = "34c00d3e0f6ecc79fe67097d5dd7192733ceb9d994968f0257fc18b285287047"
+    expected = "81e732cd1b8baba422326ed4a321b121d6c0f13f8bb2bdfa12e740b9769513f8"
     candidate = root / "PhaseA.Platform.Tests/bin/Debug/net8.0/PhaseA.Platform.dll"
     assert hashlib.sha256(candidate.read_bytes()).hexdigest() == expected
 
@@ -1622,7 +1700,7 @@ def s44_q7_authority_witness():
         return run, result
 
     def read_local(directory, trx, method):
-        prefix = root / "logs/s206-unified-recovery-01/s44-current-local" / directory
+        prefix = root / "logs/pr32-source-08/pr32-native-81e732" / directory
         read_result(prefix / "results" / trx, method)
         path = prefix / "bin/Debug/net8.0/owned-policy-fixture/owned-policy-observations.json"
         data = json.loads(path.read_bytes())
@@ -1633,7 +1711,7 @@ def s44_q7_authority_witness():
                        "OwnerReferenceMustResolveInTheCurrentFixtureNodeForEachOrdinaryRole")
     queue = read_local("queue-admission", "observations.trx",
                        "InvalidOwnedMetadataIsDeniedBeforeTheLocalQueueInvokesWork")
-    native_root = root / "logs/s206-unified-recovery-01/s44-current-intake/native-c08ffb9cd213/results"
+    native_root = root / "logs/pr32-source-08/pr32-native-81e732/s44-verified/results"
     assert native_root.is_dir(), "Missing independently captured native S44 test data."
 
     def read_native(case):

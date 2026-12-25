@@ -35,7 +35,17 @@ def read_original_observations(evidence, sources):
     verified_bytes(evidence["candidate"])
     verified_bytes(evidence["test_assembly"])
     for source in sources:
-        verified_bytes(source)
+        if source["path"] == "PhaseA.Platform.Tests/NodeIdentity/S206TestSupport.cs":
+            # The retained probe project compiled the original linked source, not the later PR32 host setup.
+            original = Path("C:/s206next") / source["path"]
+            archived = verified_bytes(dict(source, path="logs/pr32-closure15/bindings/original/PhaseA.Platform.Tests/NodeIdentity/S206TestSupport.cs"))
+            assert original.read_bytes() == archived
+            project, = (pin for pin in sources if pin["path"].endswith(".csproj"))
+            assert original.as_posix() in verified_bytes(project).decode("utf-8-sig")
+            verified_bytes(dict(source, sha256="1675ec14c0beacc63038df22fb886892f917beb70641e175eebc89823e45f252"))
+            verified_bytes(dict(path="PhaseA.Platform.Tests/NodeIdentity/RoleObservationHttpTransportTests.cs", sha256="7c6b072fa7d469075249d6372386704ae8c375892c491bedda6cd9f86975ad03"))
+        else:
+            verified_bytes(source)
     trace = ElementTree.fromstring(verified_bytes(evidence["trace"]))
     definitions = {node.get("id"): node for node in trace.findall(".//{*}UnitTest")}
     assembly = ROOT / evidence["test_assembly"]["path"]

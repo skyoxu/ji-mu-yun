@@ -11,9 +11,9 @@ from test_node_role_closure_cer import s36_entry, s36_policy  # noqa: F401
 
 
 ROOT = Path(__file__).resolve().parents[2]
-NATIVE = ROOT / "logs/s206-b16/returned36/S36"
-MANIFEST_SHA256 = "b4960cbfce670e41f4a59fd4eae59edbad16416a59146be685a880ade96d271e"
-SUMMARY_SHA256 = "acdf37be3b2165ed4ba08a836646982c18c30e03962b8ef98fb9f308259aaa68"
+NATIVE = ROOT / "logs/pr32-7a1810e17/returned36/S36"
+MANIFEST_SHA256 = "45bcd590fb82a4a8f3c79facbf615e6a84e988ff3486797222456dc5b9c0cae4"
+SUMMARY_SHA256 = "de95515cd5805a4274a51cfd9461fc6a0c0d39f50f0e73e0e1f5c20553297f3b"
 
 
 def read_bound_file(path, digest):

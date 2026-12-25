@@ -14,28 +14,28 @@ def test_endpoint_and_diagnostic_changes_keep_all_existing_identity_bindings():
     import zipfile
 
     repo = Path(__file__).resolve().parents[2]
-    evidence_dir = repo / "logs/s206-b16/s5-0d2874cd3226"
+    evidence_dir = repo / "logs/pr32-7a1810e17/s5-81e732cd1b8b"
     manifest = (evidence_dir / "owner-inputs.json").read_bytes()
-    assert hashlib.sha256(manifest).hexdigest() == "ab5babfcf908194dfef593441880c24b1229eb861fef1b2329f725438fe4c9f3"
+    assert hashlib.sha256(manifest).hexdigest() == "205c78d22afaa0180a23df18b75bdfc63b1e32be6d4c6d7a7340fe7172a059bd"
     owner_inputs = json.loads(manifest)
     for name, digest in owner_inputs.items():
         assert hashlib.sha256((repo / name).read_bytes()).hexdigest() == digest, name
     raw = (evidence_dir / "CHATGPT-result.json").read_bytes()
     assert hashlib.sha256(raw).hexdigest() == (
-        "9aa37d8a216829a68b721f2b44e20e3bbdb768bf3e50efed60a83a92f08aa422"
+        "c1b217a4e9b1534598489998a8b9056c976ddec1f8b219a891c6273cadf3402f"
     )
     result = json.loads(raw)
-    package = evidence_dir / "s5-native-continuity-0d2874cd3226.zip"
+    package = evidence_dir / "s5-native-continuity-81e732cd1b8b.zip"
     assert hashlib.sha256(package.read_bytes()).hexdigest() == (
-        "c69df9c51978f6522d6090e1cb339c1ff4a8a9362da3ac6e14bd207302939fcc"
+        "04301cceb5730fe3004aa2bc3743cfb4b0edd8b7f2c3e74ee08ce6fbf3bfae84"
     )
     with zipfile.ZipFile(package) as archive:
         product = archive.read("app/PhaseA.Platform.dll")
         harness = archive.read("app/PhaseA.Platform.Tests.dll")
     assert hashlib.sha256(harness).hexdigest() == (
-        "de1a5ebbcc030a2fd1a969a84de6435ee0bfd1671f374dd87883804ea872299b"
+        "6a54cad1ca4fab267a338656ed3202ee371a362b233f4abe7fc2d37e9112a865"
     )
-    assert hashlib.sha256(product).hexdigest() == result["candidate"] == "0d2874cd322653a450f6ef209988c4685e60f54a349cff9ab0a554052cc1da30"
+    assert hashlib.sha256(product).hexdigest() == result["candidate"] == "81e732cd1b8baba422326ed4a321b121d6c0f13f8bb2bdfa12e740b9769513f8"
     assert result["result"] == "passed"
     assert result["native"] is True and result["machine"] == "CHATGPT"
     assert result["fixtureDatabaseUnchanged"] is True and result["cleanupVerified"] is True

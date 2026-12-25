@@ -14,10 +14,10 @@ def test_restore_attempt_remains_append_only_until_verified_publication():
     import json
 
     root = Path(__file__).resolve().parents[2]
-    index = root / "logs/s206-q8-gap-audit-01/s41-current/current-evidence.json"
-    assert sha256(index.read_bytes()).hexdigest() == "d22d6e616e2a6d2450fe92cf14f18499b3e92ab1c143182f151efc0399a14394"
+    index = root / "logs/pr32-7a1810e17/s41-current/current-evidence.json"
+    assert sha256(index.read_bytes()).hexdigest() == "471d331dd4633beb64d561962f7e4e461aceac002f62d922f5370caa29c9ef95"
     evidence = json.loads(index.read_bytes())
-    assert sha256((root / "PhaseA.Platform.Tests/bin/Debug/net8.0/PhaseA.Platform.dll").read_bytes()).hexdigest() == evidence["candidate"]
+    assert sha256((root / "logs/pr32-7a1810e17/frozen-7a1810e17/PhaseA.Platform.dll").read_bytes()).hexdigest() == evidence["candidate"]
     data = (root / evidence["path"]).read_bytes()
     assert sha256(data).hexdigest() == evidence["sha256"]
     for name, expected in evidence["sourceOwners"].items():

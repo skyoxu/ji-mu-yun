@@ -8,8 +8,8 @@ import pytest
 
 
 ROOT = Path.cwd()
-CANDIDATE = "34c00d3e0f6ecc79fe67097d5dd7192733ceb9d994968f0257fc18b285287047"
-MANIFEST = {"path": "logs/s206-unified-recovery-01/s70-s73-current-binding/retained-witnesses.v2.json", "sha256": "50e76f351ad68a290a0a397d062706658711bab12da2423f2653994b6b659ad3"}
+CANDIDATE = "81e732cd1b8baba422326ed4a321b121d6c0f13f8bb2bdfa12e740b9769513f8"
+MANIFEST = {"path": "logs/pr32-closure14/managed/m70.json", "sha256": "a02e6ed5db2e1cf59a8e6e1d1b79cee59c54b7a5fc8a7da428a4ff2dfc5ef3af"}
 
 
 def checked(reference):
@@ -31,7 +31,7 @@ def read_observations(evidence, names):
         if "host" in row:
             trace = checked(row["host"]).decode("utf-8", errors="replace").replace(chr(92), "/").casefold()
             binary_path = Path(row["original_storage"])
-            assert binary_path == Path("C:/s206next") / (ROOT / row["test"]["path"]).resolve().relative_to(ROOT)
+            assert binary_path == ROOT / (ROOT / row["test"]["path"]).resolve().relative_to(ROOT)
             assert binary_path.read_bytes() == checked(row["test"])
             assert binary_path.with_name("PhaseA.Platform.dll").read_bytes() == checked(row["product"])
             for binary in (binary_path, binary_path.with_name("PhaseA.Platform.dll")):
@@ -126,7 +126,7 @@ def test_package_and_preview_decisions_use_current_roles():
     assert http["retainedRunUnchanged"] and http["projectsUnchanged"] and http["runsUnchanged"]
     previous = (Path("C:/s206next") / "PhaseA.Platform/Program.cs").read_bytes()
     assert sha256(previous).hexdigest() == evidence["program"]["sha256"]
-    program = checked({"path": evidence["program"]["path"], "sha256": "3d87fc466e5142b0ba297b5d3583ae894943eed19309571873f8e29555b69273"}).decode("utf-8-sig")
+    program = checked({"path": evidence["program"]["path"], "sha256": "f8be9ada22dc3df25da7e601c3bd0b48bb8ae95179441139e8eec6bb9b5562a5"}).decode("utf-8-sig")
     launch = program.split('app.MapPost("/api/projects/{projectId}/packages/{fileName}/web-preview"', 1)[1]
     launch = launch.split('app.MapGet("/api/system/godot3-web-preview-health"', 1)[0]
     assert launch == previous.decode("utf-8-sig").split(

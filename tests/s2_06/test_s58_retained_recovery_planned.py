@@ -33,7 +33,7 @@ SHA256 = re.compile(r"[0-9a-f]{64}")
 
 def observe(_tmp_path, qualified_name, prefix):
     workspace = Path(__file__).resolve().parents[2]
-    archive = workspace / "logs/s206-unified-recovery-01/existing-bindings-batch-02-input/s58-retained-managed.v1.json"
+    archive = workspace / "logs/pr32-closure14/managed/m58.json"
     record = json.loads(archive.read_bytes())
     row = record["records"][prefix]
     assert qualified_name == row["case"]
@@ -51,7 +51,7 @@ def observe(_tmp_path, qualified_name, prefix):
     definition, = (entry for entry in trace.findall(".//{*}UnitTest") if entry.get("id") == result.get("testId"))
     method = definition.find("{*}TestMethod")
     assert method.get("className").split(",")[0] + "." + method.get("name") == qualified_name
-    original = Path("C:/s206next") / artifacts["test"][0].relative_to(workspace)
+    original = workspace / artifacts["test"][0].relative_to(workspace)
     assert Path(definition.get("storage")) == original
     assert original.read_bytes() == artifacts["test"][1]
     assert (result.get("outcome"), result.get("computerName").upper()) == ("Passed", record["machine"])
@@ -87,12 +87,12 @@ def test_owned_historical_content_keeps_identity_and_format(tmp_path):
 )
 def test_restore_reopen_reconciles_actual_durable_intent_and_outcome():
     root = Path(__file__).resolve().parents[2]
-    intake = root / "logs/s206-unified-recovery-01/s58-native-intake"
-    evidence = intake / "s58-native-restore-reopen-34c00d3e0f6e-evidence.zip"
+    intake = root / "logs/pr32-closure14/native/r2/verified"
+    evidence = intake / "s58-native-restore-reopen-81e732cd1b8b-evidence.zip"
     metadata = intake / "verified-local-input.v1.json"
-    candidate = "34c00d3e0f6ecc79fe67097d5dd7192733ceb9d994968f0257fc18b285287047"
+    candidate = "81e732cd1b8baba422326ed4a321b121d6c0f13f8bb2bdfa12e740b9769513f8"
     metadata_bytes = metadata.read_bytes()
-    assert sha256(metadata_bytes).hexdigest() == "3ed38505e8c57353b0deabd18c81402f96f95ab5b5a6d9a24064cb873207c771"
+    assert sha256(metadata_bytes).hexdigest() == "7c00e764e62249a793fabf0e59f82b4f3872d6299f50dfb00e9e797cfc651d4a"
     witness = json.loads(metadata_bytes)
     assert witness["machine"] == "CHATGPT" and witness["candidate"] == candidate
     assert witness["native_test"] == RECOVERY_CASE
