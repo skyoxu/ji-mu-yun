@@ -1,0 +1,66 @@
+{
+  "artifacts": {
+    "catalog_v1": {
+      "bundle_path": "layers/repository-knowledge-catalog.v1.json",
+      "repository_path": "knowledge/catalogs/repository-knowledge-catalog.v1.json",
+      "sha256": "sha256:034d6ddb3fd762afd2fcdd0e463cd3a08977a8d6c15c3ddcac979840d546108e"
+    },
+    "catalog_v2": {
+      "bundle_path": "layers/repository-knowledge-catalog.v2.json",
+      "repository_path": "knowledge/catalogs/repository-knowledge-catalog.v2.json",
+      "sha256": "sha256:4c36a2964585c942bd0c23c655cfded316158d989ce837270e4a9b106e771d6a"
+    },
+    "exclusions": {
+      "bundle_path": "inputs/source-exclusions.v1.json",
+      "repository_path": "knowledge/policies/source-exclusions.v1.json",
+      "sha256": "sha256:c12514d500252b84c93041ccb2b564419a6d72bc77546af20dfde1e378287f2d"
+    },
+    "policy": {
+      "bundle_path": "inputs/consumer-policies.v2.json",
+      "repository_path": "knowledge/policies/consumer-policies.v2.json",
+      "sha256": "sha256:d3f3f3729f37b1fb2ac118be176d0dc9e5b73cdcb6764c4abb14b585466b3813"
+    },
+    "projections": {
+      "bundle_path": "layers/consumer-projections.v1.json",
+      "repository_path": "knowledge/projections/consumer-projections.v1.json",
+      "sha256": "sha256:cc2538e4010869c24d177b7eb2c3482bf79d651db6e2af219c1bddd2a43bd1bb"
+    },
+    "query_report": {
+      "bundle_path": "evaluation/query-report.v1.json",
+      "repository_path": "logs/knowledge-context",
+      "sha256": "sha256:f2cd9f621288779c0444836ec0b57530d9ee02fcf99a58c6926073fa42b1fa16"
+    },
+    "query_suite": {
+      "bundle_path": "inputs/repository-knowledge-query-suite.v1.json",
+      "repository_path": "knowledge/evaluation/repository-knowledge-query-suite.v1.json",
+      "sha256": "sha256:0ddbd12edfc974481f8ba8aa0204621e0cdc62180c8ed7bcb6994c729e7b3bb3"
+    },
+    "snapshot": {
+      "bundle_path": "layers/repository-source-snapshot.v1.json",
+      "repository_path": "knowledge/snapshots/repository-source-snapshot.v1.json",
+      "sha256": "sha256:6d75ba6144a28f64cca3830ba401f72834d764e361ec3d37ef453cd7990ad8e3"
+    }
+  },
+  "evaluation_summary": {
+    "failed": 0,
+    "passed": 110,
+    "protocol_failed": 0,
+    "protocol_passed": 4,
+    "protocol_total": 4,
+    "status": "passed",
+    "total": 110
+  },
+  "generation_id": "f4ed2f8d8e21152f487bc27c9ff75c18ceb14eb26970395a99cd249aa6b03a17",
+  "main_commit": "02ace0342ddc9e882bc3d647fa0067c3051a3591",
+  "policy_revision": "knowledge-consumer-policies.v2",
+  "publication_request": {
+    "caller": "maintain-knowledge-base",
+    "request_id": "77f2789839e045719554d5434cf53a10",
+    "request_sha256": "sha256:4e6330d2d24f05c1249d8086f46dbd22a112805c32c3218e2f30c2788b93d00d",
+    "source_route": null,
+    "target_plan": "execution-plans/2026-10-28-s2-06-node-identity-and-role-boundaries-runtime-red-S164-r13-20261105",
+    "trigger": "operator-requested"
+  },
+  "schema_version": "jimuyun.knowledge-publication-generation.v1",
+  "source_snapshot_id": "sha256:8d62e2a0eeca8fedc6a3af342962c4bb0f3b9850b64b06f1a1dd091f0d297343"
+}

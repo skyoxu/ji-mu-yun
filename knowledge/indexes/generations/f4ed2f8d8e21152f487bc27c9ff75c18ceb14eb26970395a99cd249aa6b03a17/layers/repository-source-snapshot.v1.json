@@ -1,0 +1,2004 @@
+{
+  "commit": "02ace0342ddc9e882bc3d647fa0067c3051a3591",
+  "exclusion_policy_revision": "knowledge-source-exclusions.v1",
+  "ref": "refs/heads/main",
+  "schema_version": "jimuyun.repository-source-snapshot.v1",
+  "snapshot_id": "sha256:8d62e2a0eeca8fedc6a3af342962c4bb0f3b9850b64b06f1a1dd091f0d297343",
+  "sources": [
+    {
+      "path": ".agents/skills/maintain-knowledge-base/SKILL.md",
+      "sha256": "d6a087c7958f9bf1425b4a7e4b85638ee67af71ac194369d0b479fd3dcce0bd3",
+      "source_role": "skill-entrypoint"
+    },
+    {
+      "path": ".agents/skills/maintain-knowledge-base/scripts/maintain_knowledge.py",
+      "sha256": "f6494ab206fc55f866b6ec0b0cf3e5039291755b1b90c35aa73995196129e486",
+      "source_role": "cli"
+    },
+    {
+      "path": ".agents/skills/maintain-knowledge-base/scripts/prepare_publication_request.py",
+      "sha256": "dcf41538408c50c9eb417ed2185ba806f4a67367591365e1cd50878049c0254d",
+      "source_role": "publication-authorizer"
+    },
+    {
+      "path": ".agents/skills/quick-dev-tdd-adapter/SKILL.md",
+      "sha256": "56cfaac63f959f07fd9e6544d9d5f738b7d11a756bbb1bedc3c81ac27b8194af",
+      "source_role": "skill-entrypoint"
+    },
+    {
+      "path": ".agents/skills/quick-dev-tdd-adapter/references/execution-operation.md",
+      "sha256": "756aab26e76ca9b80addb8b8d09484655f5730c2c052f0b2bb79b7182d5b67e5",
+      "source_role": "execution-guide"
+    },
+    {
+      "path": ".agents/skills/quick-dev-tdd-adapter/references/implementation-backend-contract.md",
+      "sha256": "c610abf803a7c514d1220d6842a541be00daed0455d1d26fe1e5d0a809c8d347",
+      "source_role": "implementation-contract"
+    },
+    {
+      "path": ".agents/skills/quick-dev-tdd-adapter/references/knowledge-consumption.md",
+      "sha256": "17361fbcf86d93f0d72619589fdf22b40f64709a82c856946d990ed9af741416",
+      "source_role": "knowledge-contract"
+    },
+    {
+      "path": ".agents/skills/quick-dev-tdd-adapter/references/skill-input-contract.v1.json",
+      "sha256": "60461969a0e20b7240975f1d7deec9b1ba94a443a8390502e1faab452ab0b374",
+      "source_role": "contract"
+    },
+    {
+      "path": ".agents/skills/quick-dev-tdd-adapter/tools/adapter.py",
+      "sha256": "adb42072b8f5d7714448ffa36f90dbe6b327d1b79ab1110c47c7b0573c6d5cbb",
+      "source_role": "cli"
+    },
+    {
+      "path": ".agents/skills/quick-dev-tdd-adapter/tools/knowledge_context.py",
+      "sha256": "6a702ebaf2ea9c8109a4f2857c2ff8029908da8f9d921d3794baa6df6f46062f",
+      "source_role": "validator"
+    },
+    {
+      "path": ".agents/skills/quick-dev-tdd-adapter/tools/route_plan_directory.py",
+      "sha256": "cf8e4b04c32093a05c6ff9578d3052d069c25e37299fb92b470386d5fee715a8",
+      "source_role": "orchestrator"
+    },
+    {
+      "path": ".agents/skills/run-phase-bootstrap-review/SKILL.md",
+      "sha256": "4d4a3a22e0ae8bff61df3d1b68b30188483bfba75d33e0da02baf58a9fc1c08f",
+      "source_role": "skill-entrypoint"
+    },
+    {
+      "path": ".agents/skills/run-phase-bootstrap-review/references/review-profiles.v1.json",
+      "sha256": "3cb5317052c186891e578be9c66e5110aa935bdc6c645f64771d9e7db6020269",
+      "source_role": "route-registry"
+    },
+    {
+      "path": ".agents/skills/run-phase-bootstrap-review/scripts/_control_plane.py",
+      "sha256": "5aa3c9728153a758f08231f3af8027ed153c19f9d1b046d84546a8c4b9701853",
+      "source_role": "orchestrator"
+    },
+    {
+      "path": ".agents/skills/run-phase-bootstrap-review/scripts/bootstrap_review.py",
+      "sha256": "294ffa7c9a48e6e69e8d776fe67161a186034f99f84ee9ec631f447a928dfbea",
+      "source_role": "cli"
+    },
+    {
+      "path": ".agents/skills/run-refactor-implementation-acceptance/SKILL.md",
+      "sha256": "4fdecf2aa2e824901a2079c90f20e8681915a6eb3e5f16a8a7c92607d7dcdfab",
+      "source_role": "skill-entrypoint"
+    },
+    {
+      "path": ".agents/skills/run-refactor-implementation-acceptance/policies/phase-service-code-review.v1.json",
+      "sha256": "e8a0c40424eb491d5831db5b84136be1bb1ca41d9dae2ae3861b61aa7237af80",
+      "source_role": "route-registry"
+    },
+    {
+      "path": ".agents/skills/run-refactor-implementation-acceptance/references/bootstrap-operation.md",
+      "sha256": "38bf1d1f2dfab226e93b6c390b7797c90d8f20ded23792228b1b361354658c29",
+      "source_role": "bootstrap-guide"
+    },
+    {
+      "path": ".agents/skills/run-refactor-implementation-acceptance/references/prepare-and-run.md",
+      "sha256": "abcc2c9d78172e1b22a540ef62506f16ea6392a6b32e1b4767d4a0b11f6e11dc",
+      "source_role": "prepare-guide"
+    },
+    {
+      "path": ".agents/skills/run-refactor-implementation-acceptance/schemas/acceptance-knowledge-maintenance-route.v1.schema.json",
+      "sha256": "475d322f4ca92e91445fcea5277c3ad7f2000ee1d9bed92802dacf7db6efc45c",
+      "source_role": "knowledge-maintenance-route-contract"
+    },
+    {
+      "path": ".agents/skills/run-refactor-implementation-acceptance/schemas/implementation-acceptance-matrix.v1.schema.json",
+      "sha256": "775c6b865e93f62c610149a536d360437493b5439605b10fb85eb88852c08b68",
+      "source_role": "acceptance-matrix-contract"
+    },
+    {
+      "path": ".agents/skills/run-refactor-implementation-acceptance/schemas/phase-graph.v1.schema.json",
+      "sha256": "9f88fc03dda0c90bd96fb09f2441e06f1d849ad76ac64d99674af5fd9c2f212b",
+      "source_role": "phase-graph-contract"
+    },
+    {
+      "path": ".agents/skills/run-refactor-implementation-acceptance/scripts/acceptance_cli.py",
+      "sha256": "62dc3c99d5c269066323a5fcdd1f18e58e670ccd2594cab3f6c7eae90ae3e131",
+      "source_role": "cli"
+    },
+    {
+      "path": ".agents/skills/run-refactor-implementation-acceptance/scripts/acceptance_core.py",
+      "sha256": "a2a81f003486ce37e02f35b522fa18baafc257bb83fb0612a7a562c4ce5a4d94",
+      "source_role": "orchestrator"
+    },
+    {
+      "path": ".agents/skills/run-refactor-implementation-acceptance/scripts/knowledge_context.py",
+      "sha256": "ff178ea2fb35a7737ceec60e82f353b6ca2d2b76f96ae464a806e0c201f5b59c",
+      "source_role": "knowledge-validator"
+    },
+    {
+      "path": ".agents/skills/run-refactor-implementation-acceptance/scripts/prepare_knowledge_context.py",
+      "sha256": "c26bcad023bc96812a50111c30ca420038f1926be721a9c215fa0052d3a260ce",
+      "source_role": "knowledge-adapter"
+    },
+    {
+      "path": ".agents/skills/vdd-execution-plan/SKILL.md",
+      "sha256": "7dda02dc58b379622e3607f95ccb3424127566759db4e89e7a902e07d0a1c3e8",
+      "source_role": "skill-entrypoint"
+    },
+    {
+      "path": ".agents/skills/vdd-execution-plan/scripts/prepare_knowledge_context.py",
+      "sha256": "470afa2e7eb8101f0f3bfbdcc98613106065032dd559fe637796e85c9ebc4961",
+      "source_role": "orchestrator"
+    },
+    {
+      "path": ".agents/skills/vdd-execution-plan/scripts/skill-contract.json",
+      "sha256": "5fb3d68f4b09ab89cce98f88f882376305f5f546252e8861d1f7b5c435b6940e",
+      "source_role": "route-registry"
+    },
+    {
+      "path": ".agents/skills/vdd-execution-plan/scripts/vdd_knowledge_preflight.py",
+      "sha256": "425e17d82a5235dad4fce75c74aebb6c70663f55594714e46cd31612170f7c29",
+      "source_role": "cli"
+    },
+    {
+      "path": "AGENTS.md",
+      "sha256": "66779e92269d63e8000703fec963168e29f670f7caa3f43afb3487dcc674e845",
+      "source_role": "repository-authority"
+    },
+    {
+      "path": "README.md",
+      "sha256": "501cf216cde569513ea4598b32eef49141ecacea863c68222df0e9a428a172b0",
+      "source_role": "repository-overview"
+    },
+    {
+      "path": "docs/adr/ADR-0001-tech-stack.md",
+      "sha256": "9fa559c5ffc798fbbad1e8ba907337183ba03e7d80448ac46ceb3dace4990d55",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0002-legacy-desktop-shell-security-baseline.md",
+      "sha256": "928f4dc4e41129116561b682c7517984503e6350cb548ccd3f52619bdc0db423",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0003-observability-release-health.md",
+      "sha256": "7daaeff4894e6b1656ca53353eca83b723c8bfa74753d1323e3a1caab929f9d1",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0004-event-bus-and-contracts.md",
+      "sha256": "15ea9d92271178373e1e15ddce60d75bc06652aac4643918d13deb98ad4c5322",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0005-quality-gates.md",
+      "sha256": "c58d7dc8682824b9ebb8c0cb3f10dc703a226e3754c2bd6ac35cd48e9c0a041f",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0006-data-storage.md",
+      "sha256": "46989ec9a1b75d54596382b9de515c13ca2ad84146757b72910230becc0338ca",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0007-ports-adapters.md",
+      "sha256": "6c04048443ec2a54d3bdb67bc9f10341d1c04a7fda62464d56d4c8a516abf1bb",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0008-deployment-release.md",
+      "sha256": "9207388b3fb7f34594fec1205a8fe25185cafbaa0d06513b76f5eca9c1179a1f",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0009-cross-platform.md",
+      "sha256": "c6423317f8f041a67fb2173fa4579e7a5a48c1d6b02a6e81f562b1ded7a6ec22",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0010-internationalization.md",
+      "sha256": "e7f281a46894331cac02b44c7819e43c8c866cf94990b44971c6aaf5cd51dc50",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0011-windows-only-platform-and-ci.md",
+      "sha256": "fdcc4a9295232f62ea91deb727a2270898f78fc72cbbdbfbe227393dbf658dde",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0012-pr-template-conditional-rendering.md",
+      "sha256": "db95293540adf4c3f58e602b3a4960041df330b8d50379e911fb5083e5a8c713",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0015-performance-budgets-and-gates.md",
+      "sha256": "00c3625daf1400b8f0e2b65a4ca3f642da0c1e82e19aecdc8343f6ed90fe4a20",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0016-api-contracts-openapi.md",
+      "sha256": "4a70ec7489f11c1968c09f5a24e926dacc2cc2dccfd9acb40b9e9c006579aabc",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0017-quality-intelligence-dashboard-and-governance.md",
+      "sha256": "a2a9ce2e1a0446b5a66ee3a9408d82dfdc8926cbb6ccf4c2469d6ce34427c511",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0018-godot-runtime-and-distribution.md",
+      "sha256": "e73954aecacc7b3b694d0e3ea3cdeb9fcd03fffef65bab40bec2ddb8339f4d94",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0019-godot-security-baseline.md",
+      "sha256": "28bb155badcf83bb8a05bd9a85af252fcaea3b0017cd26f929f80e59a561b110",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0020-contract-location-standardization.md",
+      "sha256": "176ef6f28b61cbb0bbe2eda9300f5abc8a27b0ab80c4c693adb0a60b622d99c8",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0021-csharp-domain-layer-architecture.md",
+      "sha256": "ff4fe2d399c0c26f83825423be5fa0231423b9440f15da5992076bf0bf373c0b",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0022-godot-signal-system-and-contracts.md",
+      "sha256": "875304af0817ff039c9db1a12e16adbecf92cd726e2676e1e49fb15987537290",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0023-settings-ssot-configfile.md",
+      "sha256": "279788d6f4c15a479e049726de1fa13d35744981305d3ce4944a7ca1f77e0a09",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0024-template-lineage-and-naming.md",
+      "sha256": "2b44e7789732f790d638522a1346042a5d290f0186bd9f31db4a2fe2daed4d87",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0025-godot-test-strategy.md",
+      "sha256": "676e8d14e66ebf9b5acbcf4adc22732776daf0bbd94e4156a42b2ea0465108c2",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0026-event-publish-failure-strategy.md",
+      "sha256": "70557c9c91c923bc0e6922bcf1eedcfca176d2a0183842ce2925761c28074edf",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0027-ownership-write-entry.md",
+      "sha256": "e8c1c6fd440af2251e3b300e6649440bc11336db218d743b24e9fca6e78577fa",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0028-event-usage-tiering.md",
+      "sha256": "e462adc5482889bfae390fda501dfbbda09d0f68b12c5520a3cc315b59c6ea8f",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0029-error-handling-policy.md",
+      "sha256": "9c5b7baa0bcad1f8c5128dd417394d1773b6941d79c34be6523f7528fbcf455f",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0030-core-threading-model.md",
+      "sha256": "07810be470cf2f5e4b76170f87743cf246a3a51ac8abf60414850dbac7b894c8",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0031-security-profile-host-safe-default.md",
+      "sha256": "9c65cfec677cdf070e682efd26225646a87a3d10110c99ac9e6e049a82b4fee6",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0032-phase-service-hosted-shell.md",
+      "sha256": "a80dc4b43243926622a7e402ddbac5b355cc90b12bd614a202ec52004371c0f4",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0033-phase-metadata-sqlite-local-disk.md",
+      "sha256": "3efa3264e37fb6c25406ed7538b057467210102dffcabcdfc8ec098c17c8d1b2",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0034-phase-account-scoped-token-auth.md",
+      "sha256": "6b30258c5181269c1a151cc12b87109bbe6d32ea07abdc4f29d5d95458341b7d",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0035-phase-controlled-runner-workspace-execution.md",
+      "sha256": "bb8dea24131867934f4a2096c574d91e22f3a621690900e94721fb05022dd419",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0036-phase-prototype-route-recovery-authority.md",
+      "sha256": "865cdc0f54bdf275f9ddc059c4c07c358076553403b92edd647f793ffb353c49",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0037-phase-shared-llm-codex-entrypoints.md",
+      "sha256": "c11097f51a38412c5672505e180a48c62fd52f10d999f0543e2a6946affe6f36",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0038-phase-evidence-sidecars-readback.md",
+      "sha256": "fdfb90d9689c04c20d2041e529512cba329b5086ec7c0e72e0636e1c5894e5aa",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0039-phase-runtime-caddy-recovery.md",
+      "sha256": "43ea02b03e4f109fcfda706d4a57d64a98da3df9e9dfb77a8ff2b441c939d831",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0040-phase-c-hardening-before-scaleout.md",
+      "sha256": "07d9b698fb7d0ec7c7d6b6ce8b77e0f4c80c0236e70fbfce5e842c759b397603",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0041-bootstrap-review-execution-control-plane-ownership.md",
+      "sha256": "b4350e0c7d6c96fdc5df4b4fc8e283e7c704e6a4e47d6fdc16d986ed85f24cda",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0042-artifact-proof-trust-root-rotation-boundary.md",
+      "sha256": "98351e2eadf7fbb38cc543c84110fcaefb0291e66cb563d8ce6cd178ccd1108e",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0043-vdd-solo-maintainer-clarification-recovery.md",
+      "sha256": "3532ee1870b33f2a5cd17fb6967a695dd0fe1c8e1cad73c166d411798b34ba43",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0044-knowledge-projection-authority-e2-hosted-context-envelope.md",
+      "sha256": "2412a580b0630ca866348ccfab47f9278c3f4d71298788227ee42b343b043254",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0045-bootstrap-verifier-semantic-commit-and-recovery.md",
+      "sha256": "0a50fdf6827847d74be23b5da1407e9602b37c855d1943d25c8f4e2f315d6293",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0046-knowledge-context-protected-integration-merge.md",
+      "sha256": "2e0f176dc155be2b5784650e99408e7d98984aea09571b473bf1d21212bdbb9b",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0047-e2-hosted-context-readiness-declaration.md",
+      "sha256": "63ee0204e41eb093abb562ac95c56813e5d566d7f6226eb9080020a0ff915371",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0048-repository-knowledge-locator-workflow-consumption.md",
+      "sha256": "8a1ddb84bf21020e58f61416c1100fab574e6378a25a116c2c34a9e2824a3c03",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0049-bootstrap-controller-owned-coverage-and-attempt-retry.md",
+      "sha256": "4aae9bdbb0512e6441c9ee80c4a54612a238a4fc114c521fa44dcafc2d39d41d",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0050-knowledge-publication-lkg-recovery-and-generation-retention.md",
+      "sha256": "6e9be5f54ae38695e84ec5340fe4b1c9d098e0279aa65fa3960ee323dfd1c0b3",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0051-bootstrap-lineage-family-and-bounded-repair-reentry.md",
+      "sha256": "e7a7cdb00fbee9f7e4e2493157002f93bd9b42aa9221a9aa8bf40988ca1df0fc",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0052-bootstrap-review-calibration-and-exact-envelope-reuse.md",
+      "sha256": "fd45958417226ba0041b2bcbe7e3d997e6d30cb91632e43eada91df80f2b8186",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0053-refactor-acceptance-toolchain-compact-vdd.md",
+      "sha256": "5362f50de6c1875f3680ced3c2727ad7c856a1860ba4623be1d34f58b43e32c3",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0054-refactor-acceptance-manual-pause-closure.md",
+      "sha256": "25d18279176a6a43a7c8b66ca14f516876ae4a15fba20b36f77c022f53d702fe",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0055-focused-repair-verification-and-lightweight-closure.md",
+      "sha256": "4b0c0eb1c24b45e445d672757631acc8f57f0dd8034e234d9608bf7fafea6476",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0056-ai-native-single-maintainer-finding-mode.md",
+      "sha256": "3a58878f36f70e8cd5a2b48bc06776bdc627f666a29b9ba795c5e8217773d778",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0057-explicit-knowledge-publication-and-nonrecursive-plan-indexing.md",
+      "sha256": "1a2e2443fb88607d2ec3f7935b338608b5a6a066bd0ab5791bb51040b3de0be7",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0058-acceptance-coordinator-persisted-evidence-ownership.md",
+      "sha256": "118fd00538df47cd04ca2d63142db80d8b3cc9594b2d17cfddd114b4523b0776",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0058-toolchain-skill-replay-portability-and-evaluation-seeds.md",
+      "sha256": "ec8e23b87687dc692723c99e77e614962605e71028c7d0e3801b2c247a7233cf",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0059-knowledge-execution-degraded-successor-and-publication-separation.md",
+      "sha256": "da2b176928059d78f4a7acefc92291d45d8e8cffb6aca9edcb11d75316ee57e2",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0060-skill-input-selection-generation-and-retention.md",
+      "sha256": "d624c6960b7f4988dbbf85f4a7810b6d54108de6822f9c79106f2935c1aa2a87",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0061-phase-b-c-identity-isolation-workspace-recovery-spine.md",
+      "sha256": "2792b5ae5d890120a630787e82b97299434e88252bfc3fb9b9603ce336fc986c",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/ADR-0062-repository-skill-authoring-contract.md",
+      "sha256": "90a4891ec8bbd6db2f358251e8a08feef9eec0fce603af4bc700d78d24d5cd59",
+      "source_role": "decision"
+    },
+    {
+      "path": "docs/adr/addenda/ADR-0005-godot-quality-gates-addendum.md",
+      "sha256": "cd6e6cf83ee4942c7eeedfa237895d32a4d71377d19093d3eea1213f616e6b15",
+      "source_role": "decision-support"
+    },
+    {
+      "path": "docs/adr/addenda/ADR-0006-godot-data-storage-addendum.md",
+      "sha256": "5c339d1223ed06d2bb069002cf702c5cb5596d141b1a86908241cf1995337afd",
+      "source_role": "decision-support"
+    },
+    {
+      "path": "docs/adr/guide.md",
+      "sha256": "361e992453ca350a26b06045de140ed431df4a46e22505daf85b5426c426b983",
+      "source_role": "navigation"
+    },
+    {
+      "path": "docs/architecture/ADR_INDEX_GODOT.md",
+      "sha256": "48d5f494482de5043559c7b9c4908a2f64f7efc70b189e9a7dc285294b18e109",
+      "source_role": "collection-index"
+    },
+    {
+      "path": "docs/architecture/ADR_INDEX_PHASE.md",
+      "sha256": "c5e2e069d9f104c83bcc980a0cb40c172f566db37b1857ff7aa51f9d95a2d399",
+      "source_role": "collection-index"
+    },
+    {
+      "path": "docs/architecture/acceptance/01-goals.feature",
+      "sha256": "66d988cd8fe7d471bb392615383f0ef2029b54a41564505039f13ece12e66232",
+      "source_role": "acceptance-fixture"
+    },
+    {
+      "path": "docs/architecture/acceptance/02-security.feature",
+      "sha256": "7bd0796163c9ce2347f2d9aa34c99195b283d708425dd785d92603ba506e822c",
+      "source_role": "acceptance-fixture"
+    },
+    {
+      "path": "docs/architecture/base/00-README.md",
+      "sha256": "f7fb25e4d032b1ef1727f2b7581ccd0167552ee743d04b4e80d9c9cf3e12dbc1",
+      "source_role": "collection-index"
+    },
+    {
+      "path": "docs/architecture/base/01-introduction-and-goals-v2.md",
+      "sha256": "3f2a5eed758a7402cad21d5c7f27f3ef7e056a0ca49805223430937c4a284b53",
+      "source_role": "architecture-module"
+    },
+    {
+      "path": "docs/architecture/base/02-security-baseline-godot-v2.md",
+      "sha256": "7e02285d99299995247a286ba9938ddae492291878f5cd0babeeb8aa4f91c592",
+      "source_role": "architecture-module"
+    },
+    {
+      "path": "docs/architecture/base/03-observability-sentry-logging-v2.md",
+      "sha256": "aae684894f2a65211528ea93d3b9b42eea067aa48d368228fa2f7b643a702a79",
+      "source_role": "architecture-module"
+    },
+    {
+      "path": "docs/architecture/base/04-system-context-c4-event-flows-v2.md",
+      "sha256": "a204e2382b1813bdce11ac5fdc9d57146f2fec324ced402aed26b77eec578946",
+      "source_role": "architecture-module"
+    },
+    {
+      "path": "docs/architecture/base/05-data-models-and-storage-ports-v2.md",
+      "sha256": "8bed1f14c0262306b613083007146959ebc23d620181dd96348afabc7afd9399",
+      "source_role": "architecture-module"
+    },
+    {
+      "path": "docs/architecture/base/06-runtime-view-loops-state-machines-error-paths-v2.md",
+      "sha256": "65567712381288b0e0fe946e10e9031420f2a7c3d81bd4655b1710a1589db2a3",
+      "source_role": "architecture-module"
+    },
+    {
+      "path": "docs/architecture/base/07-dev-build-and-gates-v2.md",
+      "sha256": "cf47db256b4bef579891c2f4751cfb1c6b020cecf2e07901cb7fccaf16343d35",
+      "source_role": "architecture-module"
+    },
+    {
+      "path": "docs/architecture/base/08-crosscutting-and-feature-slices.base.md",
+      "sha256": "582aefedf1dde6564987036cbb610c262ef6a5eb5c9c4b322a6102c2b572eb48",
+      "source_role": "architecture-module"
+    },
+    {
+      "path": "docs/architecture/base/09-performance-and-capacity-v2.md",
+      "sha256": "e491a7f54a6cd4b6c9b8e698ee88e74f35a739791f1c6fdf7dffa34c911545b3",
+      "source_role": "architecture-module"
+    },
+    {
+      "path": "docs/architecture/base/10-i18n-ops-release-v2.md",
+      "sha256": "20d876b2d2c6c6febec9c5fd14ea5bedc81b199f1a035a0fc9e152cf56eeaa91",
+      "source_role": "architecture-module"
+    },
+    {
+      "path": "docs/architecture/base/11-risks-and-technical-debt-v2.md",
+      "sha256": "ccbc9bb7aaaf57875376f832189e119cc8ab5b7cae193a858fa510094621fbd6",
+      "source_role": "architecture-module"
+    },
+    {
+      "path": "docs/architecture/base/12-glossary-v2.md",
+      "sha256": "39877a0ac9abad1205d0e64568daf154601f8d020888aefc462729615377a55c",
+      "source_role": "architecture-module"
+    },
+    {
+      "path": "docs/architecture/base/ZZZ-encoding-fixture-bad.md",
+      "sha256": "9f5814839cb0e7651592c278a626d2fc170d02269f769a09a2a70e81e91e36aa",
+      "source_role": "integrity-only"
+    },
+    {
+      "path": "docs/architecture/base/ZZZ-encoding-fixture-clean.md",
+      "sha256": "3ab48f4db6a57f6a8061da6af3fec703e5027a7f36485599d0faed40b2b98020",
+      "source_role": "integrity-only"
+    },
+    {
+      "path": "docs/architecture/base/architecture-completeness-checklist.md",
+      "sha256": "c2e1698c90e49bd92249763088f340aa61ffde68dea609d44e715774f651c9f2",
+      "source_role": "integrity-only"
+    },
+    {
+      "path": "docs/architecture/base/front-matter-standardization-example.md",
+      "sha256": "5ca791be3065602491789a9a0e32444c07d67bec8b71b049484023eac9830849",
+      "source_role": "integrity-only"
+    },
+    {
+      "path": "docs/architecture/overlays/PHASE-A-CLOUD-RUNNER/08/08-Phase-A-Cloud-Runner-Architecture.md",
+      "sha256": "83a1207b37179a19f5527a5b22fb031ec3b32a0bd78df377aad6247d542e0010",
+      "source_role": "architecture-module"
+    },
+    {
+      "path": "docs/architecture/overlays/PHASE-A-CLOUD-RUNNER/08/ACCEPTANCE_CHECKLIST.md",
+      "sha256": "946e5dff75bc8ae334b2f905a408c40345c9cf10258f4367f4e155e6a8874eaf",
+      "source_role": "integrity-only"
+    },
+    {
+      "path": "docs/architecture/overlays/PHASE-A-CLOUD-RUNNER/08/_index.md",
+      "sha256": "1d405a6ccc708921ec66c1dcefae9bc1680b042fa1c90aff90283d12097e5c4e",
+      "source_role": "collection-index"
+    },
+    {
+      "path": "docs/architecture/overlays/PRD-Guild-Manager/08/08-Contracts-CloudEvent.md",
+      "sha256": "47b4b19cb122f0c77702c149f4bdfd79a4225ff1639b392fb04be8170cbe76f8",
+      "source_role": "architecture-module"
+    },
+    {
+      "path": "docs/architecture/overlays/PRD-Guild-Manager/08/08-Contracts-CloudEvents-Core.md",
+      "sha256": "eb7857a0191d4f0ef981967adaacf81848736a97424e5f427b9565cbb67783a5",
+      "source_role": "architecture-module"
+    },
+    {
+      "path": "docs/architecture/overlays/PRD-Guild-Manager/08/08-Contracts-Guild-Manager-Events.md",
+      "sha256": "ec8f17e2cbd94d4e024f85fb204d5d52018a3c58e7775475e4c03de93746d4e3",
+      "source_role": "architecture-module"
+    },
+    {
+      "path": "docs/architecture/overlays/PRD-Guild-Manager/08/08-Contracts-Preload-Whitelist.md",
+      "sha256": "7dba252bd6cf65c13f9151f56c883784b517478910b545be282fa6d9fbe8ca3e",
+      "source_role": "architecture-module"
+    },
+    {
+      "path": "docs/architecture/overlays/PRD-Guild-Manager/08/08-Contracts-Quality-Metrics.md",
+      "sha256": "d462f8e3c7c7031772d58fe00562da1dc1b587e7fec204b1c8d65a8f1a5ee296",
+      "source_role": "architecture-module"
+    },
+    {
+      "path": "docs/architecture/overlays/PRD-Guild-Manager/08/08-Contracts-Security.md",
+      "sha256": "66b4bd187bfea03d3e67688d87056e1b3dd69f42781fbd0e304490fa6fe360e2",
+      "source_role": "architecture-module"
+    },
+    {
+      "path": "docs/architecture/overlays/PRD-Guild-Manager/08/08-Feature-Slice-Guild-Manager.md",
+      "sha256": "b3888668d5e0c1791210138321e5fc6ddb1f782e6d3ff90c2267b6b602f4ee09",
+      "source_role": "architecture-module"
+    },
+    {
+      "path": "docs/architecture/overlays/PRD-Guild-Manager/08/ACCEPTANCE_CHECKLIST.md",
+      "sha256": "6bf69b8e7f36dbb9d4507df2257fc709e37b805261f63141ac1a6e38130b6599",
+      "source_role": "integrity-only"
+    },
+    {
+      "path": "docs/architecture/overlays/PRD-Guild-Manager/08/_index.md",
+      "sha256": "3d69b6c66dad15cb4ef21bc253f087d61110ebb0c325626eb24857b0db93f7a7",
+      "source_role": "collection-index"
+    },
+    {
+      "path": "docs/architecture/phase-service/_index.md",
+      "sha256": "1b6aa65cccf87fa067f89f188e6b3f99530ac637d9166008f3ef2d39a0ef8474",
+      "source_role": "collection-index"
+    },
+    {
+      "path": "docs/architecture/phase-service/audit-evidence-and-logs.md",
+      "sha256": "aa21a725498e1c9762c5dbc191c16d6fec1db51ea6f522e3c300cdbdf122542f",
+      "source_role": "architecture-module"
+    },
+    {
+      "path": "docs/architecture/phase-service/auth-and-accounts.md",
+      "sha256": "943f7bdc95df1e08290277e6b649abd519e2187047b524a1a324196e1ce91a10",
+      "source_role": "architecture-module"
+    },
+    {
+      "path": "docs/architecture/phase-service/hosted-workspaces-and-artifacts.md",
+      "sha256": "7e7a6160abadc832066bb0e7f87a1949921c7a3df97e52f2d5eea8519754fdd3",
+      "source_role": "architecture-module"
+    },
+    {
+      "path": "docs/architecture/phase-service/llm-codex-execution.md",
+      "sha256": "644247f67c05dfbbf9fd8d44cb93da560ed21c0697172591dcfc6b1398808d20",
+      "source_role": "architecture-module"
+    },
+    {
+      "path": "docs/architecture/phase-service/metadata-db.md",
+      "sha256": "d86c087987187917d59a2b85b72cf3b01e951ab6e65ac34785741697560032a3",
+      "source_role": "architecture-module"
+    },
+    {
+      "path": "docs/architecture/phase-service/prototype-routes-and-recovery.md",
+      "sha256": "4af96dd7b5a7764f5c1fad5da7d555c4bc86afcaaa49633d89f6f7e89735b883",
+      "source_role": "architecture-module"
+    },
+    {
+      "path": "docs/architecture/phase-service/roadmap-and-hardening.md",
+      "sha256": "5b3563aa5ff7ca093cf6009477556a5101f266c2f4df74e2a90f30f0ee697247",
+      "source_role": "architecture-module"
+    },
+    {
+      "path": "docs/architecture/phase-service/runtime-caddy-and-recovery.md",
+      "sha256": "8038312358d6805e7068334f6caded6239d50eb2a3a182ae924fc02d928f3a74",
+      "source_role": "architecture-module"
+    },
+    {
+      "path": "docs/architecture/phase-service/system-overview.md",
+      "sha256": "e1ac21ddd5f79d91c92f39148547a60d11e01b50f3108ba3571e535dcf9adfea",
+      "source_role": "architecture-module"
+    },
+    {
+      "path": "docs/standards/_index.md",
+      "sha256": "899501ea899747811c655d926a5f55cdf373275d5ee377cf80994195e42d31e0",
+      "source_role": "collection-index"
+    },
+    {
+      "path": "docs/standards/bootstrap-review-control-plane.md",
+      "sha256": "f4d17f1bd099db438b4f793f6b962e876b59fdb18324e577afd537154af49685",
+      "source_role": "standard"
+    },
+    {
+      "path": "docs/standards/godot-diagnostics-quality-gates.md",
+      "sha256": "1514983de60713493397477d656676b24b713e056b17e952fad06239a2f7d693",
+      "source_role": "standard"
+    },
+    {
+      "path": "docs/standards/godot-engine-semantics.md",
+      "sha256": "b12535d8e39ef6fd64af56c0df9a189929ed28e7010d01fc9309f1216b4e3502",
+      "source_role": "standard"
+    },
+    {
+      "path": "docs/standards/godot-ui-capability-contract.md",
+      "sha256": "be4185b47b6622fbb453ba3d374b8fc5d4f497b6d45c6b6d2bfa7a133c6c2a38",
+      "source_role": "standard"
+    },
+    {
+      "path": "docs/standards/godot-ui-style-closure.md",
+      "sha256": "032c5c33653d289db73436f64b308fb700ce628b43b5e70a548cefe64d55292b",
+      "source_role": "standard"
+    },
+    {
+      "path": "docs/standards/godot-ui-style-contract.md",
+      "sha256": "88b78f10571a3ed6e5d0ae2ccba04ac16f58109a5db5dcbedb0c7bfe14813545",
+      "source_role": "standard"
+    },
+    {
+      "path": "docs/standards/godot-ui-style-schema-acceptance.md",
+      "sha256": "334a42b981fd5006f4ba4f43644527c7b8bd19d872940db4385e78e1a5209003",
+      "source_role": "standard"
+    },
+    {
+      "path": "docs/standards/phase-service.md",
+      "sha256": "0aeb37452ef3f4f0be310b3996ee6aaae0e981d5ad9a5d129877ec7a44ba25a8",
+      "source_role": "standard"
+    },
+    {
+      "path": "docs/standards/repository-maintenance-agent-protocol.md",
+      "sha256": "3a482623a44322cfe76ec996056de2fcf3dd706a04aaad20ec31e549f0faf550",
+      "source_role": "standard"
+    },
+    {
+      "path": "docs/standards/skill-authoring-standard.md",
+      "sha256": "051e141c636727b21ba8ebd03ca9ace87dbd1baa8941f417ee22b21e36bb85e8",
+      "source_role": "standard"
+    },
+    {
+      "path": "execution-plans/2026-07-07-phase-a-frontend-gdd-to-module-workflow-hardening/00-index.md",
+      "sha256": "26c6caa75b7637eafb97b3c72ed2ae3995cf4386df473d3dab56188034e07e31",
+      "source_role": "plan-index"
+    },
+    {
+      "path": "execution-plans/2026-07-07-phase-a-frontend-gdd-to-module-workflow-hardening/97-split-added-requirements-ledger.md",
+      "sha256": "ac9bfb7ac346b95a92c26697437943b55e2892f5578973ac7ce34704a290d608",
+      "source_role": "requirements-ledger"
+    },
+    {
+      "path": "execution-plans/2026-07-07-phase-a-frontend-gdd-to-module-workflow-hardening/implementation-contract.v1.json",
+      "sha256": "43c621adbc2b6d27041f5053214522c07a4712d8b75d83425707562288c83699",
+      "source_role": "implementation-contract"
+    },
+    {
+      "path": "execution-plans/2026-07-11-phase-frontend-boundary-hardening-execution-plan/00-index.md",
+      "sha256": "ac151783e7e1af5f5e0b3faa7984972aeb5836317d0e9b9f671fbb18e6485221",
+      "source_role": "plan-index"
+    },
+    {
+      "path": "execution-plans/2026-07-11-phase-frontend-boundary-hardening-execution-plan/97-post-split-requirements-ledger.md",
+      "sha256": "99af67d7094f4a029aff2b4a973c7f6e22143c837a620631424578f21b6b6324",
+      "source_role": "requirements-ledger"
+    },
+    {
+      "path": "execution-plans/2026-07-11-phase-frontend-boundary-hardening-execution-plan/implementation-contract.v1.json",
+      "sha256": "c7da16cb8d42e8108fcd2ccec29488af346c6f73541a9c753c05f59f0006c110",
+      "source_role": "implementation-contract"
+    },
+    {
+      "path": "execution-plans/2026-07-12-llm-review-evidence-gate-hardening/00-index.md",
+      "sha256": "e9bc760ba595dd0fa79616de200d21c72f86589059e6e29f53a9bfea22ef3076",
+      "source_role": "plan-index"
+    },
+    {
+      "path": "execution-plans/2026-07-12-llm-review-evidence-gate-hardening/command-registry.v2.json",
+      "sha256": "22c4c743343e2cc8a31bbaa7ffe915a9587593e5e081c29e2ce40d64bec31135",
+      "source_role": "command-registry"
+    },
+    {
+      "path": "execution-plans/2026-07-12-llm-review-evidence-gate-hardening/implementation-contract.v2.json",
+      "sha256": "b83f50c990e98959429d7d1f4a600a93bef12722410a6a8043179384d924f2d8",
+      "source_role": "implementation-contract"
+    },
+    {
+      "path": "execution-plans/2026-07-12-llm-review-evidence-gate-hardening/plan-state.v1.json",
+      "sha256": "0b58d98b97fc0d9882f6fc76a23f75564d224917c3a2393081592951624e014b",
+      "source_role": "plan-state"
+    },
+    {
+      "path": "execution-plans/2026-07-12-llm-review-evidence-gate-hardening/requirements.v2.json",
+      "sha256": "13a25db148408f359b7c7810e6de33fd5973d81fe0c0927822a8efc94f35671a",
+      "source_role": "requirements-ledger"
+    },
+    {
+      "path": "execution-plans/2026-07-15-repository-maintenance-tdd-adapter/00-index.md",
+      "sha256": "495bd5176c006c870b6799cf26b176bf45e9ed2a4d0aa4707e274f2059c08529",
+      "source_role": "plan-index"
+    },
+    {
+      "path": "execution-plans/2026-07-15-repository-maintenance-tdd-adapter/97-requirements-ledger.md",
+      "sha256": "2e1c3a9a789094e010e1cee19b0b6b4140dfef50277742ea0ab3e8da9572c4d9",
+      "source_role": "requirements-ledger"
+    },
+    {
+      "path": "execution-plans/2026-07-15-repository-maintenance-tdd-adapter/implementation-contract.v1.json",
+      "sha256": "9e92e90f72f9e13e557240b715102537eab1f470cec323335161cac349d090f5",
+      "source_role": "implementation-contract"
+    },
+    {
+      "path": "execution-plans/2026-07-25-four-domain-knowledge-context-engineering-plan/00-index.md",
+      "sha256": "9955f4f205bc92a11c7bf93ebfd04d6e8eb5fd2f94a6d24e7ac4dd661771cdda",
+      "source_role": "plan-index"
+    },
+    {
+      "path": "execution-plans/2026-07-25-four-domain-knowledge-context-engineering-plan/command-registry.v1.json",
+      "sha256": "4e9da2cef8d1a10ead76ea22d233a2b43f4a836e568f209e8fd65cef1f604223",
+      "source_role": "command-registry"
+    },
+    {
+      "path": "execution-plans/2026-07-25-four-domain-knowledge-context-engineering-plan/implementation-contract.v1.json",
+      "sha256": "fe67714a48e075d9eb55a7a36a6c5f2c5379c7d2df589becf93d63e25f9611bb",
+      "source_role": "implementation-contract"
+    },
+    {
+      "path": "execution-plans/2026-07-25-four-domain-knowledge-context-engineering-plan/plan-state.v1.json",
+      "sha256": "a9012340b11275d5116b2bc18582d8e899178d5c703a495b3ac3be312c502e1e",
+      "source_role": "plan-state"
+    },
+    {
+      "path": "execution-plans/2026-07-25-four-domain-knowledge-context-engineering-plan/requirements-ledger.v1.json",
+      "sha256": "363c9e1bc5c4de8104873286a184ec6ccc02bfd652187e04a24fcd05dc6a2036",
+      "source_role": "requirements-ledger"
+    },
+    {
+      "path": "execution-plans/2026-07-26-knowledge-locator-workflow-integration/00-index.md",
+      "sha256": "f81c15e6f0e61aac2c4af6738969e89b5f5e5f879d3e6720f0dddf8abaee6255",
+      "source_role": "plan-index"
+    },
+    {
+      "path": "execution-plans/2026-07-26-knowledge-locator-workflow-integration/01-requirements-and-acceptance.md",
+      "sha256": "8a45f6db7284bfe7e29fc6ae41b8a66b58bcf4949ab7725148cc6fc9365a9ba2",
+      "source_role": "requirements-ledger"
+    },
+    {
+      "path": "execution-plans/2026-07-26-knowledge-locator-workflow-integration/command-registry.v1.json",
+      "sha256": "227cf11070a1e3580d68483a49f31fb692785d006482f1fc6cca7e1f8bc94a5c",
+      "source_role": "command-registry"
+    },
+    {
+      "path": "execution-plans/2026-07-26-knowledge-locator-workflow-integration/implementation-contract.v1.json",
+      "sha256": "84ea438a308e16ba70b33ed3b9156d1818633b7bcb2b9a6c61e625b1d3ac8ec7",
+      "source_role": "implementation-contract"
+    },
+    {
+      "path": "execution-plans/2026-07-26-knowledge-locator-workflow-integration/plan-state.v1.json",
+      "sha256": "e52c92e134106c5bea8271ab3d825128c9ccdac74719ea5c8e60cb3ddb55e3e8",
+      "source_role": "plan-state"
+    },
+    {
+      "path": "execution-plans/2026-07-27-refactor-implementation-acceptance-skill/00-index.md",
+      "sha256": "3296b59705ca13780032eb2a907c34b5101487dc5fef846ae98be83800c81c5d",
+      "source_role": "plan-index"
+    },
+    {
+      "path": "execution-plans/2026-07-27-refactor-implementation-acceptance-skill/command-registry.v1.json",
+      "sha256": "724048bafd8b056aa43efbae1c31555302114e942ef1889a77f7976be7924462",
+      "source_role": "command-registry"
+    },
+    {
+      "path": "execution-plans/2026-07-27-refactor-implementation-acceptance-skill/implementation-contract.v1.json",
+      "sha256": "370a0d20d1e0adf761ab09a92e9c44bdffdb8e392345a909d0975d8654e57156",
+      "source_role": "implementation-contract"
+    },
+    {
+      "path": "execution-plans/2026-07-27-refactor-implementation-acceptance-skill/plan-state.v1.json",
+      "sha256": "7a84d552774bcdecc6cce66f061fae3efd3fdcb5ced8942833dfaae15069135e",
+      "source_role": "plan-state"
+    },
+    {
+      "path": "execution-plans/2026-07-27-refactor-implementation-acceptance-skill/requirements-ledger.v1.json",
+      "sha256": "a8dccbac7925ec6deedd06815f2cf6787cd80604f407c9d4c340228b3c859167",
+      "source_role": "requirements-ledger"
+    },
+    {
+      "path": "execution-plans/2026-07-31-toolchain-workflow-evidence-catalog-v1/00-index.md",
+      "sha256": "e11e0c2d75dbe7eef8434bb23f0f385b89dbf445c9f1842dc3ba947a0e1ea422",
+      "source_role": "plan-index"
+    },
+    {
+      "path": "execution-plans/2026-07-31-toolchain-workflow-evidence-catalog-v1/01-requirements-and-acceptance.md",
+      "sha256": "4990d198e2d39de2e0b2749d2754f4b6a0f665a57a27b60b037f5bef2828ffba",
+      "source_role": "requirements-ledger"
+    },
+    {
+      "path": "execution-plans/2026-07-31-toolchain-workflow-evidence-catalog-v1/command-registry.v1.json",
+      "sha256": "67384623cbc1e4ad5795410e2e7458295820fb396a9f04ab1e4482d2d011e92c",
+      "source_role": "command-registry"
+    },
+    {
+      "path": "execution-plans/2026-07-31-toolchain-workflow-evidence-catalog-v1/implementation-contract.v1.json",
+      "sha256": "339fd17df43948ae799ed5198d81e3ae03ec95eaacf48317f516a935cc63e046",
+      "source_role": "implementation-contract"
+    },
+    {
+      "path": "execution-plans/2026-07-31-toolchain-workflow-evidence-catalog-v1/plan-state.v1.json",
+      "sha256": "789637687db8944015d3a7ad815bf8efd500a37a4e90c94d15fd8e0fb8d14076",
+      "source_role": "plan-state"
+    },
+    {
+      "path": "execution-plans/2026-08-01-refactor-acceptance-toolchain-compact-vdd/00-index.md",
+      "sha256": "764c37e240d5e415ed687f7e4ceab4edb3eac53f6ff6652d12230d8917a46af4",
+      "source_role": "plan-index"
+    },
+    {
+      "path": "execution-plans/2026-08-01-refactor-acceptance-toolchain-compact-vdd/plan-state.v1.json",
+      "sha256": "f0974f2a15fd28b9f56a2f6756f8a2a850594ad8f107fedd06806bb7cf0bf305",
+      "source_role": "plan-state"
+    },
+    {
+      "path": "execution-plans/2026-08-01-refactor-acceptance-toolchain-compact-vdd/requirements.v1.json",
+      "sha256": "afc0f8079edd596eebf6bbfb7f93a666d29d7cb0445dc9405d563446bde31e3f",
+      "source_role": "requirements-ledger"
+    },
+    {
+      "path": "execution-plans/2026-08-01-workflow-model-routing-control-plane/00-index.md",
+      "sha256": "ad15c77d8fc6992552d9a9e86aa594e48721ada8f14c771608f93555663b5c09",
+      "source_role": "plan-index"
+    },
+    {
+      "path": "execution-plans/2026-08-01-workflow-model-routing-control-plane/plan-state.v1.json",
+      "sha256": "bcb26d2f7529be462f9fbca719d372eba1f5387a61cf6af44eb9865ea137c8de",
+      "source_role": "plan-state"
+    },
+    {
+      "path": "execution-plans/2026-08-01-workflow-model-routing-control-plane/requirements.v1.json",
+      "sha256": "fa304f7717acb951699015a1f8eed8c0a51ba4167792ae8a0b20b9cd7f81ff2d",
+      "source_role": "requirements-ledger"
+    },
+    {
+      "path": "execution-plans/2026-08-05-toolchain-core-skill-replay-portability-and-evaluation-seed/00-index.md",
+      "sha256": "ef2159a0e464693dee5cc770f16fa3621f69ff280bbe899a276c363eb6808aaf",
+      "source_role": "plan-index"
+    },
+    {
+      "path": "execution-plans/2026-08-05-toolchain-core-skill-replay-portability-and-evaluation-seed/command-registry.v1.json",
+      "sha256": "5f06e2ca963a2368e388a5588a0f09055428addb85b09c130fd7bf390d4032d7",
+      "source_role": "command-registry"
+    },
+    {
+      "path": "execution-plans/2026-08-05-toolchain-core-skill-replay-portability-and-evaluation-seed/implementation-contract.v1.json",
+      "sha256": "cb51ea94536ac26fc671b9a7a75036a1de24f1d054f7aa51ae4e2625b407a867",
+      "source_role": "implementation-contract"
+    },
+    {
+      "path": "execution-plans/2026-08-05-toolchain-core-skill-replay-portability-and-evaluation-seed/plan-state.v1.json",
+      "sha256": "47b96256cddaf83eda8ccd125fbbb2df2d17560df0934d5760802591e7c2718a",
+      "source_role": "plan-state"
+    },
+    {
+      "path": "execution-plans/2026-08-05-toolchain-core-skill-replay-portability-and-evaluation-seed/requirements.v1.json",
+      "sha256": "e4a62db14a215f38b19f3ef1f1d8fcda3bb1ca76895018bbcbe8b34f8eb860bc",
+      "source_role": "requirements-ledger"
+    },
+    {
+      "path": "execution-plans/2026-08-06-skill-authoring-standard/00-index.md",
+      "sha256": "b5ba1e3aac8723a615cedc5205c0c2be581f0617f685e8a1de9813196aa6fd1f",
+      "source_role": "plan-index"
+    },
+    {
+      "path": "execution-plans/2026-08-06-skill-authoring-standard/acceptance-inputs/skill-input-repair-20260820-r2/execution-plans/2026-08-06-skill-authoring-standard/00-index.md",
+      "sha256": "ad82fd74c4520084454d9a8f0f2172512f7fd91630b7199ac94d08873f2bd58d",
+      "source_role": "plan-index"
+    },
+    {
+      "path": "execution-plans/2026-08-06-skill-authoring-standard/acceptance-inputs/skill-input-repair-20260820/execution-plans/2026-08-06-skill-authoring-standard/00-index.md",
+      "sha256": "ad82fd74c4520084454d9a8f0f2172512f7fd91630b7199ac94d08873f2bd58d",
+      "source_role": "plan-index"
+    },
+    {
+      "path": "execution-plans/2026-08-06-skill-authoring-standard/acceptance-inputs/skill-input-repair-20260820/execution-plans/2026-08-06-skill-authoring-standard/command-registry.v1.json",
+      "sha256": "cce2de3ab1e83f49874acd65c66ec1ff325cd01a1ef0e67549e3d2002f4fbb31",
+      "source_role": "command-registry"
+    },
+    {
+      "path": "execution-plans/2026-08-06-skill-authoring-standard/acceptance-inputs/skill-input-repair-20260820/execution-plans/2026-08-06-skill-authoring-standard/implementation-contract.v1.json",
+      "sha256": "21d6cbe335535622bd25aaae4bc3fb1d1b4a351bb2cf5f97be35604787445be2",
+      "source_role": "implementation-contract"
+    },
+    {
+      "path": "execution-plans/2026-08-06-skill-authoring-standard/acceptance-inputs/skill-input-repair-20260820/execution-plans/2026-08-06-skill-authoring-standard/requirements.v1.json",
+      "sha256": "03da64996fb7ea19f5608b6930bc271a8ee76ab6e852e0e5d1236c3812033777",
+      "source_role": "requirements-ledger"
+    },
+    {
+      "path": "execution-plans/2026-08-06-skill-authoring-standard/command-registry.v1.json",
+      "sha256": "5089caa4d7b195333f4439e31f227a83fbe6b69d8873a8cb10dd0b2362683514",
+      "source_role": "command-registry"
+    },
+    {
+      "path": "execution-plans/2026-08-06-skill-authoring-standard/implementation-contract.v1.json",
+      "sha256": "83e8eb8bf6ee912c79ae7c2370f6fb63ef0ba765f4aa48ba7a24a15e346b1675",
+      "source_role": "implementation-contract"
+    },
+    {
+      "path": "execution-plans/2026-08-06-skill-authoring-standard/plan-state.v1.json",
+      "sha256": "5e29eef3204ce01963c3412846b6a3f07eb995106e7eefc49af9b66a7ebb93e2",
+      "source_role": "plan-state"
+    },
+    {
+      "path": "execution-plans/2026-08-06-skill-authoring-standard/requirements.v1.json",
+      "sha256": "be7769f95771a2dcf50dcc18d9fbfe23e20a2aebb16ad151fcd5ee374ce49150",
+      "source_role": "requirements-ledger"
+    },
+    {
+      "path": "execution-plans/2026-08-07-bootstrap-review-operability-hardening/00-index.md",
+      "sha256": "e69b21d5776c2a8bfdaa3a9328764cf60aed84bdcc941028ee132883e339453b",
+      "source_role": "plan-index"
+    },
+    {
+      "path": "execution-plans/2026-08-07-bootstrap-review-operability-hardening/command-registry.v1.json",
+      "sha256": "a2ba864deba2a9b9490c7d6841b5503848aa76f44c3b6a112ace95e6c696c170",
+      "source_role": "command-registry"
+    },
+    {
+      "path": "execution-plans/2026-08-07-bootstrap-review-operability-hardening/implementation-contract.v1.json",
+      "sha256": "ffff0656aa608b0ce7a276f07b76b4c9aee2619e35153c1b6b6f560d77ed7459",
+      "source_role": "implementation-contract"
+    },
+    {
+      "path": "execution-plans/2026-08-07-bootstrap-review-operability-hardening/plan-state.v1.json",
+      "sha256": "9f04e4fe7acaf5110b16aa5e980374d2c5a648b923d9938a6d761e2758553b61",
+      "source_role": "plan-state"
+    },
+    {
+      "path": "execution-plans/2026-08-07-bootstrap-review-operability-hardening/requirements.v1.json",
+      "sha256": "86b120a23da4eea873ee67bc48d217fa4d3abf12423ef1c3a8c09c128361f385",
+      "source_role": "requirements-ledger"
+    },
+    {
+      "path": "execution-plans/2026-08-13-vdd-conformance-exact-cover/00-index.md",
+      "sha256": "d4b7c042cf51315fdccc1d08c142b24ad4a3d175cc08ec632f9db3a6c7be20fe",
+      "source_role": "plan-index"
+    },
+    {
+      "path": "execution-plans/2026-08-13-vdd-conformance-exact-cover/command-registry.v1.json",
+      "sha256": "9b90e012bc8aff54c96294a0f93997909ae1a359037bdc7f2610685d1b4c2685",
+      "source_role": "command-registry"
+    },
+    {
+      "path": "execution-plans/2026-08-13-vdd-conformance-exact-cover/implementation-contract.v1.json",
+      "sha256": "6ea21487f24268b9edd960f68bc1f7cee4581cadf1b9b5d875a4287b3a66d2ea",
+      "source_role": "implementation-contract"
+    },
+    {
+      "path": "execution-plans/2026-08-13-vdd-conformance-exact-cover/plan-state.v1.json",
+      "sha256": "81b49a2c99490033b1118809c3f226c4b0bfbc5575f2c61d03aabb2310e26dc7",
+      "source_role": "plan-state"
+    },
+    {
+      "path": "execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/00-index.md",
+      "sha256": "ccd50c498ff160c29372c476ae2bcc632f3df04e6522391cc5d227b5b720eb51",
+      "source_role": "plan-index"
+    },
+    {
+      "path": "execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/command-registry.v1.json",
+      "sha256": "3fd8ebc5fe67038f2349bc2851247da343c81c77d041d488f3fd0c20515656ce",
+      "source_role": "command-registry"
+    },
+    {
+      "path": "execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/implementation-contract.v1.json",
+      "sha256": "45a2a3116d5458e1de69f1496b900aa88fcffdf7e5ff142d681ef57c1970bf6f",
+      "source_role": "implementation-contract"
+    },
+    {
+      "path": "execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/in/freshness-r16/s/execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/00-index.md",
+      "sha256": "ccd50c498ff160c29372c476ae2bcc632f3df04e6522391cc5d227b5b720eb51",
+      "source_role": "plan-index"
+    },
+    {
+      "path": "execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/in/freshness-r16/s/execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/command-registry.v1.json",
+      "sha256": "76bc0f302923bf157d7f2ab91b3ae72b4b512a0f70d134b14b0e6ebcb7885574",
+      "source_role": "command-registry"
+    },
+    {
+      "path": "execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/in/freshness-r16/s/execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/implementation-contract.v1.json",
+      "sha256": "67a47d805c2e69912d0feb6c860b7c51a7eb96baf240f0c40481680b97a6db7f",
+      "source_role": "implementation-contract"
+    },
+    {
+      "path": "execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/in/freshness-r18/s/execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/00-index.md",
+      "sha256": "ccd50c498ff160c29372c476ae2bcc632f3df04e6522391cc5d227b5b720eb51",
+      "source_role": "plan-index"
+    },
+    {
+      "path": "execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/in/freshness-r18/s/execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/command-registry.v1.json",
+      "sha256": "76bc0f302923bf157d7f2ab91b3ae72b4b512a0f70d134b14b0e6ebcb7885574",
+      "source_role": "command-registry"
+    },
+    {
+      "path": "execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/in/freshness-r18/s/execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/implementation-contract.v1.json",
+      "sha256": "67a47d805c2e69912d0feb6c860b7c51a7eb96baf240f0c40481680b97a6db7f",
+      "source_role": "implementation-contract"
+    },
+    {
+      "path": "execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/plan-state.v1.json",
+      "sha256": "b1994ebbb798fd51e1271797e6607fde949f698cf3de935ba5dd988fa8af0b41",
+      "source_role": "plan-state"
+    },
+    {
+      "path": "execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/s/execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/00-index.md",
+      "sha256": "ccd50c498ff160c29372c476ae2bcc632f3df04e6522391cc5d227b5b720eb51",
+      "source_role": "plan-index"
+    },
+    {
+      "path": "execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/s/execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/command-registry.v1.json",
+      "sha256": "76bc0f302923bf157d7f2ab91b3ae72b4b512a0f70d134b14b0e6ebcb7885574",
+      "source_role": "command-registry"
+    },
+    {
+      "path": "execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/s/execution-plans/2026-08-15-acceptance-review-bootstrap-efficiency/implementation-contract.v1.json",
+      "sha256": "67a47d805c2e69912d0feb6c860b7c51a7eb96baf240f0c40481680b97a6db7f",
+      "source_role": "implementation-contract"
+    },
+    {
+      "path": "execution-plans/2026-08-17-acceptance-coordinator-efficiency/00-index.md",
+      "sha256": "80caf7f36f247b268cdb284f7a82139e5154dcb041f53605c139f612991d2749",
+      "source_role": "plan-index"
+    },
+    {
+      "path": "execution-plans/2026-08-17-acceptance-coordinator-efficiency/command-registry.v1.json",
+      "sha256": "2590533d10ab70a922d596e8080e385781bf602c6221d8d5cfdf75c21945de47",
+      "source_role": "command-registry"
+    },
+    {
+      "path": "execution-plans/2026-08-17-acceptance-coordinator-efficiency/implementation-contract.v1.json",
+      "sha256": "357020157539a216995a18b5802aa2d7699774e31d924f07ff83a18d8ef9021b",
+      "source_role": "implementation-contract"
+    },
+    {
+      "path": "execution-plans/2026-08-17-acceptance-coordinator-efficiency/plan-state.v1.json",
+      "sha256": "c996e86af9425bc936fb2a3e91125cce1fd9203d8c44f6e515ed14acf9e532a9",
+      "source_role": "plan-state"
+    },
+    {
+      "path": "execution-plans/2026-08-17-quick-dev-tdd-stage-recovery/00-index.md",
+      "sha256": "91a182444b736e0684d01b84730b6d79ee02c4788c4b5f5bab769c65d716f8f1",
+      "source_role": "plan-index"
+    },
+    {
+      "path": "execution-plans/2026-08-17-quick-dev-tdd-stage-recovery/command-registry.v1.json",
+      "sha256": "a2c8212fe518967e73ca09df69bc259179dcbe1549a22f6db80ad41d06d36bbc",
+      "source_role": "command-registry"
+    },
+    {
+      "path": "execution-plans/2026-08-17-quick-dev-tdd-stage-recovery/implementation-contract.v1.json",
+      "sha256": "0962f50ac29d53baa542f58f7b7dc14ec8186094af61a0a4d68b07a40d1b9923",
+      "source_role": "implementation-contract"
+    },
+    {
+      "path": "execution-plans/2026-08-17-quick-dev-tdd-stage-recovery/plan-state.v1.json",
+      "sha256": "05a0c1181b21f05077c7a46d72830358b1a0c335452e84468f1266eee82e1ba2",
+      "source_role": "plan-state"
+    },
+    {
+      "path": "execution-plans/2026-08-18-toolchain-workflow-repair/00-index.md",
+      "sha256": "36c0a8bc3c7540e2015743855901844bcee7fc43ebc7e0d008862c4fb63acec0",
+      "source_role": "plan-index"
+    },
+    {
+      "path": "execution-plans/2026-08-18-toolchain-workflow-repair/command-registry.v1.json",
+      "sha256": "d17ff02fc892846b28da43f4a750a7f3f0d95256ad13d796c1d43fb8b141f517",
+      "source_role": "command-registry"
+    },
+    {
+      "path": "execution-plans/2026-08-18-toolchain-workflow-repair/implementation-contract.v1.json",
+      "sha256": "1e8c96c289f9d4737a7dfe1bc71c47654aac39d313b36ad63b7523179f184036",
+      "source_role": "implementation-contract"
+    },
+    {
+      "path": "execution-plans/2026-08-18-toolchain-workflow-repair/plan-state.v1.json",
+      "sha256": "b50a9a123234b9c411497adbccac61b01534fbefd1163e3453a797588ec86ba4",
+      "source_role": "plan-state"
+    },
+    {
+      "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-10/execution-plans/2026-08-18-toolchain-workflow-repair/00-index.md",
+      "sha256": "aad27ede87e033a11bd60604d54abe0070b8ff434294bdaa5be8ad58a196d439",
+      "source_role": "plan-index"
+    },
+    {
+      "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-10/execution-plans/2026-08-18-toolchain-workflow-repair/command-registry.v1.json",
+      "sha256": "d17ff02fc892846b28da43f4a750a7f3f0d95256ad13d796c1d43fb8b141f517",
+      "source_role": "command-registry"
+    },
+    {
+      "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-10/execution-plans/2026-08-18-toolchain-workflow-repair/implementation-contract.v1.json",
+      "sha256": "e2e09ffc9f15261451f213bf5e917d87a7a83d0c8a5658ea57caf64d4ce3fa76",
+      "source_role": "implementation-contract"
+    },
+    {
+      "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-11/execution-plans/2026-08-18-toolchain-workflow-repair/00-index.md",
+      "sha256": "aad27ede87e033a11bd60604d54abe0070b8ff434294bdaa5be8ad58a196d439",
+      "source_role": "plan-index"
+    },
+    {
+      "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-11/execution-plans/2026-08-18-toolchain-workflow-repair/command-registry.v1.json",
+      "sha256": "d17ff02fc892846b28da43f4a750a7f3f0d95256ad13d796c1d43fb8b141f517",
+      "source_role": "command-registry"
+    },
+    {
+      "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-11/execution-plans/2026-08-18-toolchain-workflow-repair/implementation-contract.v1.json",
+      "sha256": "e2e09ffc9f15261451f213bf5e917d87a7a83d0c8a5658ea57caf64d4ce3fa76",
+      "source_role": "implementation-contract"
+    },
+    {
+      "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-12/execution-plans/2026-08-18-toolchain-workflow-repair/00-index.md",
+      "sha256": "aad27ede87e033a11bd60604d54abe0070b8ff434294bdaa5be8ad58a196d439",
+      "source_role": "plan-index"
+    },
+    {
+      "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-12/execution-plans/2026-08-18-toolchain-workflow-repair/command-registry.v1.json",
+      "sha256": "d17ff02fc892846b28da43f4a750a7f3f0d95256ad13d796c1d43fb8b141f517",
+      "source_role": "command-registry"
+    },
+    {
+      "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-12/execution-plans/2026-08-18-toolchain-workflow-repair/implementation-contract.v1.json",
+      "sha256": "e2e09ffc9f15261451f213bf5e917d87a7a83d0c8a5658ea57caf64d4ce3fa76",
+      "source_role": "implementation-contract"
+    },
+    {
+      "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-13/execution-plans/2026-08-18-toolchain-workflow-repair/00-index.md",
+      "sha256": "aad27ede87e033a11bd60604d54abe0070b8ff434294bdaa5be8ad58a196d439",
+      "source_role": "plan-index"
+    },
+    {
+      "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-13/execution-plans/2026-08-18-toolchain-workflow-repair/command-registry.v1.json",
+      "sha256": "d17ff02fc892846b28da43f4a750a7f3f0d95256ad13d796c1d43fb8b141f517",
+      "source_role": "command-registry"
+    },
+    {
+      "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-13/execution-plans/2026-08-18-toolchain-workflow-repair/implementation-contract.v1.json",
+      "sha256": "e2e09ffc9f15261451f213bf5e917d87a7a83d0c8a5658ea57caf64d4ce3fa76",
+      "source_role": "implementation-contract"
+    },
+    {
+      "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-14/execution-plans/2026-08-18-toolchain-workflow-repair/00-index.md",
+      "sha256": "aad27ede87e033a11bd60604d54abe0070b8ff434294bdaa5be8ad58a196d439",
+      "source_role": "plan-index"
+    },
+    {
+      "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-14/execution-plans/2026-08-18-toolchain-workflow-repair/command-registry.v1.json",
+      "sha256": "d17ff02fc892846b28da43f4a750a7f3f0d95256ad13d796c1d43fb8b141f517",
+      "source_role": "command-registry"
+    },
+    {
+      "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-14/execution-plans/2026-08-18-toolchain-workflow-repair/implementation-contract.v1.json",
+      "sha256": "e2e09ffc9f15261451f213bf5e917d87a7a83d0c8a5658ea57caf64d4ce3fa76",
+      "source_role": "implementation-contract"
+    },
+    {
+      "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-15/execution-plans/2026-08-18-toolchain-workflow-repair/00-index.md",
+      "sha256": "aad27ede87e033a11bd60604d54abe0070b8ff434294bdaa5be8ad58a196d439",
+      "source_role": "plan-index"
+    },
+    {
+      "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-15/execution-plans/2026-08-18-toolchain-workflow-repair/command-registry.v1.json",
+      "sha256": "8de57f97a906ef5e02518a76ab399160212eab6637ba1aad972f17a76fdf6fd0",
+      "source_role": "command-registry"
+    },
+    {
+      "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-15/execution-plans/2026-08-18-toolchain-workflow-repair/implementation-contract.v1.json",
+      "sha256": "67b53b79f00242e3bd095a2c87fd934197325fef994d67d0fe8eaba6325cfdfa",
+      "source_role": "implementation-contract"
+    },
+    {
+      "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-16/execution-plans/2026-08-18-toolchain-workflow-repair/00-index.md",
+      "sha256": "aad27ede87e033a11bd60604d54abe0070b8ff434294bdaa5be8ad58a196d439",
+      "source_role": "plan-index"
+    },
+    {
+      "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-16/execution-plans/2026-08-18-toolchain-workflow-repair/command-registry.v1.json",
+      "sha256": "8de57f97a906ef5e02518a76ab399160212eab6637ba1aad972f17a76fdf6fd0",
+      "source_role": "command-registry"
+    },
+    {
+      "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-16/execution-plans/2026-08-18-toolchain-workflow-repair/implementation-contract.v1.json",
+      "sha256": "f2ba1b794c14606b1a4fb98ee58e22ef74c1b3142f528c79fd02b7273087a249",
+      "source_role": "implementation-contract"
+    },
+    {
+      "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-17/execution-plans/2026-08-18-toolchain-workflow-repair/00-index.md",
+      "sha256": "aad27ede87e033a11bd60604d54abe0070b8ff434294bdaa5be8ad58a196d439",
+      "source_role": "plan-index"
+    },
+    {
+      "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-17/execution-plans/2026-08-18-toolchain-workflow-repair/command-registry.v1.json",
+      "sha256": "8de57f97a906ef5e02518a76ab399160212eab6637ba1aad972f17a76fdf6fd0",
+      "source_role": "command-registry"
+    },
+    {
+      "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-17/execution-plans/2026-08-18-toolchain-workflow-repair/implementation-contract.v1.json",
+      "sha256": "9735c218af0e11c96d8fb662d6eb72754615b437b9055b0f7762e08a4f64d2bb",
+      "source_role": "implementation-contract"
+    },
+    {
+      "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-18/execution-plans/2026-08-18-toolchain-workflow-repair/00-index.md",
+      "sha256": "aad27ede87e033a11bd60604d54abe0070b8ff434294bdaa5be8ad58a196d439",
+      "source_role": "plan-index"
+    },
+    {
+      "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-18/execution-plans/2026-08-18-toolchain-workflow-repair/command-registry.v1.json",
+      "sha256": "8de57f97a906ef5e02518a76ab399160212eab6637ba1aad972f17a76fdf6fd0",
+      "source_role": "command-registry"
+    },
+    {
+      "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-18/execution-plans/2026-08-18-toolchain-workflow-repair/implementation-contract.v1.json",
+      "sha256": "5745d62e6c0dfca067ea9d45c25f9360789bed47faae5d03ba0a91ac0a25009b",
+      "source_role": "implementation-contract"
+    },
+    {
+      "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-2/execution-plans/2026-08-18-toolchain-workflow-repair/00-index.md",
+      "sha256": "aad27ede87e033a11bd60604d54abe0070b8ff434294bdaa5be8ad58a196d439",
+      "source_role": "plan-index"
+    },
+    {
+      "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-2/execution-plans/2026-08-18-toolchain-workflow-repair/command-registry.v1.json",
+      "sha256": "d17ff02fc892846b28da43f4a750a7f3f0d95256ad13d796c1d43fb8b141f517",
+      "source_role": "command-registry"
+    },
+    {
+      "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-2/execution-plans/2026-08-18-toolchain-workflow-repair/implementation-contract.v1.json",
+      "sha256": "e2e09ffc9f15261451f213bf5e917d87a7a83d0c8a5658ea57caf64d4ce3fa76",
+      "source_role": "implementation-contract"
+    },
+    {
+      "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-7/execution-plans/2026-08-18-toolchain-workflow-repair/00-index.md",
+      "sha256": "aad27ede87e033a11bd60604d54abe0070b8ff434294bdaa5be8ad58a196d439",
+      "source_role": "plan-index"
+    },
+    {
+      "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-7/execution-plans/2026-08-18-toolchain-workflow-repair/command-registry.v1.json",
+      "sha256": "d17ff02fc892846b28da43f4a750a7f3f0d95256ad13d796c1d43fb8b141f517",
+      "source_role": "command-registry"
+    },
+    {
+      "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-7/execution-plans/2026-08-18-toolchain-workflow-repair/implementation-contract.v1.json",
+      "sha256": "e2e09ffc9f15261451f213bf5e917d87a7a83d0c8a5658ea57caf64d4ce3fa76",
+      "source_role": "implementation-contract"
+    },
+    {
+      "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-8/execution-plans/2026-08-18-toolchain-workflow-repair/00-index.md",
+      "sha256": "aad27ede87e033a11bd60604d54abe0070b8ff434294bdaa5be8ad58a196d439",
+      "source_role": "plan-index"
+    },
+    {
+      "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-8/execution-plans/2026-08-18-toolchain-workflow-repair/command-registry.v1.json",
+      "sha256": "d17ff02fc892846b28da43f4a750a7f3f0d95256ad13d796c1d43fb8b141f517",
+      "source_role": "command-registry"
+    },
+    {
+      "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-8/execution-plans/2026-08-18-toolchain-workflow-repair/implementation-contract.v1.json",
+      "sha256": "e2e09ffc9f15261451f213bf5e917d87a7a83d0c8a5658ea57caf64d4ce3fa76",
+      "source_role": "implementation-contract"
+    },
+    {
+      "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-9/execution-plans/2026-08-18-toolchain-workflow-repair/00-index.md",
+      "sha256": "aad27ede87e033a11bd60604d54abe0070b8ff434294bdaa5be8ad58a196d439",
+      "source_role": "plan-index"
+    },
+    {
+      "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-9/execution-plans/2026-08-18-toolchain-workflow-repair/command-registry.v1.json",
+      "sha256": "d17ff02fc892846b28da43f4a750a7f3f0d95256ad13d796c1d43fb8b141f517",
+      "source_role": "command-registry"
+    },
+    {
+      "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart-9/execution-plans/2026-08-18-toolchain-workflow-repair/implementation-contract.v1.json",
+      "sha256": "e2e09ffc9f15261451f213bf5e917d87a7a83d0c8a5658ea57caf64d4ce3fa76",
+      "source_role": "implementation-contract"
+    },
+    {
+      "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart/execution-plans/2026-08-18-toolchain-workflow-repair/00-index.md",
+      "sha256": "aad27ede87e033a11bd60604d54abe0070b8ff434294bdaa5be8ad58a196d439",
+      "source_role": "plan-index"
+    },
+    {
+      "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart/execution-plans/2026-08-18-toolchain-workflow-repair/command-registry.v1.json",
+      "sha256": "d17ff02fc892846b28da43f4a750a7f3f0d95256ad13d796c1d43fb8b141f517",
+      "source_role": "command-registry"
+    },
+    {
+      "path": "execution-plans/2026-08-18-toolchain-workflow-repair/skill-input/prestart/execution-plans/2026-08-18-toolchain-workflow-repair/implementation-contract.v1.json",
+      "sha256": "e2e09ffc9f15261451f213bf5e917d87a7a83d0c8a5658ea57caf64d4ce3fa76",
+      "source_role": "implementation-contract"
+    },
+    {
+      "path": "execution-plans/2026-08-24-phase-b-c-identity-isolation-workspace-recovery/00-index.md",
+      "sha256": "e906f59ff01057ef3b0c2d05aa9c23fcf6aee8e4efdecc34cdd57e7213233909",
+      "source_role": "plan-index"
+    },
+    {
+      "path": "execution-plans/2026-08-24-phase-b-c-identity-isolation-workspace-recovery/command-registry.v1.json",
+      "sha256": "128483970264ff036e9f54930b896ae323c3aae9a06589119661444cc0cf6401",
+      "source_role": "command-registry"
+    },
+    {
+      "path": "execution-plans/2026-08-24-phase-b-c-identity-isolation-workspace-recovery/implementation-contract.v1.json",
+      "sha256": "2f221069918456b03a289d0d60d4ec00b950adaa9b8c274ea6b1c33c68134ea2",
+      "source_role": "implementation-contract"
+    },
+    {
+      "path": "execution-plans/2026-08-24-phase-b-c-identity-isolation-workspace-recovery/plan-state.v1.json",
+      "sha256": "4bca2f6308642ddf845c622b53036d5ae9ffac7ffab431667813235c034449df",
+      "source_role": "plan-state"
+    },
+    {
+      "path": "execution-plans/2026-08-24-phase-b-c-identity-isolation-workspace-recovery/requirements.v1.json",
+      "sha256": "8e48675f540008407874a6f4853d5832b5ec348364375e7b51d11ffef2408074",
+      "source_role": "requirements-ledger"
+    },
+    {
+      "path": "execution-plans/2026-08-25-vdd-quick-dev-semantic-oracle-recovery/00-index.md",
+      "sha256": "9af934f22bf98b3525032deff19b0a56026e84af9276b584aad27326031ed70e",
+      "source_role": "plan-index"
+    },
+    {
+      "path": "execution-plans/2026-08-25-vdd-quick-dev-semantic-oracle-recovery/command-registry.v1.json",
+      "sha256": "bd5d8b32cad999fb652565449c656723d502596febc7b84483cf2f6fd936b1c9",
+      "source_role": "command-registry"
+    },
+    {
+      "path": "execution-plans/2026-08-25-vdd-quick-dev-semantic-oracle-recovery/implementation-contract.v1.json",
+      "sha256": "d03c8b99d94f104744eecdfaa752bee9da8533315e66896a25d028156c46c24f",
+      "source_role": "implementation-contract"
+    },
+    {
+      "path": "execution-plans/2026-08-25-vdd-quick-dev-semantic-oracle-recovery/plan-state.v1.json",
+      "sha256": "d61cbcf7428b90134523378fc88715e6839bb22104c29c07a80ef5a01c591ef1",
+      "source_role": "plan-state"
+    },
+    {
+      "path": "execution-plans/2026-10-24-vdd-knowledge-query-scoped-v3-r3/acceptances.v1.json",
+      "sha256": "892a41b2d8a21749cd28696cfa1cad81209e64115e314e6988b772d94c9f3dc3",
+      "source_role": "acceptances"
+    },
+    {
+      "path": "execution-plans/2026-10-24-vdd-knowledge-query-scoped-v3-r3/compiler-state.v1.json",
+      "sha256": "2073190cbe9a21eea68d17f1b49c6b2312c8e7595b2b0cff54cfbc12725756b0",
+      "source_role": "integrity-only"
+    },
+    {
+      "path": "execution-plans/2026-10-24-vdd-knowledge-query-scoped-v3-r3/failure-intents.v1.json",
+      "sha256": "33e49613855954517c169bc0c45560a3044c12048b9286c5433661859ce28df4",
+      "source_role": "failure-intents"
+    },
+    {
+      "path": "execution-plans/2026-10-24-vdd-knowledge-query-scoped-v3-r3/obligations.v1.json",
+      "sha256": "790065c97f7c16370e8919c399d14b15d08d34598ef44f305c3f4f5a0b5c1742",
+      "source_role": "plan-obligations"
+    },
+    {
+      "path": "execution-plans/2026-10-24-vdd-knowledge-query-scoped-v3-r3/semantic-plan-bundle.v1.json",
+      "sha256": "7aa75d0cfda1125fa9c6dab354032a4fe12f19085a56254256df20b46c5216a7",
+      "source_role": "integrity-only"
+    },
+    {
+      "path": "execution-plans/2026-10-25-vdd-knowledge-query-caller-runtime-role/acceptances.v1.json",
+      "sha256": "529a8df3a5ad7557d8eb4f2d31d42ef2bde2b7995cab51499b83bc5cdc8ace80",
+      "source_role": "acceptances"
+    },
+    {
+      "path": "execution-plans/2026-10-25-vdd-knowledge-query-caller-runtime-role/compiler-state.v1.json",
+      "sha256": "c9b935c967a6ca701b07d236efb2ee719656298b62caf520d394ac36f07bf8fa",
+      "source_role": "integrity-only"
+    },
+    {
+      "path": "execution-plans/2026-10-25-vdd-knowledge-query-caller-runtime-role/failure-intents.v1.json",
+      "sha256": "fafaeed709b250846c0f972aef14b9a000714c87acfb91415c55096d33799768",
+      "source_role": "failure-intents"
+    },
+    {
+      "path": "execution-plans/2026-10-25-vdd-knowledge-query-caller-runtime-role/obligations.v1.json",
+      "sha256": "790065c97f7c16370e8919c399d14b15d08d34598ef44f305c3f4f5a0b5c1742",
+      "source_role": "plan-obligations"
+    },
+    {
+      "path": "execution-plans/2026-10-25-vdd-knowledge-query-caller-runtime-role/semantic-plan-bundle.v1.json",
+      "sha256": "7b4c69ff7e4a64bafbc3a8d6dd0ed4c83c1ab3c21935bd1f9d3e581f5e583276",
+      "source_role": "integrity-only"
+    },
+    {
+      "path": "execution-plans/2026-10-25-vdd-knowledge-query-planned-tests-repair-final/acceptances.v1.json",
+      "sha256": "892a41b2d8a21749cd28696cfa1cad81209e64115e314e6988b772d94c9f3dc3",
+      "source_role": "acceptances"
+    },
+    {
+      "path": "execution-plans/2026-10-25-vdd-knowledge-query-planned-tests-repair-final/compiler-state.v1.json",
+      "sha256": "6eda0d2580f153726dba556ac6e8eda1486a0a963934eb194ee7c19c67e0b867",
+      "source_role": "integrity-only"
+    },
+    {
+      "path": "execution-plans/2026-10-25-vdd-knowledge-query-planned-tests-repair-final/failure-intents.v1.json",
+      "sha256": "33e49613855954517c169bc0c45560a3044c12048b9286c5433661859ce28df4",
+      "source_role": "failure-intents"
+    },
+    {
+      "path": "execution-plans/2026-10-25-vdd-knowledge-query-planned-tests-repair-final/obligations.v1.json",
+      "sha256": "790065c97f7c16370e8919c399d14b15d08d34598ef44f305c3f4f5a0b5c1742",
+      "source_role": "plan-obligations"
+    },
+    {
+      "path": "execution-plans/2026-10-25-vdd-knowledge-query-planned-tests-repair-final/semantic-plan-bundle.v1.json",
+      "sha256": "955bca2628a236468cb12b236d2d51f26a62944f18fbdb3d7f8c7716a3ce8b5c",
+      "source_role": "integrity-only"
+    },
+    {
+      "path": "execution-plans/2026-10-26-toolchain-light-optimizations-final/acceptances.v1.json",
+      "sha256": "821d283e4c45705d325d8da52ca30ec570fd8281f324ca8c432465372eb6ad07",
+      "source_role": "acceptances"
+    },
+    {
+      "path": "execution-plans/2026-10-26-toolchain-light-optimizations-final/compiler-state.v1.json",
+      "sha256": "0b1d46dd49e5cede2deb7f1f7ef81c20c37284e1b7401f8f9543965bf795845c",
+      "source_role": "integrity-only"
+    },
+    {
+      "path": "execution-plans/2026-10-26-toolchain-light-optimizations-final/failure-intents.v1.json",
+      "sha256": "2de52c83c210023e1c14390fa656bd71af7f633553a03b3ea11cc53e44ef37cd",
+      "source_role": "failure-intents"
+    },
+    {
+      "path": "execution-plans/2026-10-26-toolchain-light-optimizations-final/obligations.v1.json",
+      "sha256": "b0bbfd03c89b451bc78ea159ab3cab082edc9f0e65a0952d99f10d57c1625c03",
+      "source_role": "plan-obligations"
+    },
+    {
+      "path": "execution-plans/2026-10-26-toolchain-light-optimizations-final/semantic-plan-bundle.v1.json",
+      "sha256": "5bd88c668a9b459b1e8ec670a49c57104a053381744f76f8155cba9308b17d50",
+      "source_role": "integrity-only"
+    },
+    {
+      "path": "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/acceptances.v1.json",
+      "sha256": "424159570eeb51f852419679754b719bdb95b46322358abd407ff66c210cddc2",
+      "source_role": "acceptances"
+    },
+    {
+      "path": "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/compiler-state.v1.json",
+      "sha256": "740ffcc6a82d19a61357315bc2f0234ae7411b581304eefb43f8b12953631288",
+      "source_role": "integrity-only"
+    },
+    {
+      "path": "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/failure-intents.v1.json",
+      "sha256": "5c34497b08939d28b532deb7236694b31c08c34d5fc661ed7ec1ba2377453516",
+      "source_role": "failure-intents"
+    },
+    {
+      "path": "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/obligations.v1.json",
+      "sha256": "9f1f62185f09de65d4a0591024aea6a1f8ffd74d4be0f521430739fc4c152aea",
+      "source_role": "plan-obligations"
+    },
+    {
+      "path": "execution-plans/2026-10-26-toolchain-light-optimizations-q2-boundary/semantic-plan-bundle.v1.json",
+      "sha256": "e9ca66fc079a6660fc5b777f580bb744cc92758e262fa135469330e585c9708e",
+      "source_role": "integrity-only"
+    },
+    {
+      "path": "execution-plans/2026-10-26-toolchain-light-optimizations-ready/acceptances.v1.json",
+      "sha256": "821d283e4c45705d325d8da52ca30ec570fd8281f324ca8c432465372eb6ad07",
+      "source_role": "acceptances"
+    },
+    {
+      "path": "execution-plans/2026-10-26-toolchain-light-optimizations-ready/compiler-state.v1.json",
+      "sha256": "7c55ff450420d6cbe8a2e32bff7f49bdfc1f1ef5e1f8dccc770f32f5b4d5bc3c",
+      "source_role": "integrity-only"
+    },
+    {
+      "path": "execution-plans/2026-10-26-toolchain-light-optimizations-ready/failure-intents.v1.json",
+      "sha256": "2de52c83c210023e1c14390fa656bd71af7f633553a03b3ea11cc53e44ef37cd",
+      "source_role": "failure-intents"
+    },
+    {
+      "path": "execution-plans/2026-10-26-toolchain-light-optimizations-ready/obligations.v1.json",
+      "sha256": "b0bbfd03c89b451bc78ea159ab3cab082edc9f0e65a0952d99f10d57c1625c03",
+      "source_role": "plan-obligations"
+    },
+    {
+      "path": "execution-plans/2026-10-26-toolchain-light-optimizations-ready/semantic-plan-bundle.v1.json",
+      "sha256": "caa9210a02739c8eb4f63b434d62e6f97a82944e6aa3f53b388378d2fedf8e6e",
+      "source_role": "integrity-only"
+    },
+    {
+      "path": "execution-plans/2026-10-26-toolchain-light-optimizations-successor-v2/acceptances.v1.json",
+      "sha256": "821d283e4c45705d325d8da52ca30ec570fd8281f324ca8c432465372eb6ad07",
+      "source_role": "acceptances"
+    },
+    {
+      "path": "execution-plans/2026-10-26-toolchain-light-optimizations-successor-v2/compiler-state.v1.json",
+      "sha256": "68a84ba9d9e478cf55208f7f8ea7f7593bfcb702e4c4cfdad80b13c45e4334bc",
+      "source_role": "integrity-only"
+    },
+    {
+      "path": "execution-plans/2026-10-26-toolchain-light-optimizations-successor-v2/failure-intents.v1.json",
+      "sha256": "2de52c83c210023e1c14390fa656bd71af7f633553a03b3ea11cc53e44ef37cd",
+      "source_role": "failure-intents"
+    },
+    {
+      "path": "execution-plans/2026-10-26-toolchain-light-optimizations-successor-v2/obligations.v1.json",
+      "sha256": "b0bbfd03c89b451bc78ea159ab3cab082edc9f0e65a0952d99f10d57c1625c03",
+      "source_role": "plan-obligations"
+    },
+    {
+      "path": "execution-plans/2026-10-26-toolchain-light-optimizations-successor-v2/semantic-plan-bundle.v1.json",
+      "sha256": "1db3c2fd02ee3c4c5d330f492bb8a7a3b4ae005e6a89ad6122c23de4c37d93fb",
+      "source_role": "integrity-only"
+    },
+    {
+      "path": "execution-plans/2026-10-26-toolchain-light-optimizations/acceptances.v1.json",
+      "sha256": "3cd9c6e9e29713b01011f83a5b48922e0eb4589ec635b74714db8b2e350bfd01",
+      "source_role": "acceptances"
+    },
+    {
+      "path": "execution-plans/2026-10-26-toolchain-light-optimizations/compiler-state.v1.json",
+      "sha256": "8a1bd917629eaa07b1c6972f856467ddc0414d9010ebfe0463de8af5d0e7bbb4",
+      "source_role": "integrity-only"
+    },
+    {
+      "path": "execution-plans/2026-10-26-toolchain-light-optimizations/failure-intents.v1.json",
+      "sha256": "0c09a10035775ab6559ed35f576af787e99fa5a1e84edfd098b8fc7dba810a3f",
+      "source_role": "failure-intents"
+    },
+    {
+      "path": "execution-plans/2026-10-26-toolchain-light-optimizations/obligations.v1.json",
+      "sha256": "c5d7a9a246d41f1e3a6eaf13504c131d286cdc40858ad93a6a217decde488df8",
+      "source_role": "plan-obligations"
+    },
+    {
+      "path": "execution-plans/2026-10-26-toolchain-light-optimizations/semantic-plan-bundle.v1.json",
+      "sha256": "1a67dd24cb6834d7319907a54cbca0c8e6c1e599353884f081a1a81361640ac5",
+      "source_role": "integrity-only"
+    },
+    {
+      "path": "execution-plans/2026-10-26-vdd-knowledge-query-p1-role-repair/acceptances.v1.json",
+      "sha256": "2a30e7e27a3e2edf2fcd67e6d6bda611df53678c09719dae5e047d18e9ed94e0",
+      "source_role": "acceptances"
+    },
+    {
+      "path": "execution-plans/2026-10-26-vdd-knowledge-query-p1-role-repair/compiler-state.v1.json",
+      "sha256": "a5f8f9aa7c5d4ab25021e583bd2496a406bdb7ec588274c44477802acaa16799",
+      "source_role": "integrity-only"
+    },
+    {
+      "path": "execution-plans/2026-10-26-vdd-knowledge-query-p1-role-repair/failure-intents.v1.json",
+      "sha256": "70d8d79a48973c5783b6d504246d9def78ff126add331f62e2bccac1ceb84150",
+      "source_role": "failure-intents"
+    },
+    {
+      "path": "execution-plans/2026-10-26-vdd-knowledge-query-p1-role-repair/obligations.v1.json",
+      "sha256": "790065c97f7c16370e8919c399d14b15d08d34598ef44f305c3f4f5a0b5c1742",
+      "source_role": "plan-obligations"
+    },
+    {
+      "path": "execution-plans/2026-10-26-vdd-knowledge-query-p1-role-repair/semantic-plan-bundle.v1.json",
+      "sha256": "33140e79b1ad0902363289c183ce7816e998b86675e83054176abfc37cb3b761",
+      "source_role": "integrity-only"
+    },
+    {
+      "path": "execution-plans/2026-10-26-vdd-knowledge-query-p1-static-bindings/acceptances.v1.json",
+      "sha256": "2a30e7e27a3e2edf2fcd67e6d6bda611df53678c09719dae5e047d18e9ed94e0",
+      "source_role": "acceptances"
+    },
+    {
+      "path": "execution-plans/2026-10-26-vdd-knowledge-query-p1-static-bindings/compiler-state.v1.json",
+      "sha256": "dc27c9be1f0a5bfd8e2d785c97d452358725e6389fd16c8445a202e38be6e1f3",
+      "source_role": "integrity-only"
+    },
+    {
+      "path": "execution-plans/2026-10-26-vdd-knowledge-query-p1-static-bindings/failure-intents.v1.json",
+      "sha256": "70d8d79a48973c5783b6d504246d9def78ff126add331f62e2bccac1ceb84150",
+      "source_role": "failure-intents"
+    },
+    {
+      "path": "execution-plans/2026-10-26-vdd-knowledge-query-p1-static-bindings/obligations.v1.json",
+      "sha256": "790065c97f7c16370e8919c399d14b15d08d34598ef44f305c3f4f5a0b5c1742",
+      "source_role": "plan-obligations"
+    },
+    {
+      "path": "execution-plans/2026-10-26-vdd-knowledge-query-p1-static-bindings/semantic-plan-bundle.v1.json",
+      "sha256": "aab95b0036eea778b6651714309c7f9e8d005b0eeabfd07185cf6584cd825c7e",
+      "source_role": "integrity-only"
+    },
+    {
+      "path": "execution-plans/2026-10-27-toolchain-light-optimizations-fixture-ready/acceptances.v1.json",
+      "sha256": "df67224178d0bc059c8dc79bfd743559489d86a2e3eae04e0ad985a8fdd6866f",
+      "source_role": "acceptances"
+    },
+    {
+      "path": "execution-plans/2026-10-27-toolchain-light-optimizations-fixture-ready/compiler-state.v1.json",
+      "sha256": "eafc031766fef41512b4facb54b54ca5120b34c561933ea8fb4bfaedb17be1bd",
+      "source_role": "integrity-only"
+    },
+    {
+      "path": "execution-plans/2026-10-27-toolchain-light-optimizations-fixture-ready/failure-intents.v1.json",
+      "sha256": "07b59d17a8d2402de7593dd9e7d4dbb5722c2b09e51802819c170b10400956fb",
+      "source_role": "failure-intents"
+    },
+    {
+      "path": "execution-plans/2026-10-27-toolchain-light-optimizations-fixture-ready/obligations.v1.json",
+      "sha256": "881004aafd07e978ed6867a46ccd5e5a09f7a5583f5678c0594f01cf30024580",
+      "source_role": "plan-obligations"
+    },
+    {
+      "path": "execution-plans/2026-10-27-toolchain-light-optimizations-fixture-ready/semantic-plan-bundle.v1.json",
+      "sha256": "25a1b15bd67b076556d32e6a4100af71fac5ac13a193c264eb1fb00b7e748ec9",
+      "source_role": "integrity-only"
+    },
+    {
+      "path": "execution-plans/2026-10-28-s2-06-node-identity-and-role-boundaries-runtime-red-S164-r13-20261105/acceptances.v1.json",
+      "sha256": "c4906cccc068c23b2d9cbab6ec268f788504844712188e04802b84d236a5602f",
+      "source_role": "acceptances"
+    },
+    {
+      "path": "execution-plans/2026-10-28-s2-06-node-identity-and-role-boundaries-runtime-red-S164-r13-20261105/compiler-state.v1.json",
+      "sha256": "a67590d79b9bb366ddada72d5728a302a99d6b92d385398fd420964433fa12ac",
+      "source_role": "integrity-only"
+    },
+    {
+      "path": "execution-plans/2026-10-28-s2-06-node-identity-and-role-boundaries-runtime-red-S164-r13-20261105/failure-intents.v1.json",
+      "sha256": "006bd216ae593fd63b5c7b96e79b38f3a32f335dbb67dc2f273c2fdbc83c9fcc",
+      "source_role": "failure-intents"
+    },
+    {
+      "path": "execution-plans/2026-10-28-s2-06-node-identity-and-role-boundaries-runtime-red-S164-r13-20261105/obligations.v1.json",
+      "sha256": "db0cdd622d7aed1aad69fd667f4737980f586cb1024320ee9dbefdff488fb932",
+      "source_role": "plan-obligations"
+    },
+    {
+      "path": "execution-plans/2026-10-28-s2-06-node-identity-and-role-boundaries-runtime-red-S164-r13-20261105/semantic-plan-bundle.v1.json",
+      "sha256": "a5a20e42b4c615344b0632e618c5f66091b98b4ee9b85dca21b6889731ae51e2",
+      "source_role": "integrity-only"
+    },
+    {
+      "path": "execution-plans/2026-10-28-s2-06-node-identity-and-role-boundaries-terminal-binding-r12-20261102/acceptances.v1.json",
+      "sha256": "3c4cd86bfb870555e4d075bbd82b448e103ee4a2d1e3df9c112f51d977f5fd6a",
+      "source_role": "acceptances"
+    },
+    {
+      "path": "execution-plans/2026-10-28-s2-06-node-identity-and-role-boundaries-terminal-binding-r12-20261102/compiler-state.v1.json",
+      "sha256": "8b60a9de638cc1d1431244bb3fcd2bb2148dff99066b4fde0f1c5be5eb2eeef4",
+      "source_role": "integrity-only"
+    },
+    {
+      "path": "execution-plans/2026-10-28-s2-06-node-identity-and-role-boundaries-terminal-binding-r12-20261102/failure-intents.v1.json",
+      "sha256": "e0b68f62e71c573b55194d67f7fea62c2d65af69609e280bf39e637c07fa35d1",
+      "source_role": "failure-intents"
+    },
+    {
+      "path": "execution-plans/2026-10-28-s2-06-node-identity-and-role-boundaries-terminal-binding-r12-20261102/obligations.v1.json",
+      "sha256": "db0cdd622d7aed1aad69fd667f4737980f586cb1024320ee9dbefdff488fb932",
+      "source_role": "plan-obligations"
+    },
+    {
+      "path": "execution-plans/2026-10-28-s2-06-node-identity-and-role-boundaries-terminal-binding-r12-20261102/semantic-plan-bundle.v1.json",
+      "sha256": "1265610311329a7a236da14b09c184f3fa37e363ea6c4a17d8161ac2bd972267",
+      "source_role": "integrity-only"
+    },
+    {
+      "path": "execution-plans/2026-10-28-skill-compliance-package-b-rebuild-r2/acceptances.v1.json",
+      "sha256": "2d907dc050b1da356d3740837ba7f7f0fa6a450d13d62b6400614524309f290b",
+      "source_role": "acceptances"
+    },
+    {
+      "path": "execution-plans/2026-10-28-skill-compliance-package-b-rebuild-r2/compiler-state.v1.json",
+      "sha256": "9ac4e6615f736fa1050ae259f12cc063e0484ba21b3504bb50a801ecb3bf4c3f",
+      "source_role": "integrity-only"
+    },
+    {
+      "path": "execution-plans/2026-10-28-skill-compliance-package-b-rebuild-r2/failure-intents.v1.json",
+      "sha256": "9333935efaa98dfd1db34a3c8fa86ecba9981f0fa3772efb28480dcf8a1a2f42",
+      "source_role": "failure-intents"
+    },
+    {
+      "path": "execution-plans/2026-10-28-skill-compliance-package-b-rebuild-r2/obligations.v1.json",
+      "sha256": "405f0d9977dcfe50ff59e0e1fe58efbaa42b70ba86e675d87811e32c053eed54",
+      "source_role": "plan-obligations"
+    },
+    {
+      "path": "execution-plans/2026-10-28-skill-compliance-package-b-rebuild-r2/semantic-plan-bundle.v1.json",
+      "sha256": "35f1b074853d6cfa2a169caf5d15551432de2d510c3b96bf419fcc50fd8bc933",
+      "source_role": "integrity-only"
+    },
+    {
+      "path": "execution-plans/2026-10-28-skill-compliance-package-b-rebuild-r3/acceptances.v1.json",
+      "sha256": "2d907dc050b1da356d3740837ba7f7f0fa6a450d13d62b6400614524309f290b",
+      "source_role": "acceptances"
+    },
+    {
+      "path": "execution-plans/2026-10-28-skill-compliance-package-b-rebuild-r3/compiler-state.v1.json",
+      "sha256": "180159128e78f2dce1189475519624cb3dc2ea21376f9366fff750e9733ccae0",
+      "source_role": "integrity-only"
+    },
+    {
+      "path": "execution-plans/2026-10-28-skill-compliance-package-b-rebuild-r3/failure-intents.v1.json",
+      "sha256": "9333935efaa98dfd1db34a3c8fa86ecba9981f0fa3772efb28480dcf8a1a2f42",
+      "source_role": "failure-intents"
+    },
+    {
+      "path": "execution-plans/2026-10-28-skill-compliance-package-b-rebuild-r3/obligations.v1.json",
+      "sha256": "405f0d9977dcfe50ff59e0e1fe58efbaa42b70ba86e675d87811e32c053eed54",
+      "source_role": "plan-obligations"
+    },
+    {
+      "path": "execution-plans/2026-10-28-skill-compliance-package-b-rebuild-r3/semantic-plan-bundle.v1.json",
+      "sha256": "98915252cdf287151a7116fb84bcef93842b5831b914c8a6c64000bfe38a8812",
+      "source_role": "integrity-only"
+    },
+    {
+      "path": "execution-plans/2026-10-28-skill-compliance-package-b-rebuild/acceptances.v1.json",
+      "sha256": "2484d119f4d2a2523798d8d65b5e15b74b796476478f78fc3cab569cff19368c",
+      "source_role": "acceptances"
+    },
+    {
+      "path": "execution-plans/2026-10-28-skill-compliance-package-b-rebuild/compiler-state.v1.json",
+      "sha256": "3a36fd3a3195d11690b15047ab3304827e640a33c577ca5145d6812120db71b0",
+      "source_role": "integrity-only"
+    },
+    {
+      "path": "execution-plans/2026-10-28-skill-compliance-package-b-rebuild/failure-intents.v1.json",
+      "sha256": "2cdb1b348ff85cb4c6fcd419e99f48a93b2952e939da3713661c940a840301b7",
+      "source_role": "failure-intents"
+    },
+    {
+      "path": "execution-plans/2026-10-28-skill-compliance-package-b-rebuild/obligations.v1.json",
+      "sha256": "2d5192b36459222223be1e6179d066296c0985f055937fbb385f48bc287dd8f9",
+      "source_role": "plan-obligations"
+    },
+    {
+      "path": "execution-plans/2026-10-28-skill-compliance-package-b-rebuild/semantic-plan-bundle.v1.json",
+      "sha256": "e44b8fc51d43ac9abd265c460de7d599eab999c10cd19b19b8cf19829fc7b666",
+      "source_role": "integrity-only"
+    },
+    {
+      "path": "knowledge/contracts/knowledge-consumer-context.v1.schema.json",
+      "sha256": "2b5c46987ff9d92a40a010dadcf37591bcca9b85c0ea244c7d66b9a77a4f66bf",
+      "source_role": "contract"
+    },
+    {
+      "path": "knowledge/contracts/knowledge-consumer-projections.v1.schema.json",
+      "sha256": "992153bd56249bac303c0a2ade49cac556825eaa5ade41871591954c69ea8944",
+      "source_role": "contract"
+    },
+    {
+      "path": "knowledge/contracts/knowledge-generation-retention-policy.v1.schema.json",
+      "sha256": "40ad20e30fb7ea9d465baa559d348e3cd903e3bcaf3a53cc9a50a7575e280928",
+      "source_role": "contract"
+    },
+    {
+      "path": "knowledge/contracts/knowledge-index-pointer.v2.schema.json",
+      "sha256": "b0f62983102d7419f9f922f79ce9afd070654847a4f3e9b789c10e5f6cad2943",
+      "source_role": "contract"
+    },
+    {
+      "path": "knowledge/contracts/knowledge-locator-request.v1.schema.json",
+      "sha256": "7be5339dc667ead001cd74ca13706b42389da7485edeb136435f49ebd14d23d2",
+      "source_role": "contract"
+    },
+    {
+      "path": "knowledge/contracts/knowledge-locator-result.v1.schema.json",
+      "sha256": "16979935f80ab144e36b511455a6eda421a58365a577f52024100a139f1c7c31",
+      "source_role": "contract"
+    },
+    {
+      "path": "knowledge/contracts/knowledge-publication-generation.v1.schema.json",
+      "sha256": "f1c257db84edaea6788309aa24a6c9295e419d025d1376584d66714240a01c40",
+      "source_role": "contract"
+    },
+    {
+      "path": "knowledge/contracts/knowledge-publication-report.v1.schema.json",
+      "sha256": "c329ac0f4df9236360fb5033c3d269334fb0ae18ed93fad7e3fef46d1270ddcb",
+      "source_role": "contract"
+    },
+    {
+      "path": "knowledge/contracts/knowledge-publication-request.v1.schema.json",
+      "sha256": "aa9dee923143c26baa71a0b8e824e96607fda6b0c72865989bef94cac0b85dc2",
+      "source_role": "contract"
+    },
+    {
+      "path": "knowledge/contracts/repository-knowledge-catalog.v2.schema.json",
+      "sha256": "e04f03182c1f5fcd45d6daad17b8b5dbe4da84b122116307b9fdffc1a1ebfe13",
+      "source_role": "contract"
+    },
+    {
+      "path": "knowledge/contracts/repository-source-snapshot.v1.schema.json",
+      "sha256": "376f147f1e579489e1677641c45ec17cc31609ce04e8e7c4c9fe493b72025782",
+      "source_role": "contract"
+    },
+    {
+      "path": "knowledge/evaluation/repository-knowledge-query-suite.v1.json",
+      "sha256": "0ddbd12edfc974481f8ba8aa0204621e0cdc62180c8ed7bcb6994c729e7b3bb3",
+      "source_role": "evaluation-suite"
+    },
+    {
+      "path": "knowledge/policies/consumer-policies.v1.json",
+      "sha256": "f434cd08f439afe96a2a5a163993c18b491e135f478e74a571e92172c0887d70",
+      "source_role": "policy"
+    },
+    {
+      "path": "knowledge/policies/consumer-policies.v2.json",
+      "sha256": "d3f3f3729f37b1fb2ac118be176d0dc9e5b73cdcb6764c4abb14b585466b3813",
+      "source_role": "policy"
+    },
+    {
+      "path": "knowledge/policies/generation-retention.v1.json",
+      "sha256": "17137f81e45b510acaa3b76e69b407c8edc1cea79b0c17145a81d659786c771c",
+      "source_role": "policy"
+    },
+    {
+      "path": "knowledge/policies/source-exclusions.v1.json",
+      "sha256": "c12514d500252b84c93041ccb2b564419a6d72bc77546af20dfde1e378287f2d",
+      "source_role": "policy"
+    },
+    {
+      "path": "runtime/phase-a/start-phasea.ps1",
+      "sha256": "b25cffbc6d35c9f41139460db0ab9bd9adc921a348e65a7b62824508c1fa5a54",
+      "source_role": "runtime-config"
+    },
+    {
+      "path": "scripts/python/_knowledge_catalog_builder.py",
+      "sha256": "751e11809a13141639c0093ffd94a24f14eb70aeb979b9c9153c1db64944d3fd",
+      "source_role": "catalog-core"
+    },
+    {
+      "path": "scripts/python/_knowledge_locator_core.py",
+      "sha256": "8c39f7d7223c7ede23d1017bb386e433729375a724c7ebd097995294b4036949",
+      "source_role": "core"
+    },
+    {
+      "path": "scripts/python/build_knowledge_catalog.py",
+      "sha256": "a30e3f5d88df9bcce9751b2fd3a2eda473548b2c21174b2519073ac337dff47d",
+      "source_role": "catalog-builder"
+    },
+    {
+      "path": "scripts/python/build_knowledge_index.py",
+      "sha256": "38984bce60c8e5fc25438d675bea08a2fa003a65fad96c886f84550f03bb7985",
+      "source_role": "index-builder"
+    },
+    {
+      "path": "scripts/python/evaluate_knowledge_queries.py",
+      "sha256": "d5f70f1ad1717ba5c78131f475e3f9bb6b24b15a8f88b958e4a2f6c56555e67e",
+      "source_role": "query-evaluator"
+    },
+    {
+      "path": "scripts/python/knowledge_context_validation.py",
+      "sha256": "94f4006b41d05bff9054d052fd057755968641b27dcb1131be785e5315acc95f",
+      "source_role": "cli-entrypoint"
+    },
+    {
+      "path": "scripts/python/knowledge_locator.py",
+      "sha256": "3102b6d35aacbf5ebc58304bbfe1d594fc9c16880d93b7f44cc7106900c9721e",
+      "source_role": "cli-entrypoint"
+    },
+    {
+      "path": "scripts/python/launch_skill_input_consumer.py",
+      "sha256": "5c7d240a8acd10c64410b7fb0aa9edbf8a4fe2a539f6125bf85a88001a889c16",
+      "source_role": "launcher"
+    },
+    {
+      "path": "scripts/python/prune_knowledge_generations.py",
+      "sha256": "7b92607c875d1ef1a4da76fb6c9a51088edfe83a0147e7f69b14c4d22a23d3b7",
+      "source_role": "generation-pruner"
+    },
+    {
+      "path": "scripts/python/publish_knowledge_catalog.py",
+      "sha256": "53df7ad8c171424b57bd748fef74a2a0ecb446aa2010ef189681cb17fbdad22a",
+      "source_role": "publication-gate"
+    },
+    {
+      "path": "scripts/python/skill_input_consumption.py",
+      "sha256": "bd86b512ac7f9cf583cf21704a0d67ffbd1317a460668aff834239ccaf6e5b02",
+      "source_role": "cli-entrypoint"
+    },
+    {
+      "path": "scripts/python/validate_skill_input_consumption.py",
+      "sha256": "a6602182739696746227421d762f26884ae171ffb679dabe59f7fb9511138a21",
+      "source_role": "validator"
+    }
+  ]
+}
