@@ -8,6 +8,7 @@ using Microsoft.Data.Sqlite;
 using PhaseA.Platform.Configuration;
 using PhaseA.Platform.Data;
 using PhaseA.Platform.Security;
+using PhaseA.Platform.Tests.NodeIdentity;
 using PhaseA.Platform.Workspaces;
 using Xunit;
 using Xunit.Abstractions;
@@ -116,10 +117,10 @@ public sealed class S14BoundaryTests
                 "FAILURE-O-11DDC0AAE540", "Snapshot operation did not produce a persisted business result.");
 
             var queuedBeforeRestart = await store.GetOrCreateProjectOperationRunAsync(
-                project.ProjectId!, project.WorkspaceId!, "workspace-snapshot:s14-restart-queued");
+                project.ProjectId!, project.WorkspaceId!, "workspace-snapshot:s14-restart-queued", "workspace-snapshot", default);
             var runningBeforeRestart = await store.GetOrCreateProjectOperationRunAsync(
-                project.ProjectId!, project.WorkspaceId!, "workspace-restore:s14-restart-running");
-            await store.MarkRunStartedAsync(runningBeforeRestart.RunId);
+                project.ProjectId!, project.WorkspaceId!, "workspace-restore:s14-restart-running", "workspace-restore", default);
+            Assert.True(await store.TryMarkRunStartedAsync(runningBeforeRestart.RunId, null, "workspace-restore", default));
             Require(queuedBeforeRestart.Status == "queued" &&
                     (await store.GetRunSnapshotAsync(runningBeforeRestart.RunId))?.Status == "running",
                 "FAILURE-O-11DDC0AAE540", "Restart fixture did not persist both interrupted operation states.");
@@ -307,6 +308,7 @@ public sealed class S14BoundaryTests
         start.Environment["HOSTED_WORKSPACE_ROOT"] = workspaceRoot;
         start.Environment["PHASEA_REPOSITORY_ROOT"] = seedSourceRoot;
         start.Environment["ASPNETCORE_CONTENTROOT"] = Path.Combine(RepositoryRoot, "PhaseA.Platform");
+        S206TestSupport.ConfigurePurposeEndpoints(start);
         start.Environment["PHASEA_NODE_ID"] = "test-physical-node";
         start.Environment["PHASEA_NODE_SCOPE"] = "single_node_test";
         start.Environment["PHASEA_NODE_TOPOLOGY"] = "single_service";

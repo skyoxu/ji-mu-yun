@@ -553,6 +553,7 @@ public sealed class S51BoundaryTests
         var listener = new TcpListener(IPAddress.Loopback, 0); listener.Start(); var address = $"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}"; listener.Stop();
         var start = new System.Diagnostics.ProcessStartInfo("dotnet") { WorkingDirectory = Path.Combine(repository, "PhaseA.Platform"), UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
         start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "PhaseA.Platform.dll")); start.Environment["APP_BIND_URL"] = address; start.Environment["ASPNETCORE_URLS"] = address; start.Environment["PUBLIC_BASE_URL"] = "https://localhost"; start.Environment["PHASEA_METADATA_DB_PATH"] = db; start.Environment["HOSTED_WORKSPACE_ROOT"] = Path.Combine(root, "http", "workspace"); start.Environment["PHASEA_REPOSITORY_ROOT"] = seedRepository; start.Environment["PHASEA_ADMIN_TOKEN_HASH"] = PhaseAAuth.HashTokenForStorage(adminToken); start.Environment["PHASEA_SERVICE_STATE"] = "test";
+        S206TestSupport.ConfigurePurposeEndpoints(start);
         start.Environment["PHASEA_NODE_ID"] = "test-physical-node";
         start.Environment["PHASEA_NODE_SCOPE"] = "single_node_test";
         start.Environment["PHASEA_NODE_TOPOLOGY"] = "single_service";
@@ -562,7 +563,22 @@ public sealed class S51BoundaryTests
         using var host = System.Diagnostics.Process.Start(start) ?? throw new InvalidOperationException("S51 HTTP host failed to start."); host.OutputDataReceived += (_, _) => { }; host.ErrorDataReceived += (_, _) => { }; host.BeginOutputReadLine(); host.BeginErrorReadLine();
         try
         {
-            using var client = new HttpClient { BaseAddress = new Uri(address), Timeout = TimeSpan.FromSeconds(5) }; for (var i = 0; i < 40; i++) { try { using var health = await client.GetAsync("/healthz"); if (health.IsSuccessStatusCode) break; } catch { } await Task.Delay(250); }
+            // ADR-0061: never send the contract requests to a host that failed startup.
+            using var client = new HttpClient { BaseAddress = new Uri(address), Timeout = TimeSpan.FromSeconds(5) };
+            var ready = false;
+            for (var i = 0; i < 40; i++)
+            {
+                if (host.HasExited)
+                    throw new InvalidOperationException($"S51 host exited during readiness. Exit code {host.ExitCode}.");
+                try
+                {
+                    using var health = await client.GetAsync("/healthz");
+                    if (health.IsSuccessStatusCode) { ready = true; break; }
+                }
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { }
+                await Task.Delay(250);
+            }
+            if (!ready) throw new TimeoutException("S51 HTTP host did not become healthy.");
             if (Directory.Exists(Path.Combine(workspace, "repo", "knowledge")) || Directory.Exists(Path.Combine(workspace, "repo", ".skill-input-work")))
                 throw new InvalidOperationException("HTTP fixture unexpectedly materialized device knowledge or toolchain work records.");
             await ObserveHttp(client, "unauthenticated", "/api/session", null, 401, "authentication_required", observed, valid);

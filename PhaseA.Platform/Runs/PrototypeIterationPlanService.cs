@@ -3914,19 +3914,22 @@ public sealed class PrototypeIterationPlanService
             .Where(row => row.Priority is "P0" or "P1" && row.Status is "needs_review" or "conflict" or "explicitly_deferred")
             .All(row => approved.ContainsKey(row.RequirementId));
 
-        var diagnostics = await _metadataStore.ListProjectDiagnosticSpoolForAdminAsync(
-            new ProjectDiagnosticSpoolQuery("unresolved", project.AccountId, project.ProjectId, null, null, null, 500),
+        var diagnostics = await _metadataStore.ListCurrentProjectPlanningDiagnosticsAsync(
+            new ProjectDiagnosticSpoolQuery("unresolved", project.AccountId, project.ProjectId, Limit: 500),
             cancellationToken);
-        var unresolvedDiagnostic = diagnostics.FirstOrDefault(row =>
-            row.Severity is "P0" or "P1" &&
-            IsPlanningBlockingDiagnostic(row.FailureFamily) &&
-            !(allReviewRowsApproved && string.Equals(row.FailureFamily, "requirement_map_invalid", StringComparison.Ordinal)));
-        if (unresolvedDiagnostic is not null)
+        var blockingSeverity = diagnostics
+            .Where(row =>
+                row.Severity is "P0" or "P1" &&
+                IsPlanningBlockingDiagnostic(row.FailureFamily) &&
+                !(allReviewRowsApproved && string.Equals(row.FailureFamily, "requirement_map_invalid", StringComparison.Ordinal)))
+            .Select(row => row.Severity)
+            .FirstOrDefault();
+        if (blockingSeverity is not null)
         {
             return new IterationPlanLiveGovernanceResult(
                 new PrototypeIterationPlanBlockerResult(
                     "diagnostic_blocked",
-                    unresolvedDiagnostic.Severity,
+                    blockingSeverity,
                     "Iteration planning is blocked by an unresolved project diagnostic.",
                     [],
                     ["diagnostic:unresolved"]),
@@ -3984,7 +3987,7 @@ public sealed class PrototypeIterationPlanService
         CancellationToken cancellationToken)
     {
         var stableSourceHashRef = string.IsNullOrWhiteSpace(sourceHashRef) ? "no-source" : sourceHashRef;
-        var existing = await _metadataStore.ListProjectDiagnosticSpoolForAdminAsync(
+        var existing = await _metadataStore.ListCurrentProjectPlanningDiagnosticsAsync(
             new ProjectDiagnosticSpoolQuery("unresolved", project.AccountId, project.ProjectId, "iteration-plan", blocker.DomainCode, blocker.Severity, 100),
             cancellationToken);
         if (existing.Any(row => PrototypeIterationGoalService.HasDiagnosticScope(row.SourceRefsJson, stableSourceHashRef, "no-plan")))

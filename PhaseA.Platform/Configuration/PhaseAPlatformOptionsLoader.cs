@@ -10,16 +10,16 @@ public static class PhaseAPlatformOptionsLoader
 
     public static PhaseAPlatformOptions FromEnvironment()
     {
-        return Load(Environment.GetEnvironmentVariable);
+        return Load(Environment.GetEnvironmentVariable, requireEndpointPurposes: true);
     }
 
     public static PhaseAPlatformOptions FromDictionary(IReadOnlyDictionary<string, string?> values)
     {
         ArgumentNullException.ThrowIfNull(values);
-        return Load(name => values.TryGetValue(name, out var value) ? value : null);
+        return Load(name => values.TryGetValue(name, out var value) ? value : null, requireEndpointPurposes: false);
     }
 
-    private static PhaseAPlatformOptions Load(Func<string, string?> get)
+    private static PhaseAPlatformOptions Load(Func<string, string?> get, bool requireEndpointPurposes)
     {
         var workspaceRoot = NormalizeWorkspaceRoot(GetString(get, "HOSTED_WORKSPACE_ROOT", @"C:\workspaces"));
         var projectLimit = GetPositiveInt(get, "HOSTED_PROJECT_LIMIT", DefaultHostedProjectLimit);
@@ -27,6 +27,7 @@ public static class PhaseAPlatformOptionsLoader
         var appBindUrl = ValidateAbsoluteUrl(GetString(get, "APP_BIND_URL", "http://127.0.0.1:8080"), "APP_BIND_URL");
         ValidateCaddyLocalBinding(httpsTermination, appBindUrl);
         var publicBaseUrl = ValidateHttpsUrl(GetString(get, "PUBLIC_BASE_URL", "https://localhost"), "PUBLIC_BASE_URL");
+        var endpointPurposes = ParseEndpointPurposes(get, publicBaseUrl, requireEndpointPurposes);
         var llmGatewayProvider = GetString(get, "LLM_GATEWAY_PROVIDER", "new-api");
         var llmGatewayBaseUrl = ValidateHttpsUrl(GetString(get, "LLM_GATEWAY_BASE_URL", "https://localhost/v1"), "LLM_GATEWAY_BASE_URL");
         var tokenMode = GetString(get, "LLM_GATEWAY_TOKEN_MODE", "per-account");
@@ -117,12 +118,52 @@ public static class PhaseAPlatformOptionsLoader
             assetAllowedUrlPrefixes)
         {
             PhaseServiceState = phaseServiceState,
+            EndpointPurposes = endpointPurposes,
             NodeId = get("PHASEA_NODE_ID"),
+            InstanceId = GetOptionalString(get, "PHASEA_INSTANCE_ID"),
             NodeScope = GetOptionalString(get, "PHASEA_NODE_SCOPE"),
             NodeTopology = GetOptionalString(get, "PHASEA_NODE_TOPOLOGY"),
             AcceptNewAccounts = GetOptionalBoolean(get, "PHASEA_ACCEPT_NEW_ACCOUNTS"),
             EnabledRoles = ParseEnabledRoles(get("PHASEA_ENABLED_ROLES"))
         };
+    }
+
+    // ADR-0061 AD15: startup purpose values come only from trusted options.
+    private static PhaseAEndpointPurposes? ParseEndpointPurposes(
+        Func<string, string?> get, string publicBaseUrl, bool required)
+    {
+        const string loginName = "PHASEA_LOGIN_ENDPOINT";
+        const string workbenchName = "PHASEA_WORKBENCH_ENDPOINT";
+        const string contentName = "PHASEA_ACTIVE_CONTENT_ORIGIN";
+        var loginValue = get(loginName);
+        var workbenchValue = get(workbenchName);
+        var contentValue = get(contentName);
+        if (!required && loginValue is null && workbenchValue is null && contentValue is null)
+            return null;
+
+        var login = ParsePurposeUrl(loginValue, loginName);
+        var workbench = ParsePurposeUrl(workbenchValue, workbenchName);
+        var content = ParsePurposeUrl(contentValue, contentName);
+        if (content.AbsolutePath != "/" || content.Query.Length != 0)
+            throw new PhaseAPlatformConfigException($"{contentName} must be an origin without a path or query.");
+
+        // ADR-0061 AD15: host-only session cookies are shared across ports.
+        static bool SharesSessionHost(Uri left, Uri right) =>
+            string.Equals(left.IdnHost, right.IdnHost, StringComparison.OrdinalIgnoreCase);
+
+        if (SharesSessionHost(content, login) || SharesSessionHost(content, workbench) ||
+            SharesSessionHost(content, new Uri(publicBaseUrl, UriKind.Absolute)))
+            throw new PhaseAPlatformConfigException($"{contentName} must use a separate origin on a distinct host.");
+
+        return new PhaseAEndpointPurposes(login, workbench, content);
+    }
+
+    private static Uri ParsePurposeUrl(string? value, string name)
+    {
+        if (!Uri.TryCreate(value?.Trim(), UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps ||
+            string.IsNullOrEmpty(uri.Host) || uri.UserInfo.Length != 0 || uri.Fragment.Length != 0)
+            throw new PhaseAPlatformConfigException($"{name} must be an absolute HTTPS URL without credentials or a fragment.");
+        return uri;
     }
 
     private static bool? GetOptionalBoolean(Func<string, string?> get, string name)

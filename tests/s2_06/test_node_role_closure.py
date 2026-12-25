@@ -704,3 +704,91 @@ def test_native_registered_project_launch_current_authority(tmp_path):
         elif row['exitCode'] != 403 or row['childOutput'] or row['markerExists'] or not row['filesUnchanged']:
             errors.append(('Actual child launched without current registered project authority', row))
     assert not errors, errors
+
+
+
+def test_s11_local_queue_overloads_respect_configured_service_role(tmp_path):
+    """ADR-0061 AD20. Exercise both local queues without launching work processes."""
+    case = "PhaseA.Platform.Tests.NodeIdentity.S11QueueAdmissionTests.OrdinaryQueueOverloadsRespectConfiguredServiceRole"
+    results = tmp_path / "queue-overloads-trx"
+    results.mkdir()
+    completed = subprocess.run(
+        ["dotnet", "test", "PhaseA.Platform.Tests/PhaseA.Platform.Tests.csproj", "--no-restore",
+         "--filter", "FullyQualifiedName=PhaseA.Platform.Tests.NodeIdentity.S11QueueAdmissionTests.OrdinaryQueueOverloadsRespectConfiguredServiceRole",
+         "--logger", "trx", "--results-directory", str(results)],
+        cwd=".", shell=False, check=False, capture_output=True, text=True,
+        encoding="utf-8", errors="replace", timeout=180,
+    )
+    observed = read_observations(completed, results, case, "S206_S11_QUEUE_OVERLOADS:")
+    assert observed["databaseUnchanged"]
+    rows = {(row["role"], row["family"]): row for row in observed["rows"]}
+    assert len(observed["rows"]) == len(rows) == 4
+    assert set(rows) == {(role, family)
+                         for role in ("production", "entry-only")
+                         for family in ("heavy-runner", "project-creation")}
+    for (role, _), row in rows.items():
+        assert row["drained"] and row["alternateIdle"]
+        if role == "production":
+            assert [row["plain"], row["typed"], row["authorized"]] == [1, 2, 3]
+            assert row["calls"] == 3 and row["startChecks"] == 1 and row["denied"] == []
+            assert row["lease"] == 1 and row["leaseWasRunning"]
+            assert row["tryEnter"] == 1 and row["busyTryReturnedNoLease"]
+            assert row["queuedAfterBusyTry"] == 1
+            assert row["queuedBeforeCancellation"] == 1 and row["cancellationAccepted"]
+            assert row["waitingWasCancelled"] and row["waitingStarts"] == 0
+        else:
+            assert [row["plain"], row["typed"], row["authorized"]] == [None, None, None]
+            assert row["calls"] == row["startChecks"] == 0
+            assert row["denied"] == ["plain", "typed", "authorized", "try-enter", "lease"]
+            assert row["tryEnter"] is None and not row["busyTryReturnedNoLease"]
+            assert row["lease"] is None and not row["leaseWasRunning"]
+            assert row["queuedBeforeCancellation"] == row["waitingStarts"] == 0
+            assert not row["cancellationAccepted"] and not row["waitingWasCancelled"]
+
+
+def test_s11_owned_readback_leaves_explicit_queues_idle(tmp_path):
+    """ADR-0061 AD19/20. Inspect real owned reads and the supplied local queues."""
+    case = "PhaseA.Platform.Tests.NodeIdentity.S11OwnedReadbackTests.OrdinaryOwnedReadbackLeavesExplicitQueuesIdle"
+    results = tmp_path / "owned-readback-trx"
+    results.mkdir()
+    completed = subprocess.run(
+        ["dotnet", "test", "PhaseA.Platform.Tests/PhaseA.Platform.Tests.csproj", "--no-restore",
+         "--filter", f"FullyQualifiedName={case}", "--logger", "trx", "--results-directory", str(results)],
+        cwd=".", shell=False, check=False, capture_output=True, text=True,
+        encoding="utf-8", errors="replace", timeout=180,
+    )
+    observed = read_observations(completed, results, case, "S206_S11_OWNED_READBACK:")
+    assert observed == {
+        "ownedRunRead": True,
+        "ownedArtifactRead": True,
+        "ownedPackageList": True,
+        "entryReadbackDenied": True,
+        "entryPackagesDenied": True,
+        "fixtureUnchanged": True,
+        "explicitQueueCount": 8,
+        "explicitQueuesIdle": True,
+        "processCalls": 0,
+        "managedHttpRequests": 0,
+        "managedSocketConnects": 0,
+    }
+
+
+def test_s11_waiting_queue_rechecks_ordinary_owner_before_callback(tmp_path):
+    """ADR-0061 AD20. Measure the delayed start decision and both owned queues."""
+    case = "PhaseA.Platform.Tests.NodeIdentity.S11QueueAdmissionTests.WaitingLocalQueueRechecksOrdinaryOwnerBeforeItsCallback"
+    results = tmp_path / "waiting-queue-trx"
+    results.mkdir()
+    completed = subprocess.run(
+        ["dotnet", "test", "PhaseA.Platform.Tests/PhaseA.Platform.Tests.csproj", "--no-restore",
+         "--filter", f"FullyQualifiedName={case}", "--logger", "trx", "--results-directory", str(results)],
+        cwd=".", shell=False, check=False, capture_output=True, text=True,
+        encoding="utf-8", errors="replace", timeout=180,
+    )
+    rows = read_observations(completed, results, case, "S206_S11_WAITING_QUEUE_CURRENT:")
+    by_state = {row["disableWhileWaiting"]: row for row in rows}
+    assert len(rows) == 2 and set(by_state) == {False, True}
+    assert all(row["observedWaiting"] == 1 and row["primaryEmpty"] and row["alternateEmpty"] for row in rows)
+    assert not by_state[False]["denied"]
+    assert by_state[False]["beforeStartChecks"] == by_state[False]["callbacks"] == 1
+    assert by_state[True]["denied"]
+    assert by_state[True]["beforeStartChecks"] == by_state[True]["callbacks"] == 0

@@ -352,7 +352,7 @@ public sealed class PrototypeWorkflowService : IPrototypeFromGddWorkflow
             return new PrototypeWorkflowResult(runId, "project_busy", 423, prototypeRecordPath, "", "Project runner is busy.", [], [], await GetProgressForProjectAsync(project, cancellationToken));
         }
 
-        _ = Task.Run(async () =>
+        _ = SchedulerOwnedWork.Run(async () =>
         {
             try
             {
@@ -541,7 +541,7 @@ public sealed class PrototypeWorkflowService : IPrototypeFromGddWorkflow
         }
         await SetProgressAsync(runId, "queued", "repair", "已提交原型修复，等待 runner。", cancellationToken);
 
-        _ = Task.Run(async () =>
+        _ = SchedulerOwnedWork.Run(async () =>
         {
             try
             {

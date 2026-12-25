@@ -1,5 +1,6 @@
 using PhaseA.Platform.Data;
 using PhaseA.Platform.Configuration;
+using PhaseA.Platform.Runs;
 using PhaseA.Platform.Workspaces;
 
 namespace PhaseA.Platform.Projects;
@@ -41,6 +42,7 @@ public sealed class ProjectInitializationRecoveryService : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        using var work = SchedulerOwnedWork.BeginCurrent();
         try
         {
             await Task.Delay(InitialDelay, stoppingToken);

@@ -106,10 +106,18 @@ internal static class S206TestSupport
         return PhaseAPlatformOptionsLoader.FromDictionary(settings);
     }
 
+    internal static void ConfigurePurposeEndpoints(ProcessStartInfo start)
+    {
+        start.Environment["PHASEA_LOGIN_ENDPOINT"] = "https://login.example.invalid";
+        start.Environment["PHASEA_WORKBENCH_ENDPOINT"] = "https://workbench.example.invalid";
+        start.Environment["PHASEA_ACTIVE_CONTENT_ORIGIN"] = "https://content.example.invalid";
+    }
+
     // ADR-0061: explicit matching node identity for disposable legacy HTTP hosts.
     // Call sites opt in; missing/invalid production configuration remains rejected.
     internal static void ConfigureOwnedHost(ProcessStartInfo start)
     {
+        ConfigurePurposeEndpoints(start);
         start.Environment["PHASEA_NODE_ID"] = "owned-ci-node";
         start.Environment["PHASEA_NODE_SCOPE"] = "single_node_test";
         start.Environment["PHASEA_NODE_TOPOLOGY"] = "single_service";
@@ -160,7 +168,7 @@ internal static class S206TestSupport
         start.ArgumentList.Add(typeof(Program).Assembly.Location);
         // The fixture does not inherit platform credentials or live configuration.
         var inherited = new Dictionary<string, string?>();
-        foreach (var key in new[] { "PATH", "DOTNET_ROOT", "DOTNET_CLI_HOME", "HOME", "TMPDIR", "TMP", "TEMP", "SystemRoot", "PHASEA_SNAPSHOT_KEY_ROOT" })
+        foreach (var key in new[] { "PATH", "DOTNET_ROOT", "DOTNET_CLI_HOME", "HOME", "TMPDIR", "TMP", "TEMP", "SystemRoot", "SystemDrive", "PHASEA_SNAPSHOT_KEY_ROOT" })
             inherited[key] = Environment.GetEnvironmentVariable(key);
         start.Environment.Clear();
         foreach (var item in inherited)
@@ -178,9 +186,7 @@ internal static class S206TestSupport
         start.Environment["PHASEA_NODE_ID"] = "test-physical-node";
         start.Environment["PHASEA_NODE_SCOPE"] = "single_node_test";
         start.Environment["PHASEA_NODE_TOPOLOGY"] = "single_service";
-        start.Environment["PHASEA_LOGIN_ENDPOINT"] = "https://login.example.invalid";
-        start.Environment["PHASEA_WORKBENCH_ENDPOINT"] = "https://workbench.example.invalid";
-        start.Environment["PHASEA_ACTIVE_CONTENT_ORIGIN"] = "https://content.example.invalid";
+        ConfigurePurposeEndpoints(start);
         start.Environment["PHASEA_ACCEPT_NEW_ACCOUNTS"] = acceptNewAccounts ? "true" : "false";
         if (roles is not null) start.Environment["PHASEA_ENABLED_ROLES"] = roles;
         if(roles == "entry")
@@ -333,7 +339,7 @@ internal sealed class S206OwnedHost : IAsyncDisposable
         };
         start.ArgumentList.Add(typeof(Program).Assembly.Location);
         start.Environment.Clear();
-        foreach (var key in new[] { "PATH", "DOTNET_ROOT", "DOTNET_CLI_HOME", "HOME", "TMPDIR", "TMP", "TEMP", "SystemRoot" })
+        foreach (var key in new[] { "PATH", "DOTNET_ROOT", "DOTNET_CLI_HOME", "HOME", "TMPDIR", "TMP", "TEMP", "SystemRoot", "SystemDrive" })
             if (Environment.GetEnvironmentVariable(key) is { } value) start.Environment[key] = value;
         var configuration = new Dictionary<string, string>
         {

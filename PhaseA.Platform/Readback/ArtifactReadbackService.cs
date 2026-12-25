@@ -456,7 +456,9 @@ public sealed class ArtifactReadbackService
         }
 
         var project = await _metadataStore.GetProjectSnapshotAsync(run.ProjectId, cancellationToken);
-        return project is null || !string.Equals(project.AccountId, accountId, StringComparison.Ordinal)
+        return project is null ||
+            !string.Equals(project.AccountId, accountId, StringComparison.Ordinal) ||
+            !string.Equals(project.WorkspaceId, run.WorkspaceId, StringComparison.Ordinal)
             ? null
             : run;
     }

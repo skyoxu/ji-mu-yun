@@ -1415,6 +1415,47 @@ public static class SqliteMetadataSchema
             fence INTEGER NOT NULL
         );
         """,
+        // ADR-0061 AD18/19: trusted in-process admissions, never inferred for old runs.
+        """
+        CREATE TABLE IF NOT EXISTS local_workspace_operations (
+            run_id TEXT PRIMARY KEY NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+            project_id TEXT NOT NULL,
+            workspace_id TEXT NOT NULL,
+            account_id TEXT NOT NULL,
+            node_id TEXT NOT NULL,
+            run_type TEXT NOT NULL,
+            created_utc TEXT NOT NULL,
+            started_utc TEXT NULL,
+            generation_root TEXT NOT NULL
+        );
+        """,
+        // ADR-0061 AD18: existing leases and locks do not imply native attachment.
+        """
+        CREATE TABLE IF NOT EXISTS runner_native_attachments (
+            run_id TEXT PRIMARY KEY NOT NULL,
+            project_id TEXT NOT NULL,
+            node_id TEXT NOT NULL,
+            fence INTEGER NOT NULL CHECK (fence > 0),
+            attachment_id TEXT NOT NULL UNIQUE,
+            confirmed INTEGER NOT NULL DEFAULT 0 CHECK (confirmed IN (0, 1)),
+            FOREIGN KEY (run_id) REFERENCES runs(id) ON DELETE CASCADE,
+            FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+        );
+        """,
+        // Keep checked cleanup from a previous attempt independently of its successor.
+        """
+        CREATE TABLE IF NOT EXISTS runner_retired_native_attachments (
+            attachment_id TEXT PRIMARY KEY NOT NULL,
+            run_id TEXT NOT NULL,
+            project_id TEXT NOT NULL,
+            node_id TEXT NOT NULL,
+            fence INTEGER NOT NULL CHECK (fence > 0),
+            confirmed INTEGER NOT NULL CHECK (confirmed = 1),
+            retired_utc TEXT NOT NULL,
+            FOREIGN KEY (run_id) REFERENCES runs(id) ON DELETE CASCADE,
+            FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+        );
+        """,
         // ADR-0061: append-only activation history; workspaces remains the active pointer.
         """
         CREATE TABLE IF NOT EXISTS project_workspace_activations (

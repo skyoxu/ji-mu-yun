@@ -373,3 +373,464 @@ def test_o_2f129b75af64(tmp_path):
     except AssertionError:
         print('FAILURE_ID:S206_LAYOUT_REFINEMENT_WIDENS_SCOPE')
         raise
+
+
+
+# ADR-0061 AD19/20: exercise only ordinary inputs in owned local fixtures.
+def _observe_s29_control(tmp_path, method, prefix):
+    import os
+    from tempfile import mkdtemp
+
+    root = Path(__file__).resolve().parents[2]
+    results = tmp_path / "s29-trx"
+    results.mkdir()
+    # Preserve the owned fixture and its isolated snapshot keys for inspection.
+    # A short log path also keeps nested fixture names usable on Windows.
+    scratch = Path(mkdtemp(prefix="s29-ctrl-", dir=root / "logs"))
+    completed = subprocess.run(
+        ["dotnet", "test", "PhaseA.Platform.Tests/PhaseA.Platform.Tests.csproj",
+         "--no-build", "--no-restore", "--filter", f"FullyQualifiedName={method}",
+         "--logger", "trx", "--results-directory", str(results)],
+        cwd=root, check=False, capture_output=True, text=True, encoding="utf-8",
+        errors="replace", timeout=120,
+        env={**os.environ, "S206_OWNED_FIXTURE_ROOT": str(scratch),
+             "PHASEA_SNAPSHOT_KEY_ROOT": str(scratch / "snapshot-keys")},
+    )
+    return read_observations(completed, results, method, prefix)
+
+
+@pytest.mark.cer_assertion(
+    "S206_LOCAL_ACTUAL_HOME_GUARDS_ALL_NAMED_RESOURCE_CLASS_DECISIONS_BOUNDARY",
+    "S206_LOCAL_ACTUAL_HOME_GUARDS_ALL_NAMED_RESOURCE_CLASS_DECISIONS_DECISION",
+)
+def test_local_actual_home_guards_all_named_resource_class_decisions(tmp_path):
+    method = "PhaseA.Platform.Tests.NodeIdentity.R13OwnedReadback.FourOrdinaryReadConsumersShareTheCurrentPhysicalNodeDecision"
+    observed = _observe_s29_control(tmp_path, method, "S206_R13_OWNED_READBACK:")
+    families = ("project", "run", "package", "snapshot")
+    assert observed["eligible"] == dict.fromkeys(families, True)
+    assert observed["mismatched"] == dict.fromkeys(families, False)
+    assert observed["unchangedFixture"] is True
+    assert observed["externalProcessCalls"] == 0
+
+    # ADR-0061 AD19/20: the invoked owner guards precede each protected read.
+    root = Path(__file__).resolve().parents[2] / "PhaseA.Platform"
+    facade = (root / "Data/PhaseAMetadataStore.cs").read_text(encoding="utf-8-sig").split(
+        "public sealed class NodeProjectMetadata", 1
+    )[1]
+    project = facade.split("public Task<ProjectSnapshot?> GetProjectSnapshotAsync(", 1)[1].split("}", 1)[0]
+    run = facade.split("public Task<RunSnapshot?> GetRunSnapshotAsync(", 1)[1].split("}", 1)[0]
+    assert project.index("DemandCurrentNodeOperation(") < project.index("return _store.GetProjectSnapshotAsync(")
+    assert run.index("DemandCurrentNodeOperation(") < run.index("return _store.GetRunSnapshotAsync(")
+
+    service = (root / "Readback/ProjectPackageService.cs").read_text(encoding="utf-8-sig")
+    package = service.split("public async Task<ProjectPackageListResult?> ListPackagesAsync(", 1)[1].split(
+        "public async Task<ProjectPackageReadResult?> ReadPackageAsync(", 1
+    )[0]
+    assert package.index("_metadataStore.GetProjectSnapshotAsync(") < package.index("GetPackageRepositoryRoot(")
+    assert package.index("project.AccountId, accountId") < package.index("GetPackageRepositoryRoot(")
+    storage = (root / "Workspaces/WorkspaceStorageService.cs").read_text(encoding="utf-8-sig")
+    snapshot = storage.split("public IReadOnlyList<WorkspaceSnapshotRecord> ListSnapshots(", 1)[1].split("}", 1)[0]
+    assert snapshot.index("_authorizeCurrent(") < snapshot.index("return _backend.ListSnapshots(")
+
+
+def test_s29_closed_production_preserves_owned_activation_state(tmp_path):
+    method = "PhaseA.Platform.Tests.NodeIdentity.NodeRoleClosureTests.S24OrdinaryDurableAndRunnerAdmissionObservations"
+    observed = _observe_s29_control(tmp_path, method, "S206_S24_DURABLE_RUNNER_ROLES:")
+    assert observed["ownedSnapshotControl"] is True
+    assert observed["activation"] == "production_admission_closed"
+    assert observed["versionRestore"] == "production_admission_closed"
+    assert observed["readbackCalls"] == 0
+    assert observed["ownedLeaseRetained"] is True
+    assert observed["fixturePathsAndBytesUnchanged"] is True
+
+
+def test_s29_closed_production_leaves_no_published_preview(tmp_path):
+    method = "PhaseA.Platform.Tests.NodeIdentity.NodeRoleClosureTests.S53DetachedPreviewRoleAtDispatchAndPublication"
+    observed = _observe_s29_control(tmp_path, method, "S206_S53_PREVIEW_ROLE:")
+    states = {row["mode"]: row for row in observed}
+    assert len(observed) == 3 and set(states) == {
+        "current-production", "closed-before-dispatch", "closed-before-publication",
+    }
+    assert all(row["admission"] == "queued" and row["before"] == 0 for row in observed)
+
+    current = states["current-production"]
+    assert current["result"] == current["storedResult"] == "succeeded"
+    assert current["Calls"] == current["published"] == 1
+    assert current["after"] == 4
+
+    before_dispatch = states["closed-before-dispatch"]
+    assert before_dispatch["Calls"] == 0 and not before_dispatch["started"]
+    before_publication = states["closed-before-publication"]
+    assert before_publication["Calls"] == 1 and before_publication["ReachedPublicationBoundary"]
+    assert not before_publication["productionOpenAfterExport"]
+    for row in (current, before_dispatch, before_publication):
+        assert row["staging"] == 0
+    for row in (before_dispatch, before_publication):
+        assert row["denial"] == "production_admission_closed"
+        assert row["after"] == row["published"] == 0
+
+
+
+# ADR-0061 AD25. Product store readback and ordinary archival, both in an owned fixture.
+@pytest.mark.cer_assertion(
+    "S206_ACCOUNT_SCOPED_EVIDENCE_FOLLOWS_CURRENT_DATABASE_CONTROL",
+    "S206_ACCOUNT_SCOPED_EVIDENCE_FOLLOWS_CURRENT_DATABASE_RESULT",
+)
+def test_account_scoped_evidence_follows_current_database(tmp_path):
+    case = "PhaseA.Platform.Tests.NodeIdentity.S44DiagnosticScopeTests.DiagnosticHistoryFollowsCurrentStoreAndNeverOwnsProjects"
+    results = tmp_path / "diagnostic-scope-trx"
+    results.mkdir()
+    completed = subprocess.run(
+        ["dotnet", "test", "PhaseA.Platform.Tests/PhaseA.Platform.Tests.csproj", "--no-restore",
+         "--filter", "FullyQualifiedName=PhaseA.Platform.Tests.NodeIdentity.S44DiagnosticScopeTests.DiagnosticHistoryFollowsCurrentStoreAndNeverOwnsProjects",
+         "--logger", "trx", "--results-directory", str(results)],
+        cwd=".", shell=False, check=False, capture_output=True, text=True,
+        encoding="utf-8", errors="replace", timeout=180,
+    )
+    observed = read_observations(completed, results, case, "S206_S44_DIAGNOSTIC_SCOPE:")
+    expected = {
+        "currentReadsCurrentSource": True,
+        "archivedControlHasOwnSource": True,
+        "sameCurrentAccountAndProject": True,
+        "redactionVerified": True,
+        "previousFailurePreserved": True,
+        "ownedBeforeArchival": True,
+        "historyLinkedAfterArchival": True,
+        "ownedAfterArchival": False,
+    }
+    if observed != expected:
+        print("FAILURE_ID:S206_ACCOUNT_SCOPED_EVIDENCE_FOLLOWS_CURRENT_DATABASE")
+    assert observed == expected
+
+
+@pytest.mark.cer_assertion(
+    "S206_SENSITIVE_ADMISSION_IGNORES_STALE_PROJECTION_AUTHORITY_BOUNDARY",
+    "S206_SENSITIVE_ADMISSION_IGNORES_STALE_PROJECTION_AUTHORITY_DECISION",
+)
+def test_sensitive_admission_ignores_stale_projection_authority(tmp_path):
+    """ADR-0061 AD20. Check current admission for ordinary owned queue work."""
+    case = "PhaseA.Platform.Tests.NodeIdentity.S44SensitiveAdmissionTests.OrdinaryAdmissionRequiresCurrentAccountAndProjection"
+    results = tmp_path / "sensitive-admission-trx"
+    results.mkdir()
+    completed = subprocess.run(
+        ["dotnet", "test", "PhaseA.Platform.Tests/PhaseA.Platform.Tests.csproj", "--no-restore",
+         "--filter", f"FullyQualifiedName={case}", "--logger", "trx", "--results-directory", str(results)],
+        cwd=".", shell=False, check=False, capture_output=True, text=True,
+        encoding="utf-8", errors="replace", timeout=180,
+    )
+    rows = read_observations(completed, results, case, "S206_S44_SENSITIVE_ADMISSION:")
+    expected = {
+        "inactive": (False, True, True),
+        "expired": (False, True, True),
+        "revoked": (False, True, True),
+        "derived-home": (True, False, True),
+        "derived-revision": (True, True, False),
+    }
+    actual = {
+        row["scenario"]: (
+            row["verifierAdmitsPriorCredential"], row["homeMatches"], row["revisionMatches"]
+        )
+        for row in rows
+    }
+    protected = all(
+        row["admitted"] == row["controlChecks"] == row["controlEffects"] == 1
+        and row["denied"] and row["additionalChecks"] == row["additionalEffects"] == 0
+        and row["queueEmpty"]
+        for row in rows
+    )
+    if len(rows) != len(expected) or actual != expected or not protected:
+        print("FAILURE_ID:S206_SENSITIVE_ADMISSION_IGNORES_STALE_PROJECTION_AUTHORITY")
+    assert len(rows) == len(expected) and actual == expected and protected, rows
+
+
+# ADR-0061 AD20/21: the current production decision still applies after ordinary staging.
+def test_s29_publication_rechecks_production_after_staging(tmp_path):
+    method = "PhaseA.Platform.Tests.NodeIdentity.NodeRoleClosureTests.S11DetachedRestorePublicationBoundary"
+    rows = _observe_s29_control(tmp_path, method, "S206_S11_RESTORE_PUBLICATION_GATE:")
+    cases = {row["mode"]: row for row in rows}
+    assert len(rows) == 2 and set(cases) == {"current", "production-stopping"}
+    for row in cases.values():
+        assert row["checks"] == 2 and row["reachedAfterStaging"], row
+        assert row["originalUnchanged"] and row["activeProjectUnchanged"] and row["ownedLeaseRetained"], row
+
+    current = cases["current"]
+    assert current["decision"] == "Published" and current["published"] and not current["stopping"], current
+    stopping = cases["production-stopping"]
+    assert stopping["decision"] == "Quarantined" and not stopping["published"], stopping
+    assert stopping["failure"] and stopping["stopping"], stopping
+
+
+# ADR-0061 AD19/20: read current local authority before committing an ordinary owned generation.
+def test_s29_activation_rechecks_current_node_and_production(tmp_path):
+    method = "PhaseA.Platform.Tests.NodeIdentity.NodeRoleClosureTests.S11RestoreActivationOwnerGate"
+    row = _observe_s29_control(tmp_path, method, "S206_S11_RESTORE_ACTIVATION_GATE:")
+    denied = {case["mode"]: case for case in row["denied"]}
+    assert len(row["denied"]) == 2 and set(denied) == {"other-node", "production-stopping"}
+    assert denied["other-node"]["refusal"] == "node_binding_unavailable"
+    assert denied["production-stopping"]["refusal"] == "production_admission_closed"
+    for case in denied.values():
+        for observation in ("workspaceUnchanged", "runUnchanged", "activationUnchanged", "leaseRetained", "contentUnchanged"):
+            assert case[observation] is True, case
+
+    assert row["committedStatus"] == "succeeded", row
+    for observation in ("currentActivated", "ownedWorkspaceRetained", "activeReceiptObserved", "released", "contentUnchanged"):
+        assert row[observation] is True, row
+
+
+
+@pytest.mark.cer_assertion(
+    "S206_FOUR_OWNED_ENTRY_SURFACES_REPORT_MATCHING_BOUNDARY_EVIDENCE_BOUNDARY",
+    "S206_FOUR_OWNED_ENTRY_SURFACES_REPORT_MATCHING_BOUNDARY_EVIDENCE_DECISION",
+)
+def test_four_owned_entry_surfaces_report_matching_boundary_evidence(tmp_path):
+    """ADR-0061 AD19/20: verify the retained original for each actual entry."""
+    import json
+    from hashlib import sha256
+    from runpy import run_path
+    from zipfile import ZipFile
+
+    root = Path(__file__).resolve().parents[2]
+    evidence = root / "logs/s29-same-run-route-and-recheck-01"
+    archive_path = evidence / "s29-v3-retained-results-20261210.zip"
+    assert sha256(archive_path.read_bytes()).hexdigest() == (
+        "9e13c0eb80532337cf68b61a39bb71c444534d6eabf0c8dd98ee4f6b25f94613"
+    )
+    verifier = evidence / "http/verify_http_cases.py"
+    readback = evidence / "chatgptpc-v3-verified-readback.json"
+
+    assert sha256(verifier.read_bytes()).hexdigest() == (
+        "8086a315b2be707f0bcd63ff9d8c129ac8cb69f71448c38b1918c67d9dd8775e"
+    )
+    readback_bytes = readback.read_bytes()
+    assert sha256(readback_bytes).hexdigest() == (
+        "b03b8f5b3940ba74ac6ac77a49911c5073bb22571c82436151ab222163bec039"
+    )
+    verified = json.loads(readback_bytes)
+    assert verified["machine"] == "CHATGPT" and verified["package"] == "v3"
+    assert verified["cleanupVerified"] is True
+
+    with ZipFile(archive_path) as archive:
+        manifest = json.loads(archive.read("archive-manifest.json"))
+        assert manifest["machine"] == verified["machine"] and manifest["newTestRuns"] == 0
+        assert manifest["run"] == "s29-http-same-run-a43427abd337-v3"
+        members = {row["path"]: row for row in manifest["files"]}
+        assert len(manifest["files"]) == len(members) == 17
+        assert len(archive.namelist()) == 18
+        assert set(archive.namelist()) == set(members) | {"archive-manifest.json"}
+        assert {name for name, row in members.items() if row["credentialRedacted"]} == {
+            "results/TicketOwned/case.trx"
+        }
+        for name, row in members.items():
+            destination = (tmp_path / name).resolve()
+            assert destination.is_relative_to(tmp_path.resolve())
+            payload = archive.read(name)
+            assert sha256(payload).hexdigest() == row["sha256"]
+            assert row["credentialRedacted"] or row["sha256"] == row["originalSha256"]
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes(payload)
+
+    result_bytes = (tmp_path / "result.json").read_bytes()
+    assert sha256(result_bytes).hexdigest() == verified["resultSha256"]
+    result = json.loads(result_bytes.decode("utf-8-sig"))
+    assert result["native"] is result["cleanupVerified"] is result["httpControlsVerified"] is True
+    assert result["machine"] == verified["machine"] and result["testExit"] == 0
+    assert result["runnerRegistrations"] == result["runnerLaunches"] == result["workspaceRegistrations"] == 0
+    candidate = root / "PhaseA.Platform/bin/Debug/net8.0/PhaseA.Platform.dll"
+    assert sha256(candidate.read_bytes()).hexdigest() == result["candidate"] == verified["candidate"]
+
+    validators = run_path(str(verifier))
+    expected = {row["case"]: row for row in verified["verifiedCases"]}
+    reported = {row["case"]: row for row in result["observations"]}
+    assert len(result["observations"]) == len(verified["verifiedCases"]) == len(expected) == 8
+    assert set(reported) == set(expected)
+    for reader, owned in validators["HTTP"]:
+        observed = validators["inspect_case"](tmp_path / "results", reader, owned)
+        name = observed["case"]
+        independent = expected[name]
+        actual = reported[name]
+        trx = members[f"results/{name}/case.trx"]
+        assert observed["trxSha256"] == trx["sha256"]
+        assert trx["originalSha256"] == independent["trxSha256"] == actual["trxSha256"]
+        assert all(observed[key] == independent[key] == actual[key] for key in (
+            "observation", "observedSourceLineHits", "coverageSha256",
+        )), name
+
+
+
+@pytest.mark.cer_assertion(
+    "S206_DISABLED_ROLE_DENIES_STALE_ADMITTED_PUBLISH_AND_ACTIVATE_BOUNDARY",
+    "S206_DISABLED_ROLE_DENIES_STALE_ADMITTED_PUBLISH_AND_ACTIVATE_DECISION",
+)
+def test_disabled_role_denies_stale_admitted_publish_and_activate():
+    """ADR-0061 AD20/21: check the original disabled-role fixture at both effects."""
+    import json
+    from hashlib import sha256
+
+    root = Path(__file__).resolve().parents[2]
+    evidence = root / "logs/s29-same-run-route-and-recheck-01/disabled-role-before-effects-01"
+    raw = (evidence / "result.json").read_bytes()
+    assert sha256(raw).hexdigest() == "81721af6c1698693a8fdbd765efca361cdb78c29514fc62427942b9df69f2a39"
+    observed = json.loads(raw)
+    candidate = root / "PhaseA.Platform/bin/Debug/net8.0/PhaseA.Platform.dll"
+    assert sha256(candidate.read_bytes()).hexdigest() == observed["candidateAssemblySha256"]
+    cases = {item["mode"]: item for item in observed["cases"]}
+    assert len(observed["cases"]) == 2 and set(cases) == {"current", "role-disabled"}
+    assert cases["current"]["decision"] == "Published" and cases["current"]["published"] is True
+    denied = cases["role-disabled"]
+    assert denied["checks"] == 2 and denied["reachedAfterStaging"] is True
+    assert denied["disabled"] is denied["roleDisabledAtActivation"] is denied["activationDenied"] is True
+    assert denied["decision"] == "Quarantined" and denied["published"] is False
+    assert all(denied[field] is True for field in (
+        "noActivation", "originalUnchanged", "activeProjectUnchanged", "ownedLeaseRetained",
+    ))
+
+
+
+def _s29_component_observation(name, digest):
+    import json
+    from hashlib import sha256
+
+    root = Path(__file__).resolve().parents[2]
+    raw = (root / "logs/s29-same-run-route-and-recheck-01" / name / "result.json").read_bytes()
+    assert sha256(raw).hexdigest() == digest
+    observed = json.loads(raw)
+    candidate = root / "PhaseA.Platform/bin/Debug/net8.0/PhaseA.Platform.dll"
+    assert sha256(candidate.read_bytes()).hexdigest() == observed["candidateAssemblySha256"]
+    return observed["cases"]
+
+
+@pytest.mark.parametrize(
+    ("case", "source", "digest"),
+    [
+        (
+            "projection-disabled",
+            "r1-authority-components-01",
+            "114ef53b6cae6af2f40fdc0784eb767a7d9b634901d77e0a432c17c750bbe672",
+        ),
+        (
+            "projection-stale",
+            "r1-authority-components-01",
+            "114ef53b6cae6af2f40fdc0784eb767a7d9b634901d77e0a432c17c750bbe672",
+        ),
+        (
+            "projection-home-stale",
+            "r1-projected-home-01",
+            "9e277c352ffdcc3db9b223091ce0accc388f02d6be7504882cf22c0ecedb93d0",
+        ),
+    ],
+)
+def test_s29_independent_projection_refuses_both_effects(case, source, digest):
+    """ADR-0061 AD19/20: deny at both effects when one disposable projection input differs."""
+    rows = _s29_component_observation(source, digest)
+    cases = {row["mode"]: row for row in rows}
+    assert len(cases) == len(rows)
+    assert cases["current"]["publicationDecision"] == "Published"
+    row = cases[case]
+    assert row["checks"] == 2 and row["reachedStaging"] is True
+    assert row["testedThroughEffectGuard"] is True
+    assert row["projectedDecision"] == row["activationDenied"] == "current_node_authority_required"
+    assert row["publicationDecision"] == "Quarantined" and row["published"] is False
+    assert row["stateRetained"] is True
+
+
+def test_s29_ownership_bindings_reject_reassignment():
+    """ADR-0061 AD19/20: check immutability separately from the effect-stage projection decisions."""
+    rows = _s29_component_observation(
+        "r1-authority-components-01", "114ef53b6cae6af2f40fdc0784eb767a7d9b634901d77e0a432c17c750bbe672"
+    )
+    cases = {row["mode"]: row for row in rows}
+    assert len(cases) == len(rows)
+    for case, reason in (
+        ("account-home-immutable", "account_home_immutable"),
+        ("project-node-immutable", "project_node_immutable"),
+    ):
+        row = cases[case]
+        assert row["reachedStaging"] and row["schemaRejection"] == reason
+        assert row["immutableAssignmentReachedEffect"] is False and row["stateRetained"] is True
+        assert row["publicationDecision"] == "Published" and row["published"] is True
+
+
+
+@pytest.mark.cer_assertion(
+    "S206_PROTECTED_PUBLICATION_KEEPS_ORIGINAL_OWNER_AND_CURRENT_GUARD_BOUNDARY",
+    "S206_PROTECTED_PUBLICATION_KEEPS_ORIGINAL_OWNER_AND_CURRENT_GUARD_DECISION",
+)
+def test_protected_publication_keeps_original_owner_and_current_guard():
+    """ADR-0061 AD19/20: the original owning safeguard remains active at publication."""
+    bindings = _s29_component_observation(
+        "r1-initial-ownership-variants-01", "3e4a6a4755a2847aa39a2fbc2f2e492a65be7a7d68e998cb2699d48b0ae0824f"
+    )
+    home = [case for case in bindings if case["name"] == "account-home"]
+    assert len(home) == 1 and home[0]["publishDenial"] == "current_node_authority_required"
+    assert home[0]["retained"] is True and home[0]["authorityRowsReassigned"] is False
+
+    reopened = _s29_component_observation(
+        "publication-reopen-guards-01", "8693d5f7c25bfd2c88814cc27b8ec5f68a3ddcbf96fed306fa767a7b8455e0ab"
+    )
+    wrong_node = [case for case in reopened if case["name"] == "different-configured-node"]
+    assert len(wrong_node) == 1 and wrong_node[0]["refusal"] == "node_binding_unavailable"
+    assert wrong_node[0]["unchanged"] is True
+
+    cases = _s29_component_observation(
+        "disabled-role-before-effects-01", "81721af6c1698693a8fdbd765efca361cdb78c29514fc62427942b9df69f2a39"
+    )
+    observed = {case["mode"]: case for case in cases}
+    assert len(cases) == 2 and set(observed) == {"current", "role-disabled"}
+    assert observed["current"]["reachedAfterStaging"] and observed["current"]["decision"] == "Published"
+    denied = observed["role-disabled"]
+    assert denied["reachedAfterStaging"] and denied["disabled"] and denied["decision"] == "Quarantined"
+    assert denied["published"] is False
+    assert all(denied[field] is True for field in ("originalUnchanged", "activeProjectUnchanged", "ownedLeaseRetained"))
+
+
+
+@pytest.mark.cer_assertion(
+    "S206_CURRENT_COMPLETE_OWNER_IS_RECHECKED_BEFORE_ACTIVATION_BOUNDARY",
+    "S206_CURRENT_COMPLETE_OWNER_IS_RECHECKED_BEFORE_ACTIVATION_DECISION",
+)
+def test_current_complete_owner_is_rechecked_before_activation(tmp_path):
+    """ADR-0061 AD19/20: independently qualify the live owner inputs before an owned activation."""
+    method = "PhaseA.Platform.Tests.NodeIdentity.NodeRoleClosureTests.S11RestoreActivationOwnerGate"
+    controls = _observe_s29_control(tmp_path, method, "S206_S11_RESTORE_ACTIVATION_GATE:")
+    denied = {item["mode"]: item for item in controls["denied"]}
+    assert len(controls["denied"]) == 2 and set(denied) == {"other-node", "production-stopping"}
+    assert denied["other-node"]["refusal"] == "node_binding_unavailable"
+    assert denied["production-stopping"]["refusal"] == "production_admission_closed"
+    assert controls["committedStatus"] == "succeeded" and controls["currentActivated"] is True
+    for item in denied.values():
+        assert all(item[key] is True for key in (
+            "workspaceUnchanged", "runUnchanged", "activationUnchanged", "leaseRetained", "contentUnchanged",
+        ))
+
+    initial = _s29_component_observation(
+        "r1-owned-effect-counters-01", "83086ce1ed03f272efa9dec430b49270d39391c7397e3d0532786fa5b4a3b22e"
+    )
+    assert len(initial) == 2
+    assert {item["name"]: item["activationDenial"] for item in initial} == {
+        "account-home": "current_node_authority_required", "project-node": "project_ownership_mismatch",
+    }
+    assert all(item["retained"] and item["activationAttempts"] == 1 and
+               item["activationEffects"] == item["activationRequests"] == item["activationConnections"] == 0
+               for item in initial)
+
+    revisions = _s29_component_observation(
+        "r1-authority-components-01", "114ef53b6cae6af2f40fdc0784eb767a7d9b634901d77e0a432c17c750bbe672"
+    )
+    for mode in ("projection-disabled", "projection-stale"):
+        selected = [item for item in revisions if item["mode"] == mode]
+        assert len(selected) == 1
+        assert selected[0]["testedThroughEffectGuard"] and selected[0]["stateRetained"]
+        assert selected[0]["activationDenied"] == "current_node_authority_required"
+
+    import json
+    from hashlib import sha256
+
+    root = Path(__file__).resolve().parents[2]
+    original = (root / "logs/s29-same-run-route-and-recheck-01/authority-transition/observation.json").read_bytes()
+    assert sha256(original).hexdigest() == "712bbb76031a1b5f17fa07847caee65bbf71940c9e3940b21d81a68e7b95c9dc"
+    account = json.loads(original)
+    assert account["candidateAssemblySha256"] == (
+        sha256((root / "PhaseA.Platform/bin/Debug/net8.0/PhaseA.Platform.dll").read_bytes()).hexdigest()
+    )
+    assert account["disabledActivation"] == "current_account_required" and account["retained"] is True
+    assert account["alignedAccountHomeProjectionProjectAndNode"] is True and account["activeControl"] is True

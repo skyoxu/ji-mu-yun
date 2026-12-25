@@ -16,8 +16,490 @@ using Xunit.Abstractions;
 namespace PhaseA.Platform.Tests.NodeIdentity;
 
 // ADR-0061 AD14/17/25: actual protected Program composition and disposable SQLite.
+[Collection("PhaseA process HTTP")]
 public sealed class NodeNoticeTests(ITestOutputHelper output)
 {
+    [Fact]
+    public async Task OrdinaryLocalNoticeScopeObservations()
+    {
+        const string projectId = "s84";
+        var fixture = await S206QueueFixture.CreateAsync(projectId, administrator: true);
+        using var current = S206TestSupport.EnterCurrentContext(fixture.Context);
+        var publisher = fixture.Store.CreateNoticePublisher();
+        var now = DateTimeOffset.UtcNow;
+        var publication = new NodeNoticePublication("s84-local", 1, "Ordinary local notice",
+            "account", fixture.AccountId, now.AddMinutes(-1), now.AddMinutes(5), true, 1, "local-s84-revision");
+        var published = await publisher.PublishAsync(publication);
+        var reader = fixture.Store.CreateNoticeReader();
+        var before = await reader.DetailAsync(publication.NoticeId);
+        var marked = await reader.MarkReadAsync(publication.NoticeId, publication.Revision);
+        var after = await reader.DetailAsync(publication.NoticeId);
+        output.WriteLine("S206_S84_LOCAL_NOTICE:" + JsonSerializer.Serialize(new
+        {
+            published, before, marked, after, listed = await reader.ListAsync(),
+            publisher = publisher.GetType().FullName, reader = reader.GetType().FullName,
+        }));
+    }
+
+
+    // ADR-0061 AD25: publish a local revision, then observe only its reader's read marker change.
+    [Fact]
+    public async Task OrdinaryLocalNoticeRevisionAndReadMarker()
+    {
+        var root = S206TestSupport.CreateOwnedFixtureRoot("s44-notice-");
+        Directory.CreateDirectory(root);
+        var options = S206TestSupport.OwnedNodeOptions(new()
+        {
+            ["HOSTED_WORKSPACE_ROOT"] = Path.Combine(root, "workspaces"),
+        });
+        var connectionString = new SqliteConnectionStringBuilder
+        {
+            DataSource = Path.Combine(root, "metadata.sqlite3"),
+            Pooling = false,
+        }.ToString();
+        await SqliteMetadataSchema.InitializeSingleNodeTestAsync(connectionString, options);
+        var store = new PhaseAMetadataStore(connectionString, options);
+        var publisherContext = await S206TestSupport.FixtureContextAsync(store, options.AdminTokenHash);
+        var readerAccount = await store.CreateUserAccountAsync("s44-recipient", 2);
+        var otherAccount = await store.CreateUserAccountAsync("s44-other-reader", 2);
+        var readerContext = await S206TestSupport.FixtureContextAsync(store, PhaseAAuth.HashTokenForStorage(readerAccount.Token));
+        var otherContext = await S206TestSupport.FixtureContextAsync(store, PhaseAAuth.HashTokenForStorage(otherAccount.Token));
+        var publisher = store.CreateNoticePublisher();
+        var reader = store.CreateNoticeReader();
+        var now = DateTimeOffset.UtcNow;
+        var first = new NodeNoticePublication("s44-local", 1, "Planned maintenance", "account",
+            readerContext.AccountId, now.AddMinutes(-1), now.AddMinutes(5), true, 1, "local-one");
+        var second = first with { Revision = 2, ChangeRevision = 2, ChangeRef = "local-two", Body = "Maintenance <review window> & notes" };
+
+        await using var db = new SqliteConnection(connectionString);
+        await db.OpenAsync();
+        await using (var seed = db.CreateCommand())
+        {
+            seed.CommandText = """
+                INSERT INTO projects (id, account_id, name, game_name, game_type_source, template_rule_id, created_utc, node_id)
+                VALUES ('s44-project', $reader, 'Example project', 'Example project', 'manual', 'fixture', $now, $node);
+                INSERT INTO runs (id, project_id, run_type, status, created_utc, evidence_json)
+                VALUES ('s44-run', 's44-project', 'fixture', 'completed', $now, '{"stage":"ordinary-fixture"}');
+                INSERT INTO admin_account_audit_events (id, actor_account_id, action, target_account_id, metadata_json, created_utc)
+                VALUES ('s44-audit', $publisher, 'fixture-seed', $reader, '{"kind":"independent-control"}', $now);
+                """;
+            seed.Parameters.AddWithValue("$reader", readerContext.AccountId);
+            seed.Parameters.AddWithValue("$publisher", publisherContext.AccountId);
+            seed.Parameters.AddWithValue("$node", options.NodeId!);
+            seed.Parameters.AddWithValue("$now", now.ToString("O"));
+            Assert.Equal(3, await seed.ExecuteNonQueryAsync());
+        }
+
+        async Task<List<object?[]>> ReadRowsAsync(string query)
+        {
+            await using var command = db.CreateCommand();
+            command.CommandText = query;
+            await using var rows = await command.ExecuteReaderAsync();
+            var data = new List<object?[]>();
+            while (await rows.ReadAsync())
+                data.Add(Enumerable.Range(0, rows.FieldCount).Select(i => rows.IsDBNull(i) ? null : rows.GetValue(i)).ToArray());
+            return data;
+        }
+
+        bool firstPublished, secondPublished;
+        using (S206TestSupport.EnterCurrentContext(publisherContext))
+            firstPublished = await publisher.PublishAsync(first);
+        NodeNotice? original;
+        using (S206TestSupport.EnterCurrentContext(readerContext))
+            original = await reader.DetailAsync(first.NoticeId);
+        using (S206TestSupport.EnterCurrentContext(publisherContext))
+            secondPublished = await publisher.PublishAsync(second);
+
+        const string projectQuery = "SELECT id,account_id,node_id FROM projects ORDER BY id;";
+        const string authorityQuery = """
+            SELECT id,home_node_id,is_disabled,is_admin,authority_revision FROM accounts ORDER BY id;
+            """;
+        var beforeNotice = await StateAsync(connectionString);
+        var beforeProjects = await ReadRowsAsync(projectQuery);
+        var beforeAuthority = await ReadRowsAsync(authorityQuery);
+        var beforeEvidence = await ReadRowsAsync("SELECT * FROM runs ORDER BY id;");
+        var beforeAudit = await ReadRowsAsync("SELECT * FROM admin_account_audit_events ORDER BY id;");
+        var projection = await ReadRowsAsync("""
+            SELECT f.notice_id, f.revision, f.change_revision, f.change_ref,
+                   p.node_id, p.source_revision, p.change_revision, p.change_ref,
+                   f.audience_id, p.is_visible, f.valid_until_utc
+            FROM notice_facts f JOIN node_notice_projections p ON p.notice_id=f.notice_id;
+            """);
+        var schema = new Dictionary<string, string[]>();
+        foreach (var table in new[] { "notice_facts", "node_notice_projections", "notice_read_state" })
+        {
+            await using var columns = db.CreateCommand();
+            columns.CommandText = "SELECT name FROM pragma_table_info($table) ORDER BY name;";
+            columns.Parameters.AddWithValue("$table", table);
+            await using var rows = await columns.ExecuteReaderAsync();
+            var names = new List<string>();
+            while (await rows.ReadAsync())
+                names.Add(rows.GetString(0));
+            schema.Add(table, names.ToArray());
+        }
+        IReadOnlyList<NodeNotice> otherBefore, otherAfter, visible;
+        using (S206TestSupport.EnterCurrentContext(otherContext))
+            otherBefore = await reader.ListAsync();
+        NodeNotice? unread, read;
+        bool marked;
+        using (S206TestSupport.EnterCurrentContext(readerContext))
+        {
+            unread = await reader.DetailAsync(second.NoticeId);
+            visible = await reader.ListAsync();
+            marked = await reader.MarkReadAsync(second.NoticeId, second.Revision);
+            read = await reader.DetailAsync(second.NoticeId);
+        }
+        using (S206TestSupport.EnterCurrentContext(otherContext))
+            otherAfter = await reader.ListAsync();
+
+        var afterNotice = await StateAsync(connectionString);
+        var afterProjects = await ReadRowsAsync(projectQuery);
+        var afterAuthority = await ReadRowsAsync(authorityQuery);
+        var afterEvidence = await ReadRowsAsync("SELECT * FROM runs ORDER BY id;");
+        var afterAudit = await ReadRowsAsync("SELECT * FROM admin_account_audit_events ORDER BY id;");
+        var authorityBefore = await ReadRowsAsync(authorityQuery);
+        var localNotice = new NodeNoticePublication("s44-local-node", 1, "Local node advisory", "node",
+            options.NodeId, now.AddMinutes(-1), now.AddMinutes(5), true, 1, "current-node-advisory");
+        var otherNotice = localNotice with
+        {
+            NoticeId = "s44-other-node", AudienceId = "other-fixture-node", ChangeRef = "other-node-advisory",
+        };
+        bool localPublished, otherPublished;
+        using (S206TestSupport.EnterCurrentContext(publisherContext))
+        {
+            localPublished = await publisher.PublishAsync(localNotice);
+            otherPublished = await publisher.PublishAsync(otherNotice);
+        }
+        NodeNotice? matchingNode, differentNode;
+        using (S206TestSupport.EnterCurrentContext(readerContext))
+        {
+            matchingNode = await reader.DetailAsync(localNotice.NoticeId);
+            differentNode = await reader.DetailAsync(otherNotice.NoticeId);
+        }
+        var nodeProjections = await ReadRowsAsync("""
+            SELECT f.notice_id, f.audience_id, f.revision, f.change_revision, f.change_ref,
+                   p.node_id, p.source_revision, p.change_revision, p.change_ref, p.is_visible
+            FROM notice_facts f JOIN node_notice_projections p ON p.notice_id=f.notice_id
+            WHERE f.audience_kind='node' ORDER BY f.notice_id;
+            """);
+        var beforeReaderPublication = await StateAsync(connectionString);
+        string? readerPublicationDenial = null;
+        using (S206TestSupport.EnterCurrentContext(readerContext))
+        {
+            try
+            {
+                await publisher.PublishAsync(localNotice with
+                {
+                    NoticeId = "s44-reader-advisory", ChangeRef = "ordinary-reader-advisory",
+                });
+            }
+            catch (UnauthorizedAccessException error)
+            {
+                readerPublicationDenial = error.Message;
+            }
+        }
+        var afterReaderPublication = await StateAsync(connectionString);
+
+        output.WriteLine("S206_S44_LOCAL_NOTICE:" + JsonSerializer.Serialize(new
+        {
+            firstPublished, secondPublished, original, unread, read, visible, marked,
+            otherBefore, otherAfter, projection, schema,
+            node = options.NodeId, recipient = readerContext.AccountId,
+            expectedExpiry = second.ValidUntilUtc,
+            readerMethods = reader.GetType().GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+                .Select(method => method.Name).Order(StringComparer.Ordinal).ToArray(),
+            beforeNotice, afterNotice, beforeEvidence, afterEvidence, beforeAudit, afterAudit,
+            beforeProjects, afterProjects, beforeAuthority, afterAuthority,
+            nodeProjection = new
+            {
+                localPublished, otherPublished, matchingNode, differentNode, nodeProjections,
+                readerPublicationDenial, beforeReaderPublication, afterReaderPublication,
+                authorityBefore, authorityAfter = await ReadRowsAsync(authorityQuery),
+            },
+        }));
+    }
+
+    [Fact]
+    public async Task LocalNoticeEligibilityObservations()
+    {
+        var root = S206TestSupport.CreateOwnedFixtureRoot("s57-notice-");
+        Directory.CreateDirectory(root);
+        var options = S206TestSupport.OwnedNodeOptions(new()
+        {
+            ["HOSTED_WORKSPACE_ROOT"] = Path.Combine(root, "workspaces"),
+        });
+        var connection = new SqliteConnectionStringBuilder
+        {
+            DataSource = Path.Combine(root, "metadata.sqlite3"),
+            Pooling = false,
+        }.ToString();
+        await SqliteMetadataSchema.InitializeSingleNodeTestAsync(connection, options);
+        var store = new PhaseAMetadataStore(connection, options);
+        var admin = await S206TestSupport.FixtureContextAsync(store, options.AdminTokenHash);
+        async Task<RequestContext> CreateReaderAsync(string username)
+        {
+            var account = await store.CreateUserAccountAsync(username, 2);
+            return await S206TestSupport.FixtureContextAsync(store, PhaseAAuth.HashTokenForStorage(account.Token));
+        }
+
+        var owner = await CreateReaderAsync("notice-owner");
+        var peer = await CreateReaderAsync("notice-peer");
+        var publisher = store.CreateNoticePublisher();
+        var reader = store.CreateNoticeReader();
+        var now = DateTimeOffset.UtcNow;
+        NodeNoticePublication Notice(string id, string audience, string? target,
+            DateTimeOffset? starts = null, DateTimeOffset? ends = null) =>
+            new(id, 1, "Ordinary notice " + id, audience, target,
+                starts ?? now.AddMinutes(-5), ends ?? now.AddMinutes(20), true, 1, id + "-1");
+        var all = Notice("all", "all", null);
+        var local = Notice("local", "node", options.NodeId);
+        var own = Notice("own", "account", owner.AccountId);
+        var peerOnly = Notice("peer", "account", peer.AccountId);
+        var remote = Notice("different-node", "node", "other-fixture-node");
+        var expired = Notice("expired", "all", null, now.AddMinutes(-10), now.AddMinutes(-1));
+        var future = Notice("future", "all", null, now.AddMinutes(20), now.AddMinutes(40));
+        var publications = new[] { all, local, own, peerOnly, remote, expired, future };
+        var statuses = new List<bool>();
+        using (S206TestSupport.EnterCurrentContext(admin))
+            foreach (var notice in publications)
+                statuses.Add(await publisher.PublishAsync(notice));
+
+        var checks = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+        async Task<T> ObserveQueryAsync<T>(string label, Func<Task<T>> query)
+        {
+            var before = await StateAsync(connection);
+            try
+            {
+                return await query();
+            }
+            finally
+            {
+                var after = await StateAsync(connection);
+                var comparison = before.EnumerateObject().ToDictionary(
+                    item => item.Name,
+                    item => item.Value.GetRawText() == after.GetProperty(item.Name).GetRawText());
+                checks.Add(label, JsonSerializer.SerializeToElement(comparison));
+            }
+        }
+
+        var published = await StateAsync(connection);
+        IReadOnlyList<NodeNotice> initial, peerList;
+        int initialCount;
+        Dictionary<string, NodeNotice?> initialDetails = new(StringComparer.Ordinal);
+        using (S206TestSupport.EnterCurrentContext(owner))
+        {
+            initial = await ObserveQueryAsync("list/owner-initial", () => reader.ListAsync());
+            initialCount = await ObserveQueryAsync("count/owner-initial", () => reader.UnreadCountAsync());
+            foreach (var notice in publications)
+                initialDetails[notice.NoticeId] = await ObserveQueryAsync("detail/initial-" + notice.NoticeId,
+                    () => reader.DetailAsync(notice.NoticeId));
+        }
+        NodeNotice? peerDetail, ownerOnlyToPeer;
+        using (S206TestSupport.EnterCurrentContext(peer))
+        {
+            peerList = await ObserveQueryAsync("list/peer-initial", () => reader.ListAsync());
+            peerDetail = await ObserveQueryAsync("detail/peer-own", () => reader.DetailAsync("peer"));
+            ownerOnlyToPeer = await ObserveQueryAsync("detail/peer-other-account", () => reader.DetailAsync("own"));
+        }
+        var afterQuery = await StateAsync(connection);
+
+        async Task<object> ObserveReadAsync(string label, RequestContext context,
+            string noticeId, long revision, NodeNoticeReader? currentReader = null)
+        {
+            currentReader ??= reader;
+            var before = (await StateAsync(connection)).GetProperty("notice_read_state");
+            bool? marked = null;
+            NodeNotice? detail = null;
+            bool denied = false;
+            using (S206TestSupport.EnterCurrentContext(context))
+            {
+                try
+                {
+                    detail = await ObserveQueryAsync("detail/" + label, () => currentReader.DetailAsync(noticeId));
+                    marked = await currentReader.MarkReadAsync(noticeId, revision);
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    denied = true;
+                }
+            }
+            var after = (await StateAsync(connection)).GetProperty("notice_read_state");
+            return new { label, marked, detail, denied, before, after };
+        }
+
+        var reads = new List<object>
+        {
+            await ObserveReadAsync("all", owner, "all", 1),
+            await ObserveReadAsync("node", owner, "local", 1),
+            await ObserveReadAsync("account", owner, "own", 1),
+            await ObserveReadAsync("repeat", owner, "own", 1),
+            await ObserveReadAsync("audience", owner, "peer", 1),
+            await ObserveReadAsync("node-scope", owner, "different-node", 1),
+            await ObserveReadAsync("expired", owner, "expired", 1),
+            await ObserveReadAsync("future", owner, "future", 1),
+            await ObserveReadAsync("unknown", owner, "unknown", 1),
+        };
+
+        int ownerAfterRead, peerAfterRead;
+        using (S206TestSupport.EnterCurrentContext(owner))
+            ownerAfterRead = await ObserveQueryAsync("count/owner-read", () => reader.UnreadCountAsync());
+        using (S206TestSupport.EnterCurrentContext(peer))
+            peerAfterRead = await ObserveQueryAsync("count/peer-unchanged", () => reader.UnreadCountAsync());
+
+        await store.SetUserDisabledAsync(peer.AccountId, true);
+        var disabledListRejected = false;
+        var disabledCountRejected = false;
+        using (S206TestSupport.EnterCurrentContext(peer))
+        {
+            try { await ObserveQueryAsync("list/disabled", () => reader.ListAsync()); }
+            catch (UnauthorizedAccessException) { disabledListRejected = true; }
+            try { await ObserveQueryAsync("count/disabled", () => reader.UnreadCountAsync()); }
+            catch (UnauthorizedAccessException) { disabledCountRejected = true; }
+        }
+        reads.Add(await ObserveReadAsync("disabled", peer, "all", 1));
+        await store.SetUserDisabledAsync(peer.AccountId, false);
+        IReadOnlyList<NodeNotice> enabledAgain;
+        using (S206TestSupport.EnterCurrentContext(peer))
+            enabledAgain = await ObserveQueryAsync("list/peer-reenabled", () => reader.ListAsync());
+        var afterEligibility = await StateAsync(connection);
+
+        async Task<(bool List, bool Count)> ReadRejectionsAsync(string label, RequestContext context, NodeNoticeReader selectedReader)
+        {
+            using var current = S206TestSupport.EnterCurrentContext(context);
+            bool list = false, count = false;
+            try { await ObserveQueryAsync("list/" + label, () => selectedReader.ListAsync()); }
+            catch (UnauthorizedAccessException) { list = true; }
+            try { await ObserveQueryAsync("count/" + label, () => selectedReader.UnreadCountAsync()); }
+            catch (UnauthorizedAccessException) { count = true; }
+            return (list, count);
+        }
+
+        // Seed a pre-existing foreign-home account in this disposable store.
+        // Its immutable home stays fixed while the real reader checks locality.
+        var otherHomeCredential = PhaseAAuth.HashTokenForStorage(Guid.NewGuid().ToString("N"));
+        await using (var database = new SqliteConnection(connection))
+        {
+            await database.OpenAsync();
+            await using var command = database.CreateCommand();
+            command.CommandText = """
+                INSERT INTO accounts(id, username, token_hash, is_admin, created_utc, home_node_id)
+                VALUES ('s57-other-home', 'notice-other-home', $credential, 0, $created, 'other-home-fixture-node');
+                """;
+            command.Parameters.AddWithValue("$credential", otherHomeCredential);
+            command.Parameters.AddWithValue("$created", now.ToString("O"));
+            if (await command.ExecuteNonQueryAsync() != 1)
+                throw new InvalidOperationException("Disposable notice home fixture is unavailable.");
+        }
+        var otherHome = await S206TestSupport.FixtureContextAsync(store, otherHomeCredential);
+        var wrongHome = await ReadRejectionsAsync("wrong-home", otherHome, reader);
+        reads.Add(await ObserveReadAsync("wrong-home", otherHome, "all", 1));
+
+        var otherOptions = S206TestSupport.OwnedNodeOptions(new()
+        {
+            ["HOSTED_WORKSPACE_ROOT"] = Path.Combine(root, "workspaces"),
+            ["PHASEA_NODE_ID"] = "other-fixture-node",
+        });
+        var otherReader = new PhaseAMetadataStore(connection, otherOptions).CreateNoticeReader();
+        var wrongNode = await ReadRejectionsAsync("wrong-node", owner, otherReader);
+        reads.Add(await ObserveReadAsync("local-owner", owner, "all", 1, otherReader));
+
+        var revised = own with { Revision = 2, ChangeRevision = 2, ChangeRef = "own-2", Body = "Revised notice" };
+        using (S206TestSupport.EnterCurrentContext(admin))
+        {
+            statuses.Add(await publisher.PublishAsync(revised));
+            statuses.Add(await publisher.PublishAsync(all with { Active = false, ChangeRevision = 2, ChangeRef = "all-2" }));
+        }
+        reads.Add(await ObserveReadAsync("stale-revision", owner, "own", 1));
+        reads.Add(await ObserveReadAsync("new-revision", owner, "own", 2));
+        reads.Add(await ObserveReadAsync("withdrawn", owner, "all", 1));
+        IReadOnlyList<NodeNotice> finalList;
+        int finalCount;
+        using (S206TestSupport.EnterCurrentContext(owner))
+        {
+            finalList = await ObserveQueryAsync("list/owner-current", () => reader.ListAsync());
+            finalCount = await ObserveQueryAsync("count/owner-current", () => reader.UnreadCountAsync());
+        }
+
+        var boundary = DateTimeOffset.UtcNow.AddSeconds(3);
+        using (S206TestSupport.EnterCurrentContext(admin))
+            Assert.True(await publisher.PublishAsync(Notice("unread-window", "account", owner.AccountId, ends: boundary)));
+        int inWindow, afterExpiry;
+        DateTimeOffset beforeBoundary, afterBoundary;
+        using (S206TestSupport.EnterCurrentContext(owner))
+        {
+            inWindow = await ObserveQueryAsync("count/before-expiry", () => reader.UnreadCountAsync());
+            beforeBoundary = DateTimeOffset.UtcNow;
+            // Wait for the product clock to pass the validity boundary without changing the machine clock.
+            while (DateTimeOffset.UtcNow <= boundary)
+            {
+                var delay = boundary - DateTimeOffset.UtcNow;
+                await Task.Delay(delay > TimeSpan.Zero ? delay + TimeSpan.FromMilliseconds(30) : TimeSpan.FromMilliseconds(30));
+            }
+            afterBoundary = DateTimeOffset.UtcNow;
+            afterExpiry = await ObserveQueryAsync("count/after-expiry", () => reader.UnreadCountAsync());
+        }
+
+        var writerDenied = false;
+        var beforeDeniedPublish = await StateAsync(connection);
+        using (S206TestSupport.EnterCurrentContext(owner))
+        {
+            try { await publisher.PublishAsync(Notice("ordinary-reader-publish", "all", null)); }
+            catch (UnauthorizedAccessException) { writerDenied = true; }
+        }
+        var capabilityViews = new List<object>();
+        foreach (var (label, address) in new[] { ("default", (string?)null), ("configured", "http://127.0.0.1:18157") })
+        {
+            var settings = new Dictionary<string, string?>
+            {
+                ["HOSTED_WORKSPACE_ROOT"] = options.HostedWorkspaceRoot,
+                ["PHASEA_NODE_ID"] = options.NodeId,
+                ["PHASEA_ENABLED_ROLES"] = "production",
+                ["PHASEA_ACCEPT_NEW_ACCOUNTS"] = "false",
+            };
+            if (address is not null)
+                settings["APP_BIND_URL"] = address;
+            var scopedOptions = S206TestSupport.OwnedNodeOptions(settings);
+            var localStore = new PhaseAMetadataStore(connection, scopedOptions);
+            var nodeReader = localStore.CreateNoticeReader();
+            NodeProjectMetadata projectMetadata = localStore;
+            var before = await StateAsync(connection);
+            NodeNotice? observed;
+            using (S206TestSupport.EnterCurrentContext(owner))
+                observed = await nodeReader.DetailAsync("own");
+            var after = await StateAsync(connection);
+            var surfaces = new[] { ("production", (object)nodeReader), ("project", projectMetadata) };
+            foreach (var (role, surface) in surfaces)
+            {
+                var methods = surface.GetType().GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly);
+                bool HasOperation(string term) => methods.Any(method => method.Name.Contains(term, StringComparison.Ordinal));
+                capabilityViews.Add(new
+                {
+                    label, role, service = surface.GetType().Name, bindingUrl = scopedOptions.AppBindUrl,
+                    productionOnly = scopedOptions.ProductionRoleEnabled && !scopedOptions.EntryRoleEnabled,
+                    canPublish = HasOperation("PublishNotice") || HasOperation("PublishAsync"),
+                    canReplaceProjection = HasOperation("ReplaceProjection") || HasOperation("ReplaceNotice"),
+                    exposesPublisher = methods.Any(method => method.ReturnType == typeof(CentralNoticePublisher)),
+                    exposesStore = methods.Any(method => method.ReturnType == typeof(PhaseAMetadataStore)),
+                    currentRevision = observed?.Revision,
+                    stateUnchanged = before.GetRawText() == after.GetRawText(),
+                });
+            }
+        }
+        var final = await StateAsync(connection);
+        output.WriteLine("S206_S57_LOCAL_NOTICE:" + JsonSerializer.Serialize(new
+        {
+            statuses, owner = owner.AccountId, peer = peer.AccountId, node = options.NodeId,
+            initial, initialDetails, peerList, initialCount, published, afterQuery, reads,
+            ownerAfterRead, peerAfterRead, peerDetail, ownerOnlyToPeer,
+            disabledListRejected, disabledCountRejected, enabledAgain, afterEligibility,
+            wrongHomeListRejected = wrongHome.List, wrongHomeCountRejected = wrongHome.Count,
+            otherNodeListRejected = wrongNode.List, otherNodeCountRejected = wrongNode.Count,
+            finalList, finalCount, writerDenied, beforeDeniedPublish, final, checks, capabilityViews,
+            countWindow = new { boundary, beforeBoundary, afterBoundary, inWindow, afterExpiry },
+        }));
+    }
+
+
     [Fact]
     public async Task O_EDDBA9629B7A()
     {
@@ -32,7 +514,11 @@ public sealed class NodeNoticeTests(ITestOutputHelper output)
     [Fact]
     public async Task O_38765C481069() => output.WriteLine("S206_NOTICE_INTEGRATION:"+JsonSerializer.Serialize(await ObserveAtomicAsync()));
 
-    internal static async Task<object> ObserveAtomicAsync()
+    internal static async Task<object> ObserveAtomicAsync() =>
+        await SchedulerTestProcess.ObserveAsync(ObserveAtomicAsyncBody, "single");
+
+    [SchedulerCase]
+    private static async Task<object> ObserveAtomicAsyncBody(string _mode)
     {
         await using var f=await S206AuthorityFixture.CreateAsync();
         await using var host=await NoticeHost.StartAsync(f);
@@ -72,7 +558,11 @@ public sealed class NodeNoticeTests(ITestOutputHelper output)
     [Fact]
     public async Task O_AF6F5C359B10() => output.WriteLine("S206_NOTICE_INTEGRATION:"+JsonSerializer.Serialize(await ObserveMembershipAsync()));
 
-    internal static async Task<object> ObserveMembershipAsync()
+    internal static async Task<object> ObserveMembershipAsync() =>
+        await SchedulerTestProcess.ObserveAsync(ObserveMembershipAsyncBody, "single");
+
+    [SchedulerCase]
+    private static async Task<object> ObserveMembershipAsyncBody(string _mode)
     {
         await using var f=await S206AuthorityFixture.CreateAsync();
         await using var host=await NoticeHost.StartAsync(f);
@@ -105,7 +595,11 @@ public sealed class NodeNoticeTests(ITestOutputHelper output)
     [Fact]
     public async Task O_F1A2E019E2FE() => output.WriteLine("S206_NOTICE_INTEGRATION:"+JsonSerializer.Serialize(await ObserveExpiryAsync()));
 
-    internal static async Task<object> ObserveExpiryAsync()
+    internal static async Task<object> ObserveExpiryAsync() =>
+        await SchedulerTestProcess.ObserveAsync(ObserveExpiryAsyncBody, "single");
+
+    [SchedulerCase]
+    private static async Task<object> ObserveExpiryAsyncBody(string _mode)
     {
         await using var f=await S206AuthorityFixture.CreateAsync();
         await using var host=await NoticeHost.StartAsync(f);
@@ -157,6 +651,18 @@ public sealed class NodeNoticeTests(ITestOutputHelper output)
     private async Task EmitEligibilityAsync() => output.WriteLine("S206_NOTICE_INTEGRATION:"+JsonSerializer.Serialize(await ObserveEligibilityAsync()));
 
     private static async Task<object> ObserveEligibilityAsync()
+    {
+        var matrix = await SchedulerTestProcess.ObserveAsync(ObserveEligibilityBody, "single");
+        var result = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(matrix)!;
+        var authority=new List<object>();
+        foreach(var mode in new[]{"no-context","forged-context","forged-admin","revoked","foreign-home","missing-home","foreign-local","stale-projection"})
+            authority.Add(await ObserveModeAsync(mode));
+        result.Add("authority", JsonSerializer.SerializeToElement(authority));
+        return result;
+    }
+
+    [SchedulerCase]
+    private static async Task<object> ObserveEligibilityBody(string _mode)
     {
         // Every exact bound case independently invokes actual operations. Common
         // fixture construction does not substitute another case's result/receipt.
@@ -216,11 +722,8 @@ public sealed class NodeNoticeTests(ITestOutputHelper output)
                 count=await reader.UnreadCountAsync(),read=await reader.MarkReadAsync("all",1)});
         }
         var final=await StateAsync(f.ConnectionString);
-        var authority=new List<object>();
-        foreach(var mode in new[]{"no-context","forged-context","forged-admin","revoked","foreign-home","missing-home","foreign-local","stale-projection"})
-            authority.Add(await ObserveModeAsync(mode));
         return new{baseline,afterQuery,accountObservations,
-            ownRead,repeatRead,foreignRead,staleRead,unknownRead,afterRead,newRevision,newRead,afterNewRead,withdrawal,final,authority,
+            ownRead,repeatRead,foreignRead,staleRead,unknownRead,afterRead,newRevision,newRead,afterNewRead,withdrawal,final,
             expectedAccount=f.First.AccountId,otherAccount=f.Second.AccountId,nodeId=f.Options.NodeId,
             privateContentUnchanged=contentA==f.ContentHash(f.First)&&contentB==f.ContentHash(f.Second),nativeWindowsEvidence=false,scope="same-host"};
     }
@@ -232,7 +735,11 @@ public sealed class NodeNoticeTests(ITestOutputHelper output)
 
     private async Task EmitForgeryAsync() => output.WriteLine("S206_NOTICE_FORGERY:"+JsonSerializer.Serialize(await ObserveForgeryAsync()));
 
-    private static async Task<object> ObserveForgeryAsync()
+    private static async Task<object> ObserveForgeryAsync() =>
+        await SchedulerTestProcess.ObserveAsync(ObserveForgeryAsyncBody, "single");
+
+    [SchedulerCase]
+    private static async Task<object> ObserveForgeryAsyncBody(string _mode)
     {
         await using var f=await S206AuthorityFixture.CreateAsync();
         await using var host=await NoticeHost.StartAsync(f);
@@ -293,7 +800,10 @@ public sealed class NodeNoticeTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public async Task O_863894E117B8()
+    public Task O_863894E117B8() => SchedulerTestProcess.RunAsync(output, O_863894E117B8Body);
+
+    [SchedulerCase]
+    private async Task O_863894E117B8Body()
     {
         await using var f=await S206AuthorityFixture.CreateAsync();
         await using var host=await NoticeHost.StartAsync(f);
@@ -349,7 +859,10 @@ public sealed class NodeNoticeTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public async Task O_C11143A9F8A7()
+    public Task O_C11143A9F8A7() => SchedulerTestProcess.RunAsync(output, O_C11143A9F8A7Body);
+
+    [SchedulerCase]
+    private async Task O_C11143A9F8A7Body()
     {
         await using var f=await S206AuthorityFixture.CreateAsync();
         await using var host=await NoticeHost.StartAsync(f);
@@ -379,7 +892,11 @@ public sealed class NodeNoticeTests(ITestOutputHelper output)
             nativeWindowsEvidence=false}));
     }
 
-    private static async Task<object> ObserveModeAsync(string mode)
+    private static async Task<object> ObserveModeAsync(string mode) =>
+        await SchedulerTestProcess.ObserveAsync(ObserveModeAsyncBody, mode);
+
+    [SchedulerCase]
+    private static async Task<object> ObserveModeAsyncBody(string mode)
     {
         await using var f=await S206AuthorityFixture.CreateAsync();
         // Direct, existing production bindings are exercised before optional future seam discovery.

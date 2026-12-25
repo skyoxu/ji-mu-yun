@@ -16,6 +16,12 @@ public sealed class RestoreService
     internal RestoreService(CentralRestoreBackend backend,Action authorize,
         Action<RequestContext?,string?,string?,bool> authorizeCurrent)
     { _backend=backend; _authorize=authorize; _authorizeCurrent=authorizeCurrent; }
+    internal void ReconcileAtStartup()
+    {
+        _authorize();
+        _backend.ReconcileAtStartup();
+    }
+
     public RestoreAttempt Restore(RequestContext context,SnapshotManifest manifest,string sourceRoot,string destinationRoot,RunnerLease lease)
         => Restore(context,manifest,sourceRoot,destinationRoot,lease,$"restore:{manifest.SnapshotId}:{manifest.WorkspaceId}");
     public RestoreAttempt Restore(RequestContext context,SnapshotManifest manifest,string sourceRoot,string destinationRoot,RunnerLease lease,string idempotencyKey)
@@ -45,19 +51,32 @@ internal sealed class CentralRestoreBackend
     private readonly Dictionary<string, RestoreAttempt> _inMemoryAttempts = new(StringComparer.Ordinal);
     private readonly HashSet<string> _invalidatedLeaseIds = new(StringComparer.Ordinal);
     private readonly RouteRecoveryAuthorityResolver? _routeAuthorityResolver;
+    private readonly Func<string, string, string, string?, bool>? _hasCurrentLocalRestoreAuthority;
 
-    internal CentralRestoreBackend(string? connectionString = null, RouteRecoveryAuthorityResolver? routeAuthorityResolver = null)
+    internal CentralRestoreBackend(string? connectionString = null,
+        RouteRecoveryAuthorityResolver? routeAuthorityResolver = null,
+        Func<string, string, string, string?, bool>? hasCurrentLocalRestoreAuthority = null)
     {
         _connectionString = connectionString;
         _routeAuthorityResolver = routeAuthorityResolver;
+        _hasCurrentLocalRestoreAuthority = hasCurrentLocalRestoreAuthority;
         if (!string.IsNullOrWhiteSpace(connectionString))
         {
             using var connection = new SqliteConnection(connectionString); connection.Open(); using var command = connection.CreateCommand();
             command.CommandText = "CREATE TABLE IF NOT EXISTS runner_leases (lease_id TEXT PRIMARY KEY, account_id TEXT NOT NULL, project_id TEXT NOT NULL, fence INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS invalidated_runner_leases (lease_id TEXT PRIMARY KEY, invalidated_utc TEXT NOT NULL); CREATE TABLE IF NOT EXISTS restore_attempts (attempt_id TEXT PRIMARY KEY, idempotency_key TEXT NOT NULL UNIQUE, snapshot_id TEXT NOT NULL, workspace_id TEXT NOT NULL, account_id TEXT NOT NULL, project_id TEXT NOT NULL, status TEXT NOT NULL, fence INTEGER NOT NULL, updated_utc TEXT NOT NULL, requester_id TEXT, tenant_id TEXT, target TEXT); CREATE TABLE IF NOT EXISTS restore_attempt_history (attempt_id TEXT NOT NULL, sequence INTEGER NOT NULL, stage TEXT NOT NULL, outcome TEXT NOT NULL, PRIMARY KEY(attempt_id, sequence)); CREATE TABLE IF NOT EXISTS restore_runtime_credentials (workspace_id TEXT PRIMARY KEY, credential_id TEXT NOT NULL); CREATE TABLE IF NOT EXISTS restore_audit (recorded_utc TEXT NOT NULL, action TEXT NOT NULL, account_id TEXT NOT NULL, workspace_id TEXT NOT NULL, correlation_id TEXT NOT NULL)"; command.ExecuteNonQuery();
             EnsureRestoreAttemptColumns(connection);
             EnsureRouteRecoveryEvidence(connection);
-            ReconcileInterruptedAttempts(connection);
+            // The node-backed service waits for the trusted startup maintenance context.
+            if (_hasCurrentLocalRestoreAuthority is null)
+                ReconcileInterruptedAttempts(connection);
         }
+    }
+
+    internal void ReconcileAtStartup()
+    {
+        using var connection = new SqliteConnection(_connectionString);
+        connection.Open();
+        ReconcileInterruptedAttempts(connection);
     }
 
     public RestoreAttempt Restore(RequestContext context, SnapshotManifest manifest, string sourceRoot, string destinationRoot, RunnerLease lease)
@@ -116,8 +135,6 @@ internal sealed class CentralRestoreBackend
     private RestoreAttempt RestoreCore(RequestContext context, SnapshotManifest manifest, string sourceRoot, string destinationRoot, RunnerLease lease, string idempotencyKey, Func<bool>? reauthorize = null, Action? authorizeNode = null)
     {
         authorizeNode?.Invoke();
-        using var coordination = AcquireCrossProcessCoordination(destinationRoot, idempotencyKey);
-        authorizeNode?.Invoke();
         try
         {
             context.DemandAccount(manifest.AccountId);
@@ -131,6 +148,14 @@ internal sealed class CentralRestoreBackend
         if (manifest.ProjectId != lease.ProjectId || manifest.AccountId != lease.AccountId)
             throw new UnauthorizedAccessException("restore lease ownership does not match snapshot");
         ArgumentException.ThrowIfNullOrWhiteSpace(idempotencyKey);
+        // ADR-0061 AD19: even restore coordination writes into the workspace.
+        if (RequireCurrentRestoreDestination(manifest, destinationRoot) is null)
+            return RejectUnverifiedDestination(manifest);
+        using var coordination = AcquireCrossProcessCoordination(destinationRoot, idempotencyKey);
+        authorizeNode?.Invoke();
+        var destinationDescriptor = RequireCurrentRestoreDestination(manifest, destinationRoot);
+        if (destinationDescriptor is null)
+            return RejectUnverifiedDestination(manifest);
         if (reauthorize is null) DemandCurrentRuntimeCredential(context, manifest.WorkspaceId);
         else if (!reauthorize()) throw new UnauthorizedAccessException("Project restore credential is no longer authorized.");
         var existing = LoadAttempt(idempotencyKey) ?? (_inMemoryAttempts.TryGetValue(idempotencyKey, out var remembered) ? remembered : null);
@@ -174,13 +199,8 @@ internal sealed class CentralRestoreBackend
         try
         {
             if (string.IsNullOrWhiteSpace(lease.LeaseId) || lease.Fence <= 0) throw new InvalidOperationException("invalid runner lease");
-            RunnerIsolationPolicy.RequireNoReparsePoint(destinationRoot, destinationRoot);
             ValidateManifest(manifest);
             DemandAvailableQuota(manifest);
-            if (!RunnerIsolationPolicy.TryGetWorkspaceDescriptor(destinationRoot, out var destinationDescriptor) ||
-                destinationDescriptor.AccountId != manifest.AccountId || destinationDescriptor.ProjectId != manifest.ProjectId ||
-                !RunnerIsolationPolicy.HasExpectedWorkspaceSecurity(destinationDescriptor))
-                throw new RestoreBoundaryFailure("acl_invalid");
             var capturedFiles = manifest.ReadProtectedContent();
             StageProtectedContent(manifest, capturedFiles, staging);
             try { RunnerIsolationPolicy.PrepareRestoreTree(destinationDescriptor, staging); }
@@ -246,6 +266,27 @@ internal sealed class CentralRestoreBackend
                 error);
         }
     }
+
+    private static RunnerIsolationDescriptor? RequireCurrentRestoreDestination(SnapshotManifest manifest, string destinationRoot)
+    {
+        try
+        {
+            RunnerIsolationPolicy.RequireNoReparsePoint(destinationRoot, destinationRoot);
+            if (!RunnerIsolationPolicy.TryGetWorkspaceDescriptor(destinationRoot, out var descriptor) ||
+                descriptor.AccountId != manifest.AccountId || descriptor.ProjectId != manifest.ProjectId)
+                return null;
+            RunnerIsolationPolicy.RequireNoReparsePoint(descriptor.WorkspaceRoot, destinationRoot);
+            return RunnerIsolationPolicy.HasExpectedWorkspaceSecurity(descriptor) ? descriptor : null;
+        }
+        catch (Exception error) when (error is UnauthorizedAccessException or IOException)
+        {
+            return null;
+        }
+    }
+
+    private static RestoreAttempt RejectUnverifiedDestination(SnapshotManifest manifest)
+        => CreateStagingAttempt(manifest).Advance(RestoreAttemptStatus.Quarantined)
+            with { FailureCategory = "acl_invalid" };
 
     private static FileStream AcquireCrossProcessCoordination(string destinationRoot, string idempotencyKey)
     {
@@ -520,26 +561,40 @@ internal sealed class CentralRestoreBackend
     private void ReconcileInterruptedAttempts(SqliteConnection connection)
     {
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT attempt_id, idempotency_key, account_id, project_id, target FROM restore_attempts WHERE status=$staging";
+        command.CommandText = "SELECT attempt_id, idempotency_key, account_id, project_id, workspace_id, target FROM restore_attempts WHERE status=$staging";
         command.Parameters.AddWithValue("$staging", RestoreAttemptStatus.Staging.ToString());
-        var attemptContexts = new List<(string AttemptId, string IdempotencyKey, string AccountId, string ProjectId, string? Target)>();
+        var attemptContexts = new List<(string AttemptId, string IdempotencyKey, string AccountId, string ProjectId, string WorkspaceId, string? Target)>();
         using (var contextReader = command.ExecuteReader())
         {
             while (contextReader.Read())
-                attemptContexts.Add((contextReader.GetString(0), contextReader.GetString(1), contextReader.GetString(2), contextReader.GetString(3), contextReader.IsDBNull(4) ? null : contextReader.GetString(4)));
+                attemptContexts.Add((contextReader.GetString(0), contextReader.GetString(1), contextReader.GetString(2),
+                    contextReader.GetString(3), contextReader.GetString(4), contextReader.IsDBNull(5) ? null : contextReader.GetString(5)));
         }
 
-        foreach (var (attemptId, idempotencyKey, accountId, projectId, target) in attemptContexts)
+        foreach (var (attemptId, idempotencyKey, accountId, projectId, workspaceId, target) in attemptContexts)
         {
+            if (!HasCurrentLocalRestoreAuthority(accountId, projectId, workspaceId, target))
+                continue;
+
             // ADR-0061: a staging row can belong to a live publisher in another process.
             // Coordinate with publication and re-read after taking the same key's lock.
             using var coordination = string.IsNullOrWhiteSpace(target)
                 ? null
                 : AcquireCrossProcessCoordination(target, idempotencyKey);
             using var current = connection.CreateCommand();
-            current.CommandText = "SELECT status FROM restore_attempts WHERE attempt_id=$attempt";
+            current.CommandText = """
+                SELECT status FROM restore_attempts
+                WHERE attempt_id=$attempt AND idempotency_key=$key AND account_id=$account
+                  AND project_id=$project AND workspace_id=$workspace AND target IS $target;
+                """;
             current.Parameters.AddWithValue("$attempt", attemptId);
-            if (current.ExecuteScalar() as string != RestoreAttemptStatus.Staging.ToString())
+            current.Parameters.AddWithValue("$key", idempotencyKey);
+            current.Parameters.AddWithValue("$account", accountId);
+            current.Parameters.AddWithValue("$project", projectId);
+            current.Parameters.AddWithValue("$workspace", workspaceId);
+            current.Parameters.AddWithValue("$target", (object?)target ?? DBNull.Value);
+            if (current.ExecuteScalar() as string != RestoreAttemptStatus.Staging.ToString() ||
+                !HasCurrentLocalRestoreAuthority(accountId, projectId, workspaceId, target))
                 continue;
 
             ReconcileAttemptDirectories(attemptId, target);
@@ -563,6 +618,9 @@ internal sealed class CentralRestoreBackend
             AppendHistory(attemptId, "reconciliation", "reconciled");
         }
     }
+
+    private bool HasCurrentLocalRestoreAuthority(string accountId, string projectId, string workspaceId, string? target)
+        => _hasCurrentLocalRestoreAuthority?.Invoke(accountId, projectId, workspaceId, target) ?? true;
 
     private void ReconcileAttemptDirectories(string attemptId, string? target)
     {

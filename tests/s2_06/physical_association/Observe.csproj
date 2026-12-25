@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>PhaseA.Platform.Tests</AssemblyName>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Compile Include="Program.cs" />
+    <Reference Include="PhaseA.Platform" HintPath="$(CandidateRoot)/PhaseA.Platform.dll" />
+    <Reference Include="Microsoft.Data.Sqlite" HintPath="$(CandidateRoot)/Microsoft.Data.Sqlite.dll" />
+    <Reference Include="SQLitePCLRaw.batteries_v2" HintPath="$(CandidateRoot)/SQLitePCLRaw.batteries_v2.dll" />
+    <Reference Include="SQLitePCLRaw.core" HintPath="$(CandidateRoot)/SQLitePCLRaw.core.dll" />
+    <Reference Include="SQLitePCLRaw.provider.e_sqlite3" HintPath="$(CandidateRoot)/SQLitePCLRaw.provider.e_sqlite3.dll" />
+    <None Include="$(CandidateRoot)/runtimes/win-x64/native/e_sqlite3.dll" Link="e_sqlite3.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

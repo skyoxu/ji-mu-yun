@@ -208,6 +208,7 @@ public sealed class AdminReviewQueueHttpIntegrationTests
         start.Environment["PHASEA_METADATA_DB_PATH"] = databasePath;
         start.Environment["HOSTED_WORKSPACE_ROOT"] = workspaceRoot;
         start.Environment["PHASEA_REPOSITORY_ROOT"] = RepositoryRoot;
+        S206TestSupport.ConfigurePurposeEndpoints(start);
         start.Environment["PHASEA_NODE_ID"] = "owned-ci-node";
         start.Environment["PHASEA_NODE_SCOPE"] = "single_node_test";
         start.Environment["PHASEA_NODE_TOPOLOGY"] = "single_service";
