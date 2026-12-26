@@ -63,6 +63,8 @@ def _portable_real_published_advice(request, tmp_path_factory, monkeypatch, publ
     from scripts import skill_baseline
     source_paths = set().union(*(skill_baseline.fingerprint(source_root, name)['files']
                                 for name in ('quick-dev', 'vdd')))
+    # ADR-0041: admission reads the real public Quick Dev entry outside the skill core.
+    source_paths.add('scripts/quick_dev/run.py')
     # Only shared source is materialized; canonical fixture publication remains
     # the real producer's main-bound bytes. Keep the trusted admission module
     # at its existing host import location rather than creating local authority.
