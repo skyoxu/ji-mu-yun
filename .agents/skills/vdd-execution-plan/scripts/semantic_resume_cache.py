@@ -55,6 +55,127 @@ def statistics():
     return dict(_stats)
 
 
+def _planning_identity(prepared):
+    """Compare fresh advice, excluding only per-output query bookkeeping."""
+    from copy import deepcopy
+    if prepared.get("status") != "prepared" or prepared.get("authorizes") != []:
+        raise ValueError("published V4 requires current planning advice")
+    value = deepcopy(prepared)
+    query = value.get("query_result", {})
+    if query.get("outcome") in ("blocked", "cancelled", "budget_exhausted"):
+        raise ValueError("published V4 planning query blocked")
+    query.pop("episode_id", None)
+    query.get("result", {}).pop("request_id", None)
+    for key in ("recorded_at", "intent_hash", "evidence_refs"):
+        query.get("diagnostic", {}).pop(key, None)
+    return sc.sha256_value(value)
+
+
+def _witness_path(origin, relative):
+    path = origin / relative
+    if path.resolve() != path or any(p.is_symlink() or getattr(p, "is_junction", lambda: False)()
+                                     for p in (path, *path.parents) if p.is_relative_to(origin)):
+        raise ValueError("unsafe published V4 witness")
+    return sc._artifact_io_path(path)
+
+
+class PublishedV4:
+    """ADR-0041/0048: replay only native, fully covered source partitions.
+
+    The fresh repair still validates its predecessor, obtains fresh advice,
+    runs every other stage and independently checks the whole candidate.
+    """
+    marker = ".compiler-work/published-v4-input.v1.json"
+    closed = ".compiler-work/published-v4-finished.v1.json"
+
+    def __init__(self, root, out, origin, binding, prepared):
+        self.out = out.resolve()
+        self.out.relative_to(root.resolve())
+        self.binding = binding
+        self.prepared = prepared
+        self.origins = []
+        seen = {self.out}
+        while origin is not None:
+            if (origin.is_symlink() or getattr(origin, "is_junction", lambda: False)()
+                    or origin.resolve().parent != self.out.parent or origin.resolve() in seen):
+                raise ValueError("published V4 requires a distinct interrupted sibling")
+            origin = origin.resolve()
+            seen.add(origin)
+            if any(_witness_path(origin, p).exists() for p in (
+                    "semantic-plan-bundle.v1.json", "compiler-state.v1.json", self.closed)):
+                raise ValueError("published V4 origin must be interrupted and unpublished")
+            data = _read(_witness_path(origin, self.marker))
+            if (data.get("schema") != "vdd.published-v4-input.v1" or data.get("authorizes") != []
+                    or data.get("out") != str(origin) or data.get("binding") != binding
+                    or not isinstance(data.get("prepared"), dict)
+                    or _planning_identity(data["prepared"]) != _planning_identity(prepared)):
+                raise ValueError("published V4 resume binding changed")
+            self.origins.append((origin, data["prepared"]))
+            origin = Path(data["prior"]) if data.get("prior") else None
+
+    def finish(self):
+        if sc._artifact_io_path(self.out / self.marker).exists():
+            sc.atomic_json(self.out / self.closed, {"finished": True, "authorizes": []})
+
+    def invoke(self, worker, **kwargs):
+        from scripts.toolchain.knowledge_query.adapter import consumption_instructions
+        stage, payload, prompt = kwargs["stage"], kwargs["payload"], kwargs["prompt"]
+        if re.fullmatch(r"v4-source-chunk-[0-9]{2,}", stage) and kwargs.get("worker_cache") is None:
+            sc.atomic_json(self.out / self.marker, {"schema": "vdd.published-v4-input.v1",
+                "out": str(self.out), "binding": self.binding, "prepared": self.prepared,
+                "prior": str(self.origins[0][0]) if self.origins else None, "authorizes": []})
+            for origin, advice in self.origins:
+                prior_input = {**payload, "planning_source_observations": advice}
+                prior_prompt = prompt + consumption_instructions(advice)
+                value = self._verified(origin, stage, prior_input, prior_prompt)
+                if value is not None:
+                    key = sc._worker_cache_key(stage, payload, prompt)
+                    sc.atomic_json(self.out / ".compiler-work" / "published-v4-replays" / key,
+                        {"origin": str(origin), "stage": stage, "input_sha256": sc.sha256_value(prior_input),
+                         "prompt_sha256": sc.sha256_bytes(prior_prompt.encode()),
+                         "result_sha256": sc.sha256_value(value), "authorizes": []})
+                    _stats["published_v4_replays"] = _stats.get("published_v4_replays", 0) + 1
+                    return value
+        kwargs["payload"] = {**payload, "planning_source_observations": self.prepared}
+        kwargs["prompt"] = prompt + consumption_instructions(self.prepared)
+        return worker(**kwargs)
+
+    @staticmethod
+    def _verified(origin, stage, payload, prompt):
+        from semantic_worker_transport_patch import _source_role_contract
+        from semantic_compiler_gate import _worker_schema_findings
+        input_sha, prompt_sha = sc.sha256_value(payload), sc.sha256_bytes(prompt.encode())
+        work = Path(".compiler-work")
+        path = _witness_path(origin, work / "worker-receipts" /
+                            f"{stage}-{input_sha[7:19]}-{prompt_sha[7:19]}.json")
+        if not path.exists():
+            return None
+        receipt = _read(path)
+        if receipt.get("exit_status") != "ok" or receipt.get("schema_repair_attempted") is not False:
+            return None
+        cache = sc._worker_cache_key(stage, {"source_role_contract": _source_role_contract(stage),
+                                            "input": payload, "prompt": prompt})
+        output = sc._worker_cache_key(stage, payload)[:-5] + "-last-message.json"
+        value = _read(_witness_path(origin, Path(".compiler-cache") / cache))
+        message = _witness_path(origin, work / output)
+        if (receipt.get("schema") != "vdd.semantic-worker-receipt.v1" or receipt.get("stage") != stage
+                or receipt.get("worker_authority") != "read-only-semantic-candidate"
+                or receipt.get("authorizes") != [] or receipt.get("model") == "injected-worker-cache"
+                or receipt.get("schema_valid") is not True or receipt.get("schema_findings") != []
+                or receipt.get("input_sha256") != input_sha or receipt.get("prompt_sha256") != prompt_sha
+                or receipt.get("result_sha256") != sc.sha256_value(value)
+                or message.stat().st_size > 4 * 1024 * 1024
+                or sc._parse_json_output(message.read_text(encoding="utf-8")) != value):
+            raise ValueError("published V4 native witness mismatch")
+        active = {o["obligation_id"] for o in payload["obligations"]}
+        if (_worker_schema_findings("v4", value) or value["missing_obligation_ids"]
+                or value["misaligned_acceptance_ids"] or value["invented_obligation_ids"]
+                or value["repairs"] or not all(isinstance(x, str) for x in value["covered_obligation_ids"])
+                or sorted(value["covered_obligation_ids"]) != sorted(active)):
+            return None
+        return value
+
+
 def _read(path):
     if not path.is_file() or path.is_symlink() or path.stat().st_size > 4 * 1024 * 1024:
         raise ValueError('resume artifact missing, oversized or unsafe: ' + str(path))

@@ -24,7 +24,7 @@ if __name__ == "__main__":
         if spec is None or not spec.origin:
             raise ValueError("SKILL_ADMISSION:release-reader-missing")
         reader = Path(spec.origin)
-        if reader.resolve(strict=True) != reader or hashlib.sha256(reader.read_bytes()).hexdigest() != "4bebaf85b1724a95dc5701dd3128861e0a7ff76f6c2b5c728d1b43ed8818628a":
+        if reader.resolve(strict=True) != reader or hashlib.sha256(reader.read_bytes()).hexdigest() != "b7090d6482fe948e6b092a6d90affa8fc48870d562bb25b30e3ad536c877836d":
             raise ValueError("SKILL_ADMISSION:release-reader-changed")
         from skill_admission_release import public_startup
         public_startup(ROOT, "vdd", sys.argv[1:])
@@ -176,6 +176,8 @@ def main() -> int:
                         help="Reference a returned host request.json or original Codex CLI rollout JSONL on normal resume")
     parser.add_argument("--resume-v1-predecessor-revision",
                         help="Full pre-existing Git commit for the V1 plan selected in the original CLI run")
+    parser.add_argument("--resume-published-v4-from", type=Path,
+                        help="Verify completed V4 source chunks from an interrupted published repair sibling")
     parser.add_argument("--resume-worker-session", type=Path,
                         help="Explicit original caller-session transcript for validated legacy V1 cache replay")
     parser.add_argument(
@@ -228,6 +230,9 @@ def main() -> int:
 
 
 def _run(args, parser, scope):
+    if args.resume_published_v4_from and (not args.repair_published_v3_from or args.resume_from
+            or args.admission_only or args.repair_quick_dev_handoff_from):
+        parser.error("--resume-published-v4-from requires a published V3 repair into a new sibling")
     if args.v1_classification_repair and (not args.resume_from or not args.resume_planning_observation_from or any((
             args.worker_cache,args.recommendation_only,args.admission_only,args.companion,
             args.repair_published_v3_from,args.repair_quick_dev_handoff_from,
@@ -492,6 +497,8 @@ def _run(args, parser, scope):
     prepared_query = None
     planning_decision_context = None
     planning_request = None
+    recovery = None
+    envelope = nullcontext()
     try:
         # ADR-0048/AD-5: read-only advice precedes semantic scope, independent of governance.
         # Recommendation-only retains its existing side-effect-free contract.
@@ -526,9 +533,30 @@ def _run(args, parser, scope):
                 prepared_query = adapter.prepare_consumption(planning_request, ROOT)
             if prepared_query["status"] == "blocked":
                 raise ValueError("PLANNING_QUERY_BLOCKED:" + prepared_query["query_result"]["reason_code"])
+            instructions = adapter.consumption_instructions(prepared_query)
+            envelope = alignment.repair_envelope(prepared_query, instructions)
+            if published is not None:
+                import semantic_phase_source_scope as phase_scope
+                import task_bindings
+                repair_files = [args.requirements, args.v3_contract_repair, args.v3_contract_repair_addendum,
+                                args.published_v1_gap_extension, args.published_v1_replacement, args.published_v1_split]
+                binding = semantic_compiler.sha256_value({
+                    "predecessor": str(published["_path"]), "state": published["state"],
+                    "compiler": [semantic_compiler.sha256_bytes(Path(module.__file__).read_bytes())
+                                 for module in (semantic_compiler, alignment, semantic_resume_cache, candidate_repair)],
+                    "source": published["source_index"], "scope": phase_scope.description(ROOT),
+                    "tasks": task_bindings.description(), "profile": args.profile,
+                    "execution_profile": args.execution_profile,
+                    "files": [semantic_compiler.sha256_bytes(semantic_compiler._artifact_io_path(p).read_bytes())
+                              if p else None for p in repair_files],
+                })
+                recovery = semantic_resume_cache.PublishedV4(
+                    ROOT, args.out_dir, args.resume_published_v4_from, binding, prepared_query)
             def with_planning_context(**kwargs):
+                if recovery is not None:
+                    return recovery.invoke(previous_worker, **kwargs)
                 kwargs["payload"] = {**kwargs["payload"], "planning_source_observations": prepared_query}
-                kwargs["prompt"] += adapter.consumption_instructions(prepared_query)
+                kwargs["prompt"] += instructions
                 return previous_worker(**kwargs)
             semantic_compiler.invoke_worker = with_planning_context
         import semantic_v3_checkpoint
@@ -539,7 +567,7 @@ def _run(args, parser, scope):
                 root=ROOT,requirements=args.requirements,out_dir=args.out_dir)
             classification_context = classification.session(classification_input,
                 root=ROOT,requirements=args.requirements,out_dir=args.out_dir)
-        with classification_context, semantic_v3_checkpoint.session(
+        with envelope, classification_context, semantic_v3_checkpoint.session(
             root=ROOT, out_dir=args.out_dir,
             enabled=bool((args.stop_after or args.resume_from) and not args.worker_cache
                          and not published and not args.v3_contract_repair and not args.v1_classification_repair),
@@ -557,6 +585,8 @@ def _run(args, parser, scope):
                 published_v3_repair=published is not None,
                 candidate_v3_repair=args.v3_contract_repair is not None,
             )
+        if recovery is not None:
+            recovery.finish()
         if published is not None and result.get("status") == "plan-ready":
             current = json.loads((semantic_compiler._artifact_io_path(args.out_dir / "semantic-plan-bundle.v1.json")).read_text(encoding="utf-8"))
             if dependency_revision is not None:

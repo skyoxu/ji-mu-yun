@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from contextvars import ContextVar
+import errno
 import hashlib
 import json
 import math
@@ -249,10 +250,47 @@ def terminate_tree(process):
                 pass
 
 
+@contextmanager
+def _ledger_lease(directory, cancel):
+    """ADR-0041: one writer per ledger, from read through final settlement.
+
+    Lock a persistent sibling since checkpoint replaces the ledger inode.
+    Closing the non-inheritable descriptor releases it even on process exit.
+    """
+    with _filesystem_path(directory / "budget-ledger.lock").open("a+b") as lease:
+        lease.seek(0)
+        if os.name == "nt":
+            import msvcrt
+            def acquire():
+                msvcrt.locking(lease.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            def acquire():
+                fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        while cancel is None or not cancel.is_set():
+            try:
+                acquire()
+            except OSError as exc:
+                if exc.errno not in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
+                    raise
+                time.sleep(.05)
+            else:
+                yield True
+                return
+        yield False
+
+
 def supervise(argv, *, cwd, directory, total=1800, idle=600, cancel=None, env=None):
     """Run one native entry, retaining per-unit costs across explicit resumes."""
     directory = Path(directory)
     _filesystem_path(directory).mkdir(parents=True, exist_ok=True)
+    with _ledger_lease(directory, cancel) as acquired:
+        if not acquired:
+            return 130
+        return _supervise_locked(argv, cwd, directory, total, idle, cancel, env)
+
+
+def _supervise_locked(argv, cwd, directory, total, idle, cancel, env):
     ledger = _filesystem_path(directory / "budget-ledger.json")
     spent = json.loads(ledger.read_text())["spent"] if ledger.exists() else {}
     if not isinstance(spent, dict) or any(type(v) not in (int, float) or not math.isfinite(v) or v < 0 for v in spent.values()):

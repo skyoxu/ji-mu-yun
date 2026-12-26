@@ -13,6 +13,8 @@ candidates.
 from __future__ import annotations
 
 from typing import Any, Mapping, Sequence
+from contextlib import contextmanager
+from contextvars import ContextVar
 
 import json
 from pathlib import Path
@@ -25,6 +27,72 @@ _BASE_SEMANTIC_ALIGN = sc.semantic_align
 _MAX_V4_ALIGNMENT_INPUT_CHARS = 900_000
 _REPAIRS_PER_APPROVED_CYCLE = 3
 _approved_repair_cycles = 0
+_repair_overhead = ContextVar("v4_repair_overhead", default=0)
+
+
+@contextmanager
+def repair_envelope(observation, instructions):
+    """ADR-0041/0048: account for both copies added by the planning adapter."""
+    extra = {"planning_source_observations": observation}
+    token = _repair_overhead.set(len(instructions) + len(json.dumps(extra, ensure_ascii=False)))
+    try:
+        yield
+    finally:
+        _repair_overhead.reset(token)
+
+
+def _repair_batches(payload, limit=_MAX_V4_ALIGNMENT_INPUT_CHARS):
+    """Partition wording targets only. Keep shared bindings and all advice intact."""
+    def fits(data):
+        return len(json.dumps(data, ensure_ascii=False, sort_keys=True)) <= limit
+
+    if fits(payload):
+        return [payload]
+
+    def partition(targets):
+        aids, oids = set(targets), set()
+        while True:
+            before = len(aids), len(oids)
+            for failure in payload["failure_intents"]:
+                if aids.intersection(failure["acceptance_ids"]):
+                    aids.update(failure["acceptance_ids"])
+            for acceptance in payload["acceptances"]:
+                if acceptance["acceptance_id"] in aids:
+                    oids.update(acceptance["obligation_ids"])
+            for item in payload["obligations"]:
+                if item["obligation_id"] in oids:
+                    oids.update(item.get("depends_on", []))
+            if before == (len(aids), len(oids)):
+                break
+        scoped = {**payload, "misaligned_acceptance_ids": targets,
+                  "acceptances": [a for a in payload["acceptances"] if a["acceptance_id"] in aids],
+                  "obligations": [o for o in payload["obligations"] if o["obligation_id"] in oids],
+                  "failure_intents": [f for f in payload["failure_intents"] if aids.intersection(f["acceptance_ids"])]}
+        if ({a["acceptance_id"] for a in scoped["acceptances"]} != aids
+                or {o["obligation_id"] for o in scoped["obligations"]} != oids):
+            raise ValueError("V4 acceptance repair has unresolved bindings")
+        if fits(scoped):
+            return [scoped]
+        if len(targets) <= 1:
+            raise ValueError("V4 acceptance repair closure exceeds transport limit: " + ",".join(targets))
+        middle = len(targets) // 2
+        return partition(targets[:middle]) + partition(targets[middle:])
+
+    return partition(payload["misaligned_acceptance_ids"])
+
+
+def _invoke_repair(*, payload, prompt, **kwargs):
+    # The 900k ceiling includes the planner, leaving room for transport framing.
+    batches = _repair_batches(payload, _MAX_V4_ALIGNMENT_INPUT_CHARS - _repair_overhead.get() - len(prompt))
+    results = []
+    for batch in batches:
+        raw = sc.invoke_worker(**kwargs, prompt=prompt, payload=batch)
+        _repair_map(raw, set(batch["misaligned_acceptance_ids"]))
+        results.append(raw)
+    if len(results) == 1:
+        return results[0]
+    return {"acceptance_repairs": [item for row in results for item in row["acceptance_repairs"]],
+            "partitions": [batch["misaligned_acceptance_ids"] for batch in batches]}
 
 
 def configure_approved_v4_repair_cycles(cycles: int) -> None:
@@ -535,7 +603,7 @@ def semantic_align_with_bounded_repair(
             "misaligned_acceptance_ids": sorted(targets),
             "v4_repairs": list(raw_candidate.get("repairs", [])) if isinstance(raw_candidate.get("repairs"), list) else [],
         }
-        repair_raw = sc.invoke_worker(
+        repair_raw = _invoke_repair(
             root=root,
             out_dir=out_dir,
             stage="v4-acceptance-repair",
