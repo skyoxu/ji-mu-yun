@@ -24,18 +24,13 @@ if __name__ == "__main__":
         if spec is None or not spec.origin:
             raise ValueError("SKILL_ADMISSION:release-reader-missing")
         reader = Path(spec.origin)
-        if reader.resolve(strict=True) != reader or hashlib.sha256(reader.read_bytes()).hexdigest() != "b7090d6482fe948e6b092a6d90affa8fc48870d562bb25b30e3ad536c877836d":
+        if reader.resolve(strict=True) != reader or hashlib.sha256(reader.read_bytes()).hexdigest() != "d3c64d326cdc350370e88caedae7ba451c279ab19fc22870029d554468f9ae6e":
             raise ValueError("SKILL_ADMISSION:release-reader-changed")
         from skill_admission_release import public_startup
         public_startup(ROOT, "vdd", sys.argv[1:])
     except (OSError, ValueError, ImportError, KeyError, TypeError, SyntaxError) as exc:
         print(json.dumps({"status": "blocked", "reason": str(exc), "authorizes": []}))
         raise SystemExit(1)
-if __name__ == "__main__" and "--admission-only" not in sys.argv:
-    from workflow_unit_budget import public_entry
-    supervised_exit = public_entry("vdd", ROOT, sys.argv)
-    if supervised_exit is not None:
-        raise SystemExit(supervised_exit)
 SCRIPTS = ROOT / ".agents" / "skills" / "vdd-execution-plan" / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 import semantic_feasibility_patch  # noqa: F401  # installs normative planned-new-file V7 rule
@@ -211,6 +206,19 @@ def main() -> int:
     parser.add_argument('--v1-classification-repair', type=Path,
                         help='Source-checked quality-to-constraint correction for an unpublished native resume')
     args = parser.parse_args()
+    if __name__ == "__main__" and not args.admission_only:
+        from workflow_unit_budget import EVENT_ENV, public_entry
+        from semantic_resume_cache import published_budget_scope
+        import os
+        if not os.environ.get(EVENT_ENV):
+            try:
+                budget_scope = published_budget_scope(ROOT, args.out_dir, args.resume_published_v4_from)
+            except (OSError, ValueError) as exc:
+                parser.error(str(exc))
+            supervised_exit = public_entry("vdd", ROOT, sys.argv, budget_scope=budget_scope,
+                                           parsed_limits=(args.unit_timeout_seconds, args.idle_timeout_seconds))
+            if supervised_exit is not None:
+                return supervised_exit
     import semantic_phase_source_scope as phase_scope
     try:
         scope = phase_scope.load(ROOT, args.requirements, args.source_scope) if args.source_scope else None
@@ -567,7 +575,10 @@ def _run(args, parser, scope):
                 root=ROOT,requirements=args.requirements,out_dir=args.out_dir)
             classification_context = classification.session(classification_input,
                 root=ROOT,requirements=args.requirements,out_dir=args.out_dir)
-        with envelope, classification_context, semantic_v3_checkpoint.session(
+        from semantic_progress import budget_lineage
+        lineage = (budget_lineage(args.out_dir, recovery.budget_scope)
+                   if recovery is not None else nullcontext())
+        with lineage, envelope, classification_context, semantic_v3_checkpoint.session(
             root=ROOT, out_dir=args.out_dir,
             enabled=bool((args.stop_after or args.resume_from) and not args.worker_cache
                          and not published and not args.v3_contract_repair and not args.v1_classification_repair),

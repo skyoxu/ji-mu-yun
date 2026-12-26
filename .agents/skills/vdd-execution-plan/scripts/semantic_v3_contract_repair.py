@@ -186,7 +186,7 @@ def install_published_v3_reuse(raw: Mapping[str, Any]) -> None:
 
 
 def install_published_v4_reuse(predecessor: Mapping[str, Any], additions: set[str]) -> None:
-    """Reuse the predecessor V4 witness and extend only reviewed additions.
+    """Reuse only predecessor atomic recall and extend only reviewed additions.
 
     Published V3 repairs must not let a fresh source-recall worker reinterpret
     unchanged SM-6 prose.  The predecessor is admitted only after its source
@@ -202,7 +202,9 @@ def install_published_v4_reuse(predecessor: Mapping[str, Any], additions: set[st
     original_recall = group.gate._resolved_atomic_recall_worker
 
     def selected_worker(*, root, out_dir, stage, payload, prompt, worker_cache=None):
-        if stage in {"v4", "v4-atomic-recall"}:
+        # ADR-0041: historical source support says nothing about the revised
+        # Acceptance or RED semantics. Every alignment size needs its own judge.
+        if stage == "v4-atomic-recall":
             active = {str(item.get("obligation_id")) for item in payload.get("obligations", [])}
             if not active.issubset(prior_supported | set(additions)):
                 return original(root=root, out_dir=out_dir, stage=stage, payload=payload,

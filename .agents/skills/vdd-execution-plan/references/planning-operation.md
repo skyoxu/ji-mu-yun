@@ -119,11 +119,18 @@ receipt, cache and worker output can replay. The compiler reports their count
 in `worker_cache_reuse.published_v4_replays` and retains their origins under
 `.compiler-work/published-v4-replays/`. Keep all interrupted siblings.
 Older attempts without a published V4 input record require a fresh repair.
+Each explicit resume locks the first attempt's ledger and charges unchanged
+units against their cumulative allowance across interrupted siblings. A
+successful receipt must retain the native prompt version, model, model
+version and duration as well as the exact input, prompt and result hashes.
+Historical atomic recall alone cannot approve a revised Acceptance or RED
+intent. Unpartitioned V4 alignment also requires an independent worker.
 Every other stage and the full independent coverage checks still apply.
 
 Oversized wording repairs split by target with the related obligations and
-RED bindings. A single oversized closure stops before dispatch. The same
-repair-pass budget covers all partitions together.
+RED bindings. The request size includes the native worker framing and both
+copies of planning advice. An oversized indivisible closure or schema retry
+stops before dispatch. The same repair-pass budget covers all partitions together.
 
 ## Reference-only planning observation on resume
 

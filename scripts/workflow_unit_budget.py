@@ -371,24 +371,24 @@ def _supervise_locked(argv, cwd, directory, total, idle, cancel, env):
     return code
 
 
-def public_entry(kind, root, argv):
+def public_entry(kind, root, argv, *, budget_scope=None, parsed_limits=None):
     """Return None inside the monitored child/read-only CLI; otherwise run it."""
     if os.environ.get(EVENT_ENV) or any(x in argv for x in ("--recommendation-only", "--help", "-h")):
         return None
     if "--action" in argv and argv[argv.index("--action") + 1:argv.index("--action") + 2] in (["inspect-selection"], ["preflight-session"]):
         return None
     args = list(argv)
-    limits = [1800, 600]
+    limits = list(parsed_limits or (1800, 600))
     for i, flag in enumerate(("--unit-timeout-seconds", "--idle-timeout-seconds")):
-        if flag in args:
+        if parsed_limits is None and flag in args:
             n = args.index(flag)
             limits[i] = int(args[n + 1])
             del args[n:n + 2]
     if any(v <= 0 for v in limits):
         raise ValueError("unit budgets must be positive")
-    scope = None
+    scope = str(budget_scope.resolve()) if budget_scope is not None else None
     for flag in ("--out-dir", "--run-dir", "--plan"):
-        if flag in args:
+        if scope is None and flag in args:
             scope = str(Path(args[args.index(flag) + 1]).resolve())
             break
     if scope is None:

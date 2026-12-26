@@ -79,6 +79,37 @@ def _witness_path(origin, relative):
     return sc._artifact_io_path(path)
 
 
+def _interrupted_siblings(root, out, origin):
+    """Read lineage without granting replay. Revalidate it inside the supervisor."""
+    out = out.resolve()
+    out.relative_to(root.resolve())
+    seen = {out}
+    while origin is not None:
+        if (origin.is_symlink() or getattr(origin, "is_junction", lambda: False)()
+                or origin.resolve().parent != out.parent or origin.resolve() in seen):
+            raise ValueError("published V4 requires a distinct interrupted sibling")
+        origin = origin.resolve()
+        seen.add(origin)
+        if any(_witness_path(origin, p).exists() for p in (
+                "semantic-plan-bundle.v1.json", "compiler-state.v1.json", PublishedV4.closed)):
+            raise ValueError("published V4 origin must be interrupted and unpublished")
+        data = _read(_witness_path(origin, PublishedV4.marker))
+        prior = data.get("prior")
+        if (data.get("schema") != "vdd.published-v4-input.v1" or data.get("authorizes") != []
+                or data.get("out") != str(origin) or "prior" not in data
+                or prior is not None and (not isinstance(prior, str) or not Path(prior).is_absolute())):
+            raise ValueError("published V4 resume binding changed")
+        yield origin, data
+        origin = Path(prior) if prior else None
+
+
+def published_budget_scope(root, out, origin):
+    scope = out.resolve()
+    for scope, _ in _interrupted_siblings(root, out, origin):
+        pass
+    return scope
+
+
 class PublishedV4:
     """ADR-0041/0048: replay only native, fully covered source partitions.
 
@@ -94,24 +125,14 @@ class PublishedV4:
         self.binding = binding
         self.prepared = prepared
         self.origins = []
-        seen = {self.out}
-        while origin is not None:
-            if (origin.is_symlink() or getattr(origin, "is_junction", lambda: False)()
-                    or origin.resolve().parent != self.out.parent or origin.resolve() in seen):
-                raise ValueError("published V4 requires a distinct interrupted sibling")
-            origin = origin.resolve()
-            seen.add(origin)
-            if any(_witness_path(origin, p).exists() for p in (
-                    "semantic-plan-bundle.v1.json", "compiler-state.v1.json", self.closed)):
-                raise ValueError("published V4 origin must be interrupted and unpublished")
-            data = _read(_witness_path(origin, self.marker))
-            if (data.get("schema") != "vdd.published-v4-input.v1" or data.get("authorizes") != []
-                    or data.get("out") != str(origin) or data.get("binding") != binding
+        self.budget_scope = self.out
+        for origin, data in _interrupted_siblings(root, self.out, origin):
+            if (data.get("binding") != binding
                     or not isinstance(data.get("prepared"), dict)
                     or _planning_identity(data["prepared"]) != _planning_identity(prepared)):
                 raise ValueError("published V4 resume binding changed")
             self.origins.append((origin, data["prepared"]))
-            origin = Path(data["prior"]) if data.get("prior") else None
+            self.budget_scope = origin
 
     def finish(self):
         if sc._artifact_io_path(self.out / self.marker).exists():
@@ -160,7 +181,11 @@ class PublishedV4:
         message = _witness_path(origin, work / output)
         if (receipt.get("schema") != "vdd.semantic-worker-receipt.v1" or receipt.get("stage") != stage
                 or receipt.get("worker_authority") != "read-only-semantic-candidate"
-                or receipt.get("authorizes") != [] or receipt.get("model") == "injected-worker-cache"
+                  or receipt.get("authorizes") != [] or receipt.get("model") == "injected-worker-cache"
+                  or receipt.get("prompt_version") != "vdd-ch456-semantic-worker.v1"
+                  or any(not isinstance(receipt.get(k), str) or not receipt[k].strip()
+                         for k in ("model", "model_version"))
+                  or type(receipt.get("duration_ms")) is not int or receipt["duration_ms"] < 0
                 or receipt.get("schema_valid") is not True or receipt.get("schema_findings") != []
                 or receipt.get("input_sha256") != input_sha or receipt.get("prompt_sha256") != prompt_sha
                 or receipt.get("result_sha256") != sc.sha256_value(value)

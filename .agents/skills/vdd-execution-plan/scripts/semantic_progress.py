@@ -1,4 +1,6 @@
 """ADR-0041: append-only execution diagnostics, never semantic authority."""
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime, timezone
 import json
 import os
@@ -7,7 +9,22 @@ import time
 import uuid
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
-from workflow_unit_budget import unit, worker_input
+from workflow_unit_budget import EVENT_ENV, identity, unit, worker_input
+
+_lineage = ContextVar("published_v4_budget", default=None)
+
+
+@contextmanager
+def budget_lineage(out, scope):
+    """ADR-0041: keep diagnostic paths local, charge the first attempt's units."""
+    events = os.environ.get(EVENT_ENV)
+    if events and Path(events).parent.name != identity(str(scope)):
+        raise ValueError("published V4 budget ledger changed")
+    token = _lineage.set((out.resolve(), str(scope)))
+    try:
+        yield
+    finally:
+        _lineage.reset(token)
 
 
 def emit(out_dir, stage, event, call_id, **fields):
@@ -34,7 +51,9 @@ def worker_call(function, *, progress_dir, progress_stage, **kwargs):
 
 
 def _call(out_dir, stage, kind, function, args, kwargs, details):
-    key = [str(Path(out_dir).resolve()), kind, stage]
+    out = Path(out_dir).resolve()
+    lineage = _lineage.get()
+    key = [lineage[1] if lineage and lineage[0] == out else str(out), kind, stage]
     if kind == "worker":
         # Native content-addressed output names are stable across transport retries.
         key.append(worker_input(kwargs.get("prompt", ""),

@@ -82,8 +82,9 @@ def _repair_batches(payload, limit=_MAX_V4_ALIGNMENT_INPUT_CHARS):
 
 
 def _invoke_repair(*, payload, prompt, **kwargs):
-    # The 900k ceiling includes the planner, leaving room for transport framing.
-    batches = _repair_batches(payload, _MAX_V4_ALIGNMENT_INPUT_CHARS - _repair_overhead.get() - len(prompt))
+    from semantic_worker_transport_patch import _source_role_contract, worker_prompt_prefix
+    prefix = worker_prompt_prefix(prompt, _source_role_contract(kwargs["stage"]))
+    batches = _repair_batches(payload, _MAX_V4_ALIGNMENT_INPUT_CHARS - _repair_overhead.get() - len(prefix))
     results = []
     for batch in batches:
         raw = sc.invoke_worker(**kwargs, prompt=prompt, payload=batch)

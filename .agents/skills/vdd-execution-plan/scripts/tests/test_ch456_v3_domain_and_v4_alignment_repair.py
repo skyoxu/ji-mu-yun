@@ -45,6 +45,15 @@ def test_interrupted_published_v4_replays_only_native_verified_chunks(tmp_path, 
     assert run(tmp_path / "next", origin, observation=fresh) == result
     assert run(tmp_path / "third", tmp_path / "next") == result
     assert len(calls) == 1
+    receipt = next((origin / ".compiler-work/worker-receipts").glob("*.json"))
+    original = receipt.read_bytes()
+    for field in ("model", "model_version", "prompt_version", "duration_ms"):
+        damaged = json.loads(original)
+        del damaged[field]
+        receipt.write_text(json.dumps(damaged), encoding="utf-8")
+        with pytest.raises(ValueError, match="witness"):
+            run(tmp_path / field, origin)
+    receipt.write_bytes(original)
     run(tmp_path / "changed", origin, data={**payload, "extra": 1})
     assert len(calls) == 2
     with pytest.raises(ValueError, match="binding"):
@@ -67,6 +76,68 @@ def test_interrupted_published_v4_replays_only_native_verified_chunks(tmp_path, 
     with pytest.raises(ValueError, match="unpublished"):
         run(tmp_path / "published", origin)
     assert len(calls) == 4
+
+
+def test_published_budget_lineage_matches_across_two_interruptions(tmp_path, monkeypatch):
+    """ADR-0041: retries must reuse the ledger and the same content key."""
+    import json
+    import pytest
+    import semantic_resume_cache as replay
+    import semantic_progress as progress
+    import workflow_unit_budget as budget
+    one, two, three = (tmp_path / name for name in ("one", "two", "three"))
+    advice = {"status": "prepared", "authorizes": [], "query_result": {}}
+    for out, prior in ((one, None), (two, one)):
+        replay.PublishedV4(tmp_path, out, prior, "same", advice).invoke(
+            lambda **kw: {}, stage="v4-source-chunk-01", payload={}, prompt="align")
+    assert replay.published_budget_scope(tmp_path, three, two) == one
+    events = tmp_path / "logs/workflow-unit-budgets/vdd" / budget.identity(str(one)) / "attempt.events.jsonl"
+    events.parent.mkdir(parents=True)
+    monkeypatch.setenv(budget.EVENT_ENV, str(events))
+    for out, prior in ((one, None), (two, one), (three, two)):
+        recovery = replay.PublishedV4(tmp_path, out, prior, "same", advice)
+        with progress.budget_lineage(out, recovery.budget_scope):
+            progress.worker_call(lambda **kwargs: (0, "", []), progress_dir=out,
+                                 progress_stage="v4-source-chunk-01", prompt='\n\nINPUT:\n{"x":1}')
+    starts = [r for r in map(json.loads, events.read_text().splitlines()) if r["event"] == "start"]
+    assert len(starts) == 3 and len({r["key"] for r in starts}) == 1
+    with pytest.raises(ValueError, match="ledger"):
+        with progress.budget_lineage(three, two):
+            pytest.fail("mismatched ledger must stop before dispatch")
+
+
+def test_indivisible_repair_counts_native_prompt_framing(monkeypatch):
+    """ADR-0041: the complete request, including transport framing, must fit."""
+    import json
+    import pytest
+    payload = {"obligations": [{"obligation_id": "o"}],
+               "acceptances": [{"acceptance_id": "a", "obligation_ids": ["o"]}],
+               "failure_intents": [], "misaligned_acceptance_ids": ["a"], "v4_repairs": [""]}
+    prompt = "repair"
+    with alignment.repair_envelope({"status": "prepared"}, "advice"):
+        size = len(json.dumps(payload)) + alignment._repair_overhead.get() + len(prompt)
+        payload["v4_repairs"] = ["x" * (900000 - size)]
+        monkeypatch.setattr(alignment.sc, "invoke_worker", lambda **kw: pytest.fail("oversize dispatch"))
+        with pytest.raises(ValueError, match="closure exceeds"):
+            alignment._invoke_repair(stage="v4-acceptance-repair", payload=payload, prompt=prompt)
+
+
+def test_schema_retry_stops_before_oversize_repair_dispatch(tmp_path, monkeypatch):
+    """ADR-0041: format diagnostics must not overflow the worker envelope."""
+    import pytest
+    import semantic_worker_transport_patch as transport
+    from semantic_worker_errors import WorkerTransportError
+    monkeypatch.syspath_prepend(str(SCRIPTS.parents[3] / "scripts" / "sc"))
+    import _llm_backend
+    monkeypatch.setattr(_llm_backend, "resolve_llm_backend", lambda _: "host-session")
+    def malformed(**kw):
+        if kw["stage"].endswith("-schema-repair"):
+            pytest.fail("oversize schema retry")
+        raise ValueError("invalid worker output")
+    monkeypatch.setattr(transport, "execute_transport", lambda execute, **kw: malformed(**kw))
+    with pytest.raises(WorkerTransportError, match="transport limit"):
+        gate.normative_invoke_worker(root=tmp_path, out_dir=tmp_path / "out",
+            stage="v4-acceptance-repair", payload={"body": "x" * 899800}, prompt="repair")
 
 
 def test_repair_batches_preserve_shared_red_and_validate_each_target():
