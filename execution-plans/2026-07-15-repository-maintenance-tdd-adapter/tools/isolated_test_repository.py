@@ -69,19 +69,31 @@ def _clear_readonly_and_retry(operation, path: str, _exception) -> None:
 def read_only_index_tree(repository_root: Path) -> str:
     # ADR-0041: this read-only index probe needs no drive-root write access.
     # The caller can select a persistent test scratch through normal tempfile.
+    environment = dict(os.environ)
+    # Hooks can export another checkout's index and object store.
+    for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE",
+                "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES"):
+        environment.pop(key, None)
+    environment["GIT_OPTIONAL_LOCKS"] = "0"
+    # Git resolves the per-worktree index and shared object directory separately.
+    paths = subprocess.run(
+        ["git", "rev-parse", "--path-format=absolute", "--show-toplevel",
+         "--git-path", "index", "--git-path", "objects"],
+        cwd=repository_root, env=environment, capture_output=True, check=True, timeout=120,
+    )
+    top, source_index, source_objects = paths.stdout.decode("utf-8").splitlines()
+    if not repository_root.samefile(top):
+        raise ValueError("Index probe requires the repository root")
     temporary = Path(tempfile.mkdtemp(prefix="ri"))
     try:
-        git_directory = repository_root / ".git"
         index = temporary / "index"
         objects = temporary / "objects"
-        shutil.copy2(git_directory / "index", index)
+        shutil.copy2(source_index, index)
         objects.mkdir()
-        environment = dict(os.environ)
         environment.update({
             "GIT_INDEX_FILE": str(index),
             "GIT_OBJECT_DIRECTORY": str(objects),
-            "GIT_ALTERNATE_OBJECT_DIRECTORIES": str(git_directory / "objects"),
-            "GIT_OPTIONAL_LOCKS": "0",
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES": source_objects,
         })
         result = subprocess.run(
             ["git", "write-tree"], cwd=repository_root, env=environment,

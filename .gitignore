@@ -109,6 +109,12 @@ _bmad/*
 !.agents/skill-baselines/bootstrap-history.v1.json
 !.agents/skill-baselines/package-b-current-coverage.v1.json
 !.agents/skill-baselines/capability-coverage.v1.json
+!.agents/skill-baselines/test-contract-migrations.v1.json
+# ADR-0041: only sealed Python source archives travel with the migration registry.
+!.agents/skill-baselines/test-contract-history/
+.agents/skill-baselines/test-contract-history/**
+!.agents/skill-baselines/test-contract-history/**/
+!.agents/skill-baselines/test-contract-history/**/*.py.txt
 .agents/skills/**/__pycache__/
 .agents/skills/**/*.pyc
 backup/BMAD-METHOD-upstream/
