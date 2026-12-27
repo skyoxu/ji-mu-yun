@@ -15,7 +15,9 @@ from fixture_checks import evaluate_fixture, validate_fixture_suite
 from candidate_diff_guards import validate_candidate_fixture_suite
 from protocol_guards import evaluate_protocol_fixture
 from evidence_guards import validate_candidate_document
-from isolated_test_repository import isolated_test_repository, read_only_index_tree
+from isolated_test_repository import (
+    decode_git_paths, isolated_test_repository, read_only_index_tree, repository_git_environment,
+)
 from slice_guards import validate_slice_outputs
 from validation_result_guards import (
     build_result as build_validation_result,
@@ -43,7 +45,7 @@ def validator_identity() -> str:
         digest.update(b"\0")
     return f"{VALIDATOR_VERSION}+sha256:{digest.hexdigest()}"
 def run_unit_tests() -> tuple[dict[str, Any], list[dict[str, str]]]:
-    env = dict(os.environ)
+    env = repository_git_environment()
     env.update({"PYTHONDONTWRITEBYTECODE": "1", "RMAP_ISOLATED_TEST_REPOSITORY": "1"})
     try:
         repository = nullcontext(REPOSITORY_ROOT) if os.environ.get("RMAP_ISOLATED_TEST_REPOSITORY") == "1" else isolated_test_repository(REPOSITORY_ROOT, PLAN_ROOT)
@@ -124,8 +126,7 @@ def _hash_bytes(value: bytes) -> str:
 
 
 def _git_bytes(*args: str) -> bytes:
-    environment = dict(os.environ)
-    environment["GIT_OPTIONAL_LOCKS"] = "0"
+    environment = repository_git_environment()
     result = subprocess.run(["git", *args], cwd=REPOSITORY_ROOT, env=environment, capture_output=True, check=False)
     if result.returncode != 0:
         raise ValueError(result.stderr.decode("utf-8", errors="replace"))
@@ -176,9 +177,10 @@ def current_candidate_identity(slice_id: str = "RMAP-S6") -> dict[str, str]:
         allowed = item.get("allowed_changes", {})
         raw_patterns = [*allowed.get("production", []), *allowed.get("tests", []), *allowed.get("documentation", []), *item.get("execution_read_set", []), *item.get("dependency_closure", []), *item.get("forbidden_changes", [])]
         patterns.update(filter(None, (_normalize_scope_pattern(pattern) for pattern in raw_patterns)))
-    tracked_names = _git_bytes("diff", "--name-only", "HEAD").decode("utf-8").splitlines()
+    # ADR-0041: collect literal paths, including names that Git quotes in text output.
+    tracked_names = decode_git_paths(_git_bytes("diff", "--name-only", "-z", "HEAD"))
     tracked_names = [name for name in tracked_names if _matches_scope(name, patterns)]
-    untracked_names = _git_bytes("ls-files", "--others", "--exclude-standard").decode("utf-8").splitlines()
+    untracked_names = decode_git_paths(_git_bytes("ls-files", "--others", "--exclude-standard", "-z"))
     untracked_names = [name for name in untracked_names if _matches_scope(name, patterns)]
     tracked_diff_hash = _manifest_hash(tracked_names)
     untracked_manifest_hash = _manifest_hash(untracked_names)
