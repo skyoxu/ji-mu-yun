@@ -4236,7 +4236,7 @@
       "implementation": [
         {
           "path": ".github/workflows/ch456-capability.yml",
-          "sha256": "f6fcd4298e9d83c59ecde469ee4d73468dceae66e82ece4935662b1252a592ec"
+          "sha256": "6cf8cf57b7a63735d2363cf4e7f54dd76cdae7e7177fd8e619fc63b830aeb11b"
         },
         {
           "path": "scripts/skill_baseline.py",

@@ -41,7 +41,9 @@ jobs:
           py -3 -B scripts/skill_admission_release.py check
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: VDD semantic compiler and closure tests
-        run: py -3 -m pytest -q .agents/skills/vdd-execution-plan/scripts/tests/test_semantic_compiler_ch456.py .agents/skills/vdd-execution-plan/scripts/tests/test_ch456_compiler_closure.py .agents/skills/vdd-execution-plan/scripts/tests/test_ch456_failed_resume.py .agents/skills/vdd-execution-plan/scripts/tests/test_ch456_planned_red_feasibility.py
+        env:
+          OPENAI_API_KEY: ''
+        run: py -3 -B scripts/skill_baseline.py run --out logs/ch456-skill-baseline/closure --workers 1 --no-batch --target .agents/skills/vdd-execution-plan/scripts/tests/test_semantic_compiler_ch456.py --target .agents/skills/vdd-execution-plan/scripts/tests/test_ch456_compiler_closure.py --target .agents/skills/vdd-execution-plan/scripts/tests/test_ch456_failed_resume.py --target .agents/skills/vdd-execution-plan/scripts/tests/test_ch456_planned_red_feasibility.py
       - name: Evaluate Architecture Deferred reconciliation
         run: py -3 scripts/quick_dev/run_candidate_bound_metric.py --metric architecture-reconcile --out ch456-architecture-reconcile.json
       - name: Evaluate curated semantic quality
