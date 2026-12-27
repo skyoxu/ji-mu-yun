@@ -32,8 +32,8 @@ def file_name(value):
     return value
 
 
-def analyze(plan, paths):
-    """Intersect explicit file declarations first. Only VDD edges propagate review."""
+def plan_index(plan):
+    """Validate the frozen graph and index each declaration once per slice and field."""
     if (not isinstance(plan, dict) or plan.get("schema_version") != "vdd.semantic-plan-bundle.v1"
             or not isinstance(plan.get("plan_id"), str) or not plan["plan_id"]
             or not isinstance(plan.get("slices"), list) or not plan["slices"]
@@ -47,20 +47,46 @@ def analyze(plan, paths):
             raise ValueError("missing slice identity, obligations or execution snapshot")
     graph = derive_slice_dependencies(plan["obligations"], slices)
     bind_slice_dependencies([dict(row) for row in slices], graph)
-    requested = {file_name(path) for path in paths}
-    matches = defaultdict(dict)
-    direct = set()
-    consumers = defaultdict(set)
-    for sid, upstream in graph.items():
-        for source in upstream:
-            consumers[source].add(sid)
+    index = defaultdict(dict)
     for row in slices:
         for field in FIELDS:
             if not isinstance(row.get(field), list):
                 raise ValueError("missing or invalid slice field: " + field)
-            for path in requested.intersection({file_name(p) for p in row[field]}):
-                matches[path].setdefault(field, []).append(row["slice_id"])
-                direct.add(row["slice_id"])
+            for path in {file_name(p) for p in row[field]}:
+                index[path].setdefault(field, []).append(row["slice_id"])
+    return graph, index
+
+
+def handoff(plan, slice_id=None):
+    """Group shared inputs by all declaring slices and the subset with explicit write scope."""
+    graph, index = plan_index(plan)
+    if slice_id is not None and slice_id not in graph:
+        raise ValueError("unknown slice: " + slice_id)
+    groups = defaultdict(list)
+    for path, roles in index.items():
+        declared = {sid for ids in roles.values() for sid in ids}
+        if len(declared) < 2 or (slice_id is not None and slice_id not in declared):
+            continue
+        key = (tuple(sorted(declared)), tuple(sorted(roles.get("allowed_write_paths", []))))
+        groups[key].append(path)
+    shared = [{"paths": sorted(paths), "declared_slices": list(declared), "write_scopes": list(writers)}
+              for (declared, writers), paths in groups.items()]
+    shared.sort(key=lambda g: (-len(g["write_scopes"]), -len(g["declared_slices"]), g["paths"]))
+    return {"scope": "declared-paths-only", "plan_id": plan["plan_id"], "authorizes": [],
+            "slice_id": slice_id, "shared_path_count": sum(len(g["paths"]) for g in shared),
+            "shared_inputs": shared}
+
+
+def analyze(plan, paths):
+    """Intersect explicit file declarations first. Only VDD edges propagate review."""
+    graph, index = plan_index(plan)
+    requested = {file_name(path) for path in paths}
+    matches = {path: index[path] for path in requested if path in index}
+    direct = {sid for roles in matches.values() for ids in roles.values() for sid in ids}
+    consumers = defaultdict(set)
+    for sid, upstream in graph.items():
+        for source in upstream:
+            consumers[source].add(sid)
 
     seen, pending = set(direct), deque(direct)
     while pending:
@@ -68,7 +94,7 @@ def analyze(plan, paths):
         seen.update(children)
         pending.extend(children)
     return {"scope": "declared-paths-only", "plan_id": plan["plan_id"], "authorizes": [],
-            "matches": dict(matches), "unmatched_paths": sorted(requested - matches.keys()),
+            "matches": matches, "unmatched_paths": sorted(requested - matches.keys()),
             "direct_slices": sorted(direct), "downstream_review_only": sorted(seen - direct)}
 
 
@@ -90,18 +116,24 @@ def main():
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--path", action="append", help="Exact planned file, repeat for a batch")
     source.add_argument("--diff", nargs=2, metavar=("BEFORE", "AFTER"), help="Two Git commits")
+    source.add_argument("--handoff", action="store_true", help="Preview shared inputs before Quick Dev")
+    parser.add_argument("--slice", dest="slice_id", help="Limit handoff to one slice and its peers")
     args = parser.parse_args()
+    if args.slice_id is not None and not args.handoff:
+        parser.error("--slice requires --handoff")
     try:
         plan_path = file_name(args.plan.replace("\\", "/"))
         raw = exact(ROOT, plan_path).read_bytes()
-        if args.diff:
+        plan = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_fields)
+        commits = []
+        if args.handoff:
+            result = handoff(plan, args.slice_id)
+        elif args.diff:
             commits = [git(ROOT, "rev-parse", "--verify", "--end-of-options", rev + "^{commit}").strip()
                        for rev in args.diff]
-            paths = changed_paths(ROOT, *commits)
+            result = analyze(plan, changed_paths(ROOT, *commits))
         else:
-            commits = []
-            paths = [p.replace("\\", "/") for p in args.path]
-        result = analyze(json.loads(raw.decode("utf-8"), object_pairs_hook=unique_fields), paths)
+            result = analyze(plan, [p.replace("\\", "/") for p in args.path])
         result.update(plan_sha256=digest(raw), commits=commits)
     except (ValueError, KeyError, AttributeError, TypeError, OSError, subprocess.SubprocessError) as exc:
         print(json.dumps({"error": str(exc), "authorizes": []}))

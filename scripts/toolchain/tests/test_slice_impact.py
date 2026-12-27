@@ -108,3 +108,50 @@ def test_cli_rejects_duplicate_keys_and_preserves_plan_bytes(tmp_path, monkeypat
     monkeypatch.setattr(sys, "argv", ["slice_impact", "--plan", ".", "--path", "A.py"])
     assert impact.main() != 0
     assert json.loads(capsys.readouterr().out)["authorizes"] == []
+
+
+def test_handoff_separates_shared_snapshots_from_possible_writes():
+    plan = bundle()
+    rows = plan["slices"]
+    rows[0]["production_owners"] = ["A.py"]
+    rows[0]["allowed_write_paths"].append("future.py")
+    rows[1]["execution_snapshot_paths"] += ["A.py", "future.py"]
+    rows[2]["planned_new_files"] = ["private.py"]
+    snapshot = json.dumps(plan)
+    view = impact.handoff(plan)
+    assert view["authorizes"] == []
+    assert view["shared_path_count"] == 3
+    assert view["shared_inputs"] == [
+        {"paths": ["A.py", "future.py"], "declared_slices": ["A", "B"], "write_scopes": ["A"]},
+        {"paths": ["tests/support.py"], "declared_slices": ["A", "D"], "write_scopes": []},
+    ]
+    assert impact.handoff(plan, "D")["shared_inputs"] == view["shared_inputs"][1:]
+    assert impact.handoff(plan, "C")["shared_inputs"] == []
+    assert json.dumps(plan) == snapshot
+    with pytest.raises(ValueError, match="unknown slice"):
+        impact.handoff(plan, "missing")
+    rows[1]["depends_on"] = []
+    with pytest.raises(ValueError, match="explicit-edges-mismatch"):
+        impact.handoff(plan)
+
+
+def test_handoff_cli_is_read_only_and_binds_the_exact_bundle(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(impact, "ROOT", tmp_path)
+    src = tmp_path / "semantic-plan-bundle.v1.json"
+    raw = json.dumps(bundle()).encode()
+    src.write_bytes(raw)
+    args = ["slice_impact", "--plan", src.name, "--handoff", "--slice", "D"]
+    monkeypatch.setattr(sys, "argv", args)
+    assert impact.main() == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["plan_sha256"] == impact.digest(raw)
+    assert result["slice_id"] == "D" and result["shared_path_count"] == 1
+    assert result["authorizes"] == [] and result["commits"] == []
+    assert list(tmp_path.iterdir()) == [src] and src.read_bytes() == raw
+    src.write_bytes(raw + b"\n")
+    assert impact.main() == 0
+    assert json.loads(capsys.readouterr().out)["plan_sha256"] != result["plan_sha256"]
+    monkeypatch.setattr(sys, "argv", args[:-3] + ["--path", "A.py", "--slice", "D"])
+    with pytest.raises(SystemExit) as error:
+        impact.main()
+    assert error.value.code == 2
