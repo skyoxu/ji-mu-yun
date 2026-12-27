@@ -278,9 +278,19 @@ and is neither launched nor removed by this rule.
 
 ## Explicit static primary binding repair
 
-Before repair, read and follow [Explicit static primary binding repair](references/planning-operation.md#explicit-static-primary-binding-repair) in full. Under ADR-0041, use `--repair-quick-dev-handoff-from` and repeat `--handoff-static-primary-slice <slice-id>` only for explicitly selected slices. Never combine with other handoff modes.
-
-Remove only a redundant simple OR `-k` filter from the already-bound primary pytest module. The current import-free CER parser must map every required assertion to functions covered by the old filter. Preserve all other fields and commands, full-module Q6 and terminal checks, native gates and successor publication. This repair provides no model or execution evidence and proves no behavior.
+ADR-0041: with `--repair-quick-dev-handoff-from`, repeat
+`--handoff-static-primary-slice <slice-id>` only for explicitly selected slices
+whose already-bound primary pytest module has a redundant simple OR filter.
+The current import-free CER parser must completely map every required assertion,
+and every mapped function must remain inside the old filter. The mode removes
+only that primary `-k` filter; all other fields/commands, requirements, oracles,
+owners, write scopes, roles and dependencies remain unchanged. Q6/terminal
+retain the full module. Unknown/missing/unsafe/forbidden targets, symlinks,
+unsupported argv or incomplete mappings reject; no arbitrary command is accepted.
+It cannot combine with other handoff modes. Default repair remains unchanged.
+The normal native predecessor/source/semantic/feasibility gates and successor
+publication remain mandatory, with V1/V4 reused and no model/execution evidence
+created. A repaired binding is not behavioral verification.
 
 ## Package Quality And Routing
 
@@ -344,7 +354,7 @@ evidence, blockers, decisions and next actions, preserving hash-linked originals
 Do not turn proposal rank, a same-bytes receipt or a ledger observation into a
 formal dependency, execution result or completion gate. A changed plan requires
 a new task import/store; retain the old store. See
-[ledger implementation](../../../scripts/task_ledger.py).
+[the ledger and extension contract](../../../docs/workflows/task-ledger-and-extensions.md).
 
 For task artifacts beyond exact path rules, `vdd.task-bindings.v2` references a
 versioned `toolchain.task-extension.v1` manifest. Its explicit code/tool/config/data

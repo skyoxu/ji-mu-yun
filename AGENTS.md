@@ -166,17 +166,16 @@ frontend hardening plan remains downstream of its protected handoff.
 
 ## Repository Workflow Policy
 
-`workflow.md` is the legacy repository-local formal delivery kernel, not the
-default Phase browser/API path. Do not read or apply it unless the request
-matches an allowlisted trigger in `knowledge/toolchain-workflow-index.md`.
-Prefer the narrow chapter skill or source named by that index instead of
-loading the whole file.
+Read or apply legacy `workflow.md` only for triggers allowlisted in
+`knowledge/toolchain-workflow-index.md`. Prefer the named chapter source or skill.
 
-A standalone requirements Markdown file is direct implementation input. It
-must not create a VDD directory unless the user explicitly requests creation
-or repair of a complete execution-plan directory. Ordinary Phase service work
-must not enter Taskmaster triplets, Chapter 3-7 orchestration, overlay-generator
-flows, local Chapter 6 review recovery, or game-template release work.
+Implement standalone requirements Markdown directly. Create or repair a full
+VDD directory only on explicit request. Keep ordinary Phase service work out
+of Taskmaster triplets, Chapter 3-7 orchestration, overlay generation, local
+Chapter 6 review recovery and game-template releases.
+
+At VDD handoff, [preview shared inputs](docs/workflows/README.md#preview-shared-inputs-before-running-slices)
+once per frozen bundle before Quick Dev Q1. This grants no authority.
 
 ## Definition Of Done
 

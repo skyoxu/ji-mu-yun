@@ -104,6 +104,57 @@ This file indexes the current `docs/workflows/` root documents and records how t
 8. `template-upgrade-protocol.md` / `business-repo-upgrade-guide.md`
 9. `cloud-platform-evolution-plan.md` / `cloud-user-telemetry-and-feedback-plan.md` / `hermes-openai-api-and-orchestration-optimization-plan.md` when planning platform evolution
 
+## Preview shared inputs before running slices
+
+Before Quick Dev Q1, run one read-only preview per frozen VDD bundle (ADR-0041).
+Pass the result with the bundle. Quick Dev checks `plan_sha256` against the
+exact bundle bytes and regenerates a missing or stale preview. Use `--slice`
+only to focus on one slice while keeping all peers in view.
+
+```text
+python -B scripts/toolchain/slice_impact.py --plan execution-plans/<plan>/semantic-plan-bundle.v1.json --handoff
+python -B scripts/toolchain/slice_impact.py --plan execution-plans/<plan>/semantic-plan-bundle.v1.json --handoff --slice <slice-id>
+```
+
+`shared_inputs` groups files by the same `declared_slices` and `write_scopes`.
+Only `allowed_write_paths` contributes to the latter. Review possible writes
+first. Where dependencies and TDD permit, finish a shared change before
+collecting evidence from its readers. Do not widen a slice's scope or
+reorder required steps. An error leaves the impact unknown.
+
+For changes to signed guides, check both public entries in the qualified
+runtime before delivery. On Windows use UTF-8 mode (`PYTHONUTF8=1`).
+These probes inspect existing admission without running a new admission suite.
+
+```text
+python -B scripts/vdd/compile_plan.py --admission-receipt
+python -B scripts/quick_dev/run.py --admission-receipt
+```
+
+Use `scripts/toolchain/slice_impact.py` with the explicit semantic bundle before editing
+a shared fixture or starting a batch of Q6 or terminal checks (ADR-0041).
+Repeat `--path` for all planned files, including both names of a move.
+Alternatively, compare two committed trees. A commit diff excludes uncommitted
+work and untracked files. Use exact repository-relative paths with their
+declared spelling.
+
+```text
+python -B scripts/toolchain/slice_impact.py --plan execution-plans/<plan>/semantic-plan-bundle.v1.json --path tests/support.py --path src/service.py
+python -B scripts/toolchain/slice_impact.py --plan execution-plans/<plan>/semantic-plan-bundle.v1.json --diff <base-commit> <candidate-commit>
+```
+
+- Inspect `matches` to see which slices list the same file as a production
+  owner, allowed write, snapshot input or planned new file. Coordinate changes
+  to shared files before collecting affected evidence where the plan permits.
+  Preserve each slice's required TDD order. A declared path does not prove a write.
+- `direct_slices` collects exact matches once. `downstream_review_only` follows
+  VDD obligation edges transitively and excludes direct matches. Shared files
+  create no edges. Neither list orders work or mandates a rerun.
+- Check `unmatched_paths` separately. The preview cannot see undeclared reads,
+  runtime-only targets or environment changes. Even an empty report conveys
+  no freshness, reuse, execution or completion authority. Quick Dev must still
+  check the original evidence, exact execution inputs and applicable gates.
+
 ## Task Triplet Generation
 
 Use these scripts when replacing Taskmaster MCP generation with deterministic task triplet generation:
