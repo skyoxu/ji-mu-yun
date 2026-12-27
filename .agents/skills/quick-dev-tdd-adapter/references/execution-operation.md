@@ -237,7 +237,9 @@ For a partially implemented obligation, the probe may contain passing and bound
 expected-failing cases. Formal RED preserves that exact outcome pattern. All
 cases must pass after implementation; see the behavior routing contract.
 
-For cross-slice reuse, follow [shared execution](shared-execution.md). Reuse only successes by exact key, never by recency. On same-run reentry, verify the immutable descriptor and stage lineage.
+For cross-slice successful execution reuse, follow [shared execution](shared-execution.md).
+The shared content index is an explicit keyed registry, not a latest-run scan.
+Same-run reentry still validates its immutable descriptor and stage lineage.
 
 
 ## Explicit bounded Q2 author

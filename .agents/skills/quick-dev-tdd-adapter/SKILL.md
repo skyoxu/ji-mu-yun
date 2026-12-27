@@ -94,7 +94,7 @@ Completion remains Q7 exact case/assertion coverage plus Q8 whole-plan terminal 
 
 Historical v1 plans are read-only compatibility inputs. The legacy combined receipt/observation fields cannot become current completion authority. The historical replay harness never authorizes current evidence. Read the compatibility guide only when handling those inputs.
 
-Read the [Q6 rules](references/execution-operation.md#current-required-order) before execution. `tools/regression_gate.py` must pass before REFACTOR edges or results. `standard` and `self-hosted` require slice `agent-context.validation_commands`. A zero-case pytest regression blocks publication. `fast-ship` may omit extra regressions but never the primary selector truth floor.
+Q6 uses `tools/regression_gate.py`. `standard` and `self-hosted` must consume the slice `agent-context.validation_commands`; missing context, an empty required command set, timeout, nonzero exit, or zero-case pytest regression blocks publication before REFACTOR runtime edges/stage result. `fast-ship` may omit extra regressions but never the primary selector truth floor. Read the execution guide before running stages.
 
 ## Online caller-session route
 
@@ -195,7 +195,7 @@ evidence, blockers, decisions and next actions, preserving hash-linked originals
 Do not turn proposal rank, a same-bytes receipt or a ledger observation into a
 formal dependency, execution result or completion gate. A changed plan requires
 a new task import/store; retain the old store. See
-[ledger implementation](../../../scripts/task_ledger.py).
+[the ledger and extension contract](../../../docs/workflows/task-ledger-and-extensions.md).
 
 For task artifacts beyond exact path rules, `vdd.task-bindings.v2` references a
 versioned `toolchain.task-extension.v1` manifest. Its explicit code/tool/config/data
