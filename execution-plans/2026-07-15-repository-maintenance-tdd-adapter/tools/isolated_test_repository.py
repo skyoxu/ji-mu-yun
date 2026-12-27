@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import stat
@@ -9,9 +10,22 @@ from contextlib import contextmanager
 from pathlib import Path
 
 
-def _git_paths(repository_root: Path, *arguments: str) -> list[str]:
+def repository_git_environment() -> dict[str, str]:
     environment = dict(os.environ)
+    # Hooks can export another checkout's index and object store.
+    for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE",
+                "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES"):
+        environment.pop(key, None)
     environment["GIT_OPTIONAL_LOCKS"] = "0"
+    return environment
+
+
+def decode_git_paths(payload: bytes) -> list[str]:
+    return [item.decode("utf-8") for item in payload.split(b"\0") if item]
+
+
+def _git_paths(repository_root: Path, *arguments: str) -> list[str]:
+    environment = repository_git_environment()
     result = subprocess.run(
         ["git", "-c", "core.longpaths=true", "-C", str(repository_root), *arguments],
         capture_output=True,
@@ -20,7 +34,7 @@ def _git_paths(repository_root: Path, *arguments: str) -> list[str]:
         timeout=120,
     )
     payload = result.stdout.encode("utf-8") if isinstance(result.stdout, str) else result.stdout
-    return [item.decode("utf-8") for item in payload.split(b"\0") if item]
+    return decode_git_paths(payload)
 
 
 def _copy_worktree_path(repository_root: Path, relative: str, clone_root: Path) -> None:
@@ -69,12 +83,7 @@ def _clear_readonly_and_retry(operation, path: str, _exception) -> None:
 def read_only_index_tree(repository_root: Path) -> str:
     # ADR-0041: this read-only index probe needs no drive-root write access.
     # The caller can select a persistent test scratch through normal tempfile.
-    environment = dict(os.environ)
-    # Hooks can export another checkout's index and object store.
-    for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE",
-                "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES"):
-        environment.pop(key, None)
-    environment["GIT_OPTIONAL_LOCKS"] = "0"
+    environment = repository_git_environment()
     # Git resolves the per-worktree index and shared object directory separately.
     paths = subprocess.run(
         ["git", "rev-parse", "--path-format=absolute", "--show-toplevel",
@@ -93,10 +102,12 @@ def read_only_index_tree(repository_root: Path) -> str:
         environment.update({
             "GIT_INDEX_FILE": str(index),
             "GIT_OBJECT_DIRECTORY": str(objects),
-            "GIT_ALTERNATE_OBJECT_DIRECTORIES": source_objects,
+            # Git parses a list here. Quote the single object path even if it contains the separator.
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES": json.dumps(source_objects, ensure_ascii=False),
         })
         result = subprocess.run(
-            ["git", "write-tree"], cwd=repository_root, env=environment,
+            # A pending split-index conversion would create sharedindex.* in the real Git directory.
+            ["git", "-c", "core.splitIndex=false", "write-tree"], cwd=repository_root, env=environment,
             capture_output=True, check=True, timeout=120,
         )
         return result.stdout.decode("ascii").strip()
@@ -119,6 +130,7 @@ def isolated_test_repository(repository_root: Path, plan_root: Path):
             capture_output=True,
             check=True,
             timeout=180,
+            env=repository_git_environment(),
         )
         plan = plan_root.relative_to(repository_root).as_posix()
         exact_roots = [
