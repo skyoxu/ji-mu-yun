@@ -6,9 +6,10 @@ from pathlib import Path, PurePosixPath
 import subprocess
 import sys
 
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
 from task_ledger import digest, exact
 
-ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / ".agents/skills/vdd-execution-plan/scripts"))
 from execution_contract import bind_slice_dependencies, derive_slice_dependencies
 

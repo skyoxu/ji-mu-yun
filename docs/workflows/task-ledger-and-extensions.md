@@ -36,32 +36,6 @@ The result contains imported rows, observations and per-artifact byte freshness.
 with their native consumer and scope/environment checks before relying on them.
 An earlier Q7, shared file or provider candidate does not create a dependency.
 
-## Preview shared inputs before running slices
-
-Use `scripts/slice_impact.py` with the explicit semantic bundle before editing
-a shared fixture or starting a batch of Q6 or terminal checks (ADR-0041).
-Repeat `--path` for all planned files, including both names of a move.
-Alternatively, compare two committed trees. A commit diff excludes uncommitted
-work and untracked files. Use exact repository-relative paths with their
-declared spelling.
-
-```text
-python -B scripts/slice_impact.py --plan execution-plans/<plan>/semantic-plan-bundle.v1.json --path tests/support.py --path src/service.py
-python -B scripts/slice_impact.py --plan execution-plans/<plan>/semantic-plan-bundle.v1.json --diff <base-commit> <candidate-commit>
-```
-
-- Inspect `matches` to see which slices list the same file as a production
-  owner, allowed write, snapshot input or planned new file. Coordinate changes
-  to shared files before collecting affected evidence where the plan permits.
-  Preserve each slice's required TDD order. A declared path does not prove a write.
-- `direct_slices` collects exact matches once. `downstream_review_only` follows
-  VDD obligation edges transitively and excludes direct matches. Shared files
-  create no edges. Neither list orders work or mandates a rerun.
-- Check `unmatched_paths` separately. The preview cannot see undeclared reads,
-  runtime-only targets or environment changes. Even an empty report conveys
-  no freshness, reuse, execution or completion authority. Quick Dev must still
-  check the original evidence, exact execution inputs and applicable gates.
-
 ## Maintain observations
 
 Prepare a repository-relative JSON input with exactly `kind`, `summary` and
