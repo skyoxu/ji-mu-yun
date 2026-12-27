@@ -314,6 +314,13 @@ def _source_role_contract(stage: str) -> str:
     )
 
 
+def worker_prompt_prefix(prompt: str, role_contract: str) -> str:
+    """ADR-0041: size and send the same native worker envelope."""
+    return ("You are a read-only semantic compiler worker. Do not modify files. "
+            "Return JSON only. Do not invent requirements or runtime evidence.\n\n"
+            + prompt + role_contract + "\n\nINPUT:\n")
+
+
 def transport_invoke_worker(
     *,
     root: Path,
@@ -371,14 +378,13 @@ def transport_invoke_worker(
     output.parent.mkdir(parents=True, exist_ok=True)
     _preserve_prior_output(output)
 
-    full_prompt = (
-        "You are a read-only semantic compiler worker. Do not modify files. "
-        "Return JSON only. Do not invent requirements or runtime evidence.\n\n"
-        + prompt
-        + role_contract
-        + "\n\nINPUT:\n"
-        + json.dumps(payload, ensure_ascii=False, sort_keys=True)
-    )
+    full_prompt = worker_prompt_prefix(prompt, role_contract) + json.dumps(
+        payload, ensure_ascii=False, sort_keys=True)
+    if stage in {"v4-acceptance-repair", "v4-acceptance-repair-schema-repair"}:
+        from semantic_alignment_repair_patch import _MAX_V4_ALIGNMENT_INPUT_CHARS
+        if len(full_prompt) > _MAX_V4_ALIGNMENT_INPUT_CHARS:
+            raise WorkerTransportError(stage, "input-size", 0,
+                                       "V4 acceptance repair exceeds transport limit")
     try:
         backend = resolve_llm_backend(None)
     except (OSError, ValueError, RuntimeError) as exc:

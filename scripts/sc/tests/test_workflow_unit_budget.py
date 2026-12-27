@@ -17,6 +17,48 @@ sys.path.insert(0, str(SCRIPTS))
 import workflow_unit_budget as wb
 
 
+def test_shared_ledger_serializes_supervisors_without_losing_spend(tmp_path):
+    # ADR-0041: hold the first process until the second is competing.
+    first = tmp_path / "started"
+    release = tmp_path / "release"
+    ledger = tmp_path / "budget"
+    def launch(body):
+        cmd = (f"import sys;sys.path.insert(0,{str(SCRIPTS)!r});import workflow_unit_budget as b;"
+               f"raise SystemExit(b.supervise([sys.executable,'-c',{body!r}],"
+               f"cwd={str(tmp_path)!r},directory={str(ledger)!r},total=20,idle=20))")
+        return subprocess.Popen([sys.executable, "-B", "-c", cmd], cwd=tmp_path)
+    one = launch("import pathlib,time;pathlib.Path('started').touch()\n"
+                 "for _ in range(250):\n if pathlib.Path('release').exists(): break\n time.sleep(.02)")
+    try:
+        for _ in range(200):
+            if first.exists():
+                break
+            time.sleep(.02)
+        assert first.exists()
+        two = launch("import pathlib;pathlib.Path('second').touch()")
+        try:
+            time.sleep(.6)
+            assert not (tmp_path / "second").exists()
+        finally:
+            release.touch()
+            assert two.wait(timeout=15) == 0
+    finally:
+        release.touch(exist_ok=True)
+        assert one.wait(timeout=15) == 0
+    assert (tmp_path / "second").exists()
+    spent = json.loads((ledger / "budget-ledger.json").read_text())["spent"]
+    assert len(spent) == 2 and min(spent.values()) > 0
+
+
+def test_wait_for_ledger_honors_cancel_and_is_per_directory(tmp_path):
+    cancelled = threading.Event()
+    cancelled.set()
+    with wb._ledger_lease(tmp_path, None) as held:
+        assert held
+        assert wb.supervise(["must-not-start"], cwd=tmp_path, directory=tmp_path, cancel=cancelled) == 130
+        assert wb.supervise([sys.executable, "-c", "pass"], cwd=tmp_path, directory=tmp_path/"other") == 0
+
+
 class ClockTests(unittest.TestCase):
     def start(self, b, at, call, key=None, parent="entry", container=False):
         b.apply(dict(event="start", at=at, call=call, key=key or call,

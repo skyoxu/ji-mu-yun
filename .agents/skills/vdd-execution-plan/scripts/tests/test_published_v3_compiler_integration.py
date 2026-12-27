@@ -63,6 +63,8 @@ def _portable_real_published_advice(request, tmp_path_factory, monkeypatch, publ
     from scripts import skill_baseline
     source_paths = set().union(*(skill_baseline.fingerprint(source_root, name)['files']
                                 for name in ('quick-dev', 'vdd')))
+    # ADR-0041: admission reads the real public Quick Dev entry outside the skill core.
+    source_paths.add('scripts/quick_dev/run.py')
     # Only shared source is materialized; canonical fixture publication remains
     # the real producer's main-bound bytes. Keep the trusted admission module
     # at its existing host import location rather than creating local authority.
@@ -159,10 +161,17 @@ def test_real_0805_predecessor_reuses_v3_but_invokes_v4() -> None:
                                            payload={"obligations": obligations}, prompt="V3")
             assert len(observed_v3["acceptances"]) == 116
             assert len(observed_v3["failure_intents"]) == 155
+            recall = sc.invoke_worker(root=ROOT, out_dir=successor, stage="v4-atomic-recall",
+                                      payload={"obligations": obligations}, prompt="recall")
+            assert recall["valid"] is True
+            assert recall["source_gap_claims"] == []
+            assert calls == []
             observed_v4 = sc.invoke_worker(root=ROOT, out_dir=successor, stage="v4",
-                                           payload={}, prompt="V4")
-            assert observed_v4["valid"] is True
-            assert observed_v4["source_gap_claims"] == []
+                                           payload={"obligations": obligations,
+                                                    "acceptances": observed_v3["acceptances"],
+                                                    "failure_intents": observed_v3["failure_intents"]},
+                                           prompt="V4")
+            assert observed_v4 == {"independent_v4": True}
             return {"status": "repair-vdd", "stage": "V4"}
 
         argv = ["compile_plan.py", "--requirements", str(REQUIREMENTS),
@@ -196,7 +205,7 @@ def test_real_0805_predecessor_reuses_v3_but_invokes_v4() -> None:
               mock.patch.object(sys, "argv", argv), redirect_stdout(output)):
             exit_code = cli.main()
         assert exit_code == 1
-        assert calls == []
+        assert calls == ["v4"]
         assert json.loads(output.getvalue())["stage"] == "V4"
         assert not (successor / "compiler-state.v1.json").exists()
 

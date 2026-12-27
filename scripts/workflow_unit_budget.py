@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from contextvars import ContextVar
+import errno
 import hashlib
 import json
 import math
@@ -249,10 +250,47 @@ def terminate_tree(process):
                 pass
 
 
+@contextmanager
+def _ledger_lease(directory, cancel):
+    """ADR-0041: one writer per ledger, from read through final settlement.
+
+    Lock a persistent sibling since checkpoint replaces the ledger inode.
+    Closing the non-inheritable descriptor releases it even on process exit.
+    """
+    with _filesystem_path(directory / "budget-ledger.lock").open("a+b") as lease:
+        lease.seek(0)
+        if os.name == "nt":
+            import msvcrt
+            def acquire():
+                msvcrt.locking(lease.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            def acquire():
+                fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        while cancel is None or not cancel.is_set():
+            try:
+                acquire()
+            except OSError as exc:
+                if exc.errno not in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
+                    raise
+                time.sleep(.05)
+            else:
+                yield True
+                return
+        yield False
+
+
 def supervise(argv, *, cwd, directory, total=1800, idle=600, cancel=None, env=None):
     """Run one native entry, retaining per-unit costs across explicit resumes."""
     directory = Path(directory)
     _filesystem_path(directory).mkdir(parents=True, exist_ok=True)
+    with _ledger_lease(directory, cancel) as acquired:
+        if not acquired:
+            return 130
+        return _supervise_locked(argv, cwd, directory, total, idle, cancel, env)
+
+
+def _supervise_locked(argv, cwd, directory, total, idle, cancel, env):
     ledger = _filesystem_path(directory / "budget-ledger.json")
     spent = json.loads(ledger.read_text())["spent"] if ledger.exists() else {}
     if not isinstance(spent, dict) or any(type(v) not in (int, float) or not math.isfinite(v) or v < 0 for v in spent.values()):
@@ -333,24 +371,24 @@ def supervise(argv, *, cwd, directory, total=1800, idle=600, cancel=None, env=No
     return code
 
 
-def public_entry(kind, root, argv):
+def public_entry(kind, root, argv, *, budget_scope=None, parsed_limits=None):
     """Return None inside the monitored child/read-only CLI; otherwise run it."""
     if os.environ.get(EVENT_ENV) or any(x in argv for x in ("--recommendation-only", "--help", "-h")):
         return None
     if "--action" in argv and argv[argv.index("--action") + 1:argv.index("--action") + 2] in (["inspect-selection"], ["preflight-session"]):
         return None
     args = list(argv)
-    limits = [1800, 600]
+    limits = list(parsed_limits or (1800, 600))
     for i, flag in enumerate(("--unit-timeout-seconds", "--idle-timeout-seconds")):
-        if flag in args:
+        if parsed_limits is None and flag in args:
             n = args.index(flag)
             limits[i] = int(args[n + 1])
             del args[n:n + 2]
     if any(v <= 0 for v in limits):
         raise ValueError("unit budgets must be positive")
-    scope = None
+    scope = str(budget_scope.resolve()) if budget_scope is not None else None
     for flag in ("--out-dir", "--run-dir", "--plan"):
-        if flag in args:
+        if scope is None and flag in args:
             scope = str(Path(args[args.index(flag) + 1]).resolve())
             break
     if scope is None:

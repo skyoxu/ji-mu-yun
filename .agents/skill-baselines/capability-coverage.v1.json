@@ -48,13 +48,13 @@
           "function": "content_identity",
           "line": 72,
           "path": ".agents/skills/vdd-execution-plan/scripts/semantic_resume_cache.py",
-          "sha256": "8accb563cd4199ed7a176ce344ffdb8c8011c43787df5c71a7e5e9649bae8835"
+          "sha256": "9f3f7150d4a1131e34c3bb4bd2710c389539c15cb8b63e496d948ff4d7af83d4"
         },
         {
           "function": "lookup",
           "line": 114,
           "path": ".agents/skills/vdd-execution-plan/scripts/semantic_resume_cache.py",
-          "sha256": "8accb563cd4199ed7a176ce344ffdb8c8011c43787df5c71a7e5e9649bae8835"
+          "sha256": "9f3f7150d4a1131e34c3bb4bd2710c389539c15cb8b63e496d948ff4d7af83d4"
         }
       ],
       "intent": "Reuse unchanged source sections without repeating extraction; validate current full-domain guards.",
@@ -333,13 +333,13 @@
           "function": "_chunked_alignment",
           "line": 120,
           "path": ".agents/skills/vdd-execution-plan/scripts/semantic_alignment_repair_patch.py",
-          "sha256": "ea73de13af10011a45f8219190bd31089a9c9a97ecdba2e21011c25773248744"
+          "sha256": "1add751443087eeccedff6f59bd61f31342890f893e252192a7fbfd2420c17cc"
         },
         {
           "function": "_alignment_worker_result",
           "line": 165,
           "path": ".agents/skills/vdd-execution-plan/scripts/semantic_alignment_repair_patch.py",
-          "sha256": "ea73de13af10011a45f8219190bd31089a9c9a97ecdba2e21011c25773248744"
+          "sha256": "1add751443087eeccedff6f59bd61f31342890f893e252192a7fbfd2420c17cc"
         },
         {
           "function": "_chunk_obligation_payload",
@@ -590,19 +590,19 @@
           "function": "worker_input",
           "line": 39,
           "path": "scripts/workflow_unit_budget.py",
-          "sha256": "ce389894f185bb5e77c47ff15f19ced286f51a9a3b70cd94c983af4c4687899d"
+          "sha256": "d19068398bcbc79ff82be20bf7eeb25b77154a88c754ed7978a25fdad6f46743"
         },
         {
           "function": "Budget",
           "line": 139,
           "path": "scripts/workflow_unit_budget.py",
-          "sha256": "ce389894f185bb5e77c47ff15f19ced286f51a9a3b70cd94c983af4c4687899d"
+          "sha256": "d19068398bcbc79ff82be20bf7eeb25b77154a88c754ed7978a25fdad6f46743"
         },
         {
           "function": "supervise",
           "line": 252,
           "path": "scripts/workflow_unit_budget.py",
-          "sha256": "ce389894f185bb5e77c47ff15f19ced286f51a9a3b70cd94c983af4c4687899d"
+          "sha256": "d19068398bcbc79ff82be20bf7eeb25b77154a88c754ed7978a25fdad6f46743"
         },
         {
           "path": "scripts/vdd/compiler_watchdog.py",
@@ -1549,7 +1549,7 @@
         {
           "original_anchor": "scripts/workflow_unit_budget.py per-content-key total/idle budget; execution_environment strips only supervisor variables; retries cannot renew allowance.",
           "path": "scripts/workflow_unit_budget.py",
-          "sha256": "ce389894f185bb5e77c47ff15f19ced286f51a9a3b70cd94c983af4c4687899d"
+          "sha256": "d19068398bcbc79ff82be20bf7eeb25b77154a88c754ed7978a25fdad6f46743"
         },
         {
           "original_anchor": "scripts/sc/host_session.py and _llm_backend.py preserve caller transport status without evidence authority; model routing lives in scripts/sc/workflow_model_routing.py.",
@@ -1854,7 +1854,7 @@
         },
         {
           "path": ".agents/skills/vdd-execution-plan/scripts/semantic_v3_contract_repair.py",
-          "sha256": "9655031cb7538c26a689523909fbecc12e399210102621569c765f99c7d95178"
+          "sha256": "dc1590a32392c7f540ea763beb215760dccb5da0822e7080ac7895bde6792c32"
         }
       ],
       "intent": "Preserve source obligations, acceptance/assertion and failure-intent IDs, complete recall, independent V4 judgments and bounded successor repair; clarification is not implementation authority.",
@@ -3140,7 +3140,7 @@
         },
         {
           "path": ".agents/skills/vdd-execution-plan/scripts/semantic_worker_transport_patch.py",
-          "sha256": "5f9e2453ad77513dae6b54ad02f520e1eba0ed66c580a93986b70511a5c42766"
+          "sha256": "876e07809b7cfab7127a17f2d3f4ff15107f422aa6ad665c9ad96d4260c63d3e"
         },
         {
           "path": ".agents/skills/quick-dev-tdd-adapter/tools/worker_orchestrator.py",
@@ -3472,7 +3472,7 @@
         },
         {
           "path": "scripts/vdd/compile_plan.py",
-          "sha256": "dd05c9b329a08e1d80861b1fdde281c848f851fc8c48362898ebbce2f4d33e3f"
+          "sha256": "fbe55026aeeeeef3505db40dadf72a796109d4052ae3db80e12169af8ba27ea8"
         },
         {
           "path": ".agents/skills/quick-dev-tdd-adapter/tools/coverage_predicates.py",
