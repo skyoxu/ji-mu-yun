@@ -177,6 +177,8 @@ Chapter 6 review recovery and game-template releases.
 At VDD handoff, [preview shared inputs](docs/workflows/README.md#preview-shared-inputs-before-running-slices)
 once per frozen bundle before Quick Dev Q1. This grants no authority.
 
+Before merging, [check the candidate](docs/workflows/README.md#check-a-merge-candidate).
+
 ## Definition Of Done
 
 - Targeted validation passed, or the exact validation gap and required

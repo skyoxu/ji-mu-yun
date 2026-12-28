@@ -153,6 +153,33 @@ environment is confined to development. Keep the qualified interpreter,
 consumer isolation, admission probes and original receipt rules for formal
 runs. Local JUnit output never grants admission or cross-consumer reuse.
 
+## Check a merge candidate
+
+Before merging a reviewed change, check the clean proposed head in the
+qualified Windows 3.12 environment. Use the latest target SHA returned by
+`git ls-remote origin refs/heads/main` and the independently reviewed PR
+head, both full commit IDs. Run the checker from a trusted checkout. It
+executes both public entry points in the candidate, so review code first.
+
+```powershell
+python -B scripts/toolchain/check_merge_candidate.py --candidate $candidate --base $base --head $head --toolchain-only
+```
+
+For a delivery with a Q8 or Acceptance handoff, **replace** `--toolchain-only`
+with `--source $proofCheckout --input $plan --input $bindings --input $dependencies`.
+List the complete repository-relative source inputs from the native proof,
+including predecessor plans and test witnesses. Repeat `--input` for each
+file or dedicated input directory. Use forward slashes. Directory comparison
+includes untracked and ignored source files. Select only inputs, excluding
+run outputs, credentials and local installations. The checker cannot infer
+undeclared dependencies. It compares exact bytes and requires Git membership.
+
+Retain JSON under the operator's logs. Stop on a nonzero exit, a changed
+target or PR head, or a different merge tree. Recheck the updated candidate
+before merging. A consistent result only covers the specified inputs and
+current public release. It grants no approval, receipt transfer, test skip,
+runtime qualification, Q8 or Acceptance (ADR-0041, ADR-0042).
+
 ## Preview shared inputs before running slices
 
 Before Quick Dev Q1, run one read-only preview per frozen VDD bundle (ADR-0041).
