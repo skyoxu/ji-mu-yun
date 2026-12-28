@@ -8,6 +8,14 @@ Keep the old selection records, package hashes and native receipts there.
 
 ## Start a worktree
 
+On Windows, some archived acceptance paths exceed the default Git path
+limit. Use a short checkout root and enable long paths in the new clone
+before checkout. Keep source bytes unchanged for the handoff check.
+
+```powershell
+git clone -c core.longpaths=true -c core.autocrlf=false $repository $destination
+```
+
 On the Aliyun device open a new Codex session in the actual worktree.
 The Administrator account owns the pinned Core Tools, Method and Toolsmith
 modules under `$HOME/.agents/skills`. Toolsmith supplies `bmad-eval` and
