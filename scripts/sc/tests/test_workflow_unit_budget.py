@@ -50,6 +50,34 @@ def test_shared_ledger_serializes_supervisors_without_losing_spend(tmp_path):
     assert len(spent) == 2 and min(spent.values()) > 0
 
 
+def test_published_resume_requires_existing_budget_before_launch(tmp_path, monkeypatch):
+    # ADR-0041: a retained sibling must never renew a missing budget.
+    import pytest
+    monkeypatch.delenv(wb.EVENT_ENV, raising=False)
+    origin = (tmp_path / "interrupted").resolve()
+    origin.mkdir()
+    marker = tmp_path / "started"
+    argv = ["-c", "from pathlib import Path; Path('started').touch()",
+            "--out-dir", str(tmp_path / "resume"), "--resume-published-v4-from", str(origin)]
+    ledger = tmp_path / "logs/workflow-unit-budgets/vdd" / wb.identity(str(origin)) / "budget-ledger.json"
+
+    def resume():
+        return wb.public_entry("vdd", tmp_path, argv, budget_scope=origin, require_ledger=True)
+
+    with pytest.raises(ValueError, match="published V4 budget ledger"):
+        resume()
+    assert not marker.exists() and not ledger.exists()
+    ledger.parent.mkdir(parents=True, exist_ok=True)
+    ledger.write_text('{"spent": {}}', encoding="utf-8")
+    with pytest.raises(ValueError, match="published V4 budget ledger"):
+        resume()
+    assert not marker.exists()
+    ledger.write_text(json.dumps({"spent": {"prior": 1.5}}), encoding="utf-8")
+    assert resume() == 0 and marker.exists()
+    spent = json.loads(ledger.read_text(encoding="utf-8"))["spent"]
+    assert spent["prior"] == 1.5 and len(spent) == 2
+
+
 def test_wait_for_ledger_honors_cancel_and_is_per_directory(tmp_path):
     cancelled = threading.Event()
     cancelled.set()

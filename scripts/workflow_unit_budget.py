@@ -280,19 +280,22 @@ def _ledger_lease(directory, cancel):
         yield False
 
 
-def supervise(argv, *, cwd, directory, total=1800, idle=600, cancel=None, env=None):
+def supervise(argv, *, cwd, directory, total=1800, idle=600, cancel=None, env=None, require_ledger=False):
     """Run one native entry, retaining per-unit costs across explicit resumes."""
     directory = Path(directory)
     _filesystem_path(directory).mkdir(parents=True, exist_ok=True)
     with _ledger_lease(directory, cancel) as acquired:
         if not acquired:
             return 130
-        return _supervise_locked(argv, cwd, directory, total, idle, cancel, env)
+        return _supervise_locked(argv, cwd, directory, total, idle, cancel, env, require_ledger)
 
 
-def _supervise_locked(argv, cwd, directory, total, idle, cancel, env):
+def _supervise_locked(argv, cwd, directory, total, idle, cancel, env, require_ledger):
     ledger = _filesystem_path(directory / "budget-ledger.json")
-    spent = json.loads(ledger.read_text())["spent"] if ledger.exists() else {}
+    spent = json.loads(ledger.read_text()).get("spent") if ledger.exists() else {}
+    # ADR-0041: an interrupted published attempt has already incurred costs.
+    if require_ledger and not spent:
+        raise ValueError("published V4 budget ledger missing or empty")
     if not isinstance(spent, dict) or any(type(v) not in (int, float) or not math.isfinite(v) or v < 0 for v in spent.values()):
         raise ValueError("invalid unit-budget ledger")
     attempt = uuid.uuid4().hex
@@ -371,7 +374,7 @@ def _supervise_locked(argv, cwd, directory, total, idle, cancel, env):
     return code
 
 
-def public_entry(kind, root, argv, *, budget_scope=None, parsed_limits=None):
+def public_entry(kind, root, argv, *, budget_scope=None, parsed_limits=None, require_ledger=False):
     """Return None inside the monitored child/read-only CLI; otherwise run it."""
     if os.environ.get(EVENT_ENV) or any(x in argv for x in ("--recommendation-only", "--help", "-h")):
         return None
@@ -402,4 +405,4 @@ def public_entry(kind, root, argv, *, budget_scope=None, parsed_limits=None):
     if env.get("SC_LLM_BACKEND") == "host-session" and "JIMUYUN_HOST_TIMEOUT_SECONDS" not in env:
         env["JIMUYUN_HOST_TIMEOUT_SECONDS"] = str(limits[0])
     return supervise([sys.executable, "-B", *args], cwd=root, directory=directory,
-                     total=limits[0], idle=limits[1], env=env)
+                     total=limits[0], idle=limits[1], env=env, require_ledger=require_ledger)

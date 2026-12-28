@@ -394,7 +394,8 @@ def transport_invoke_worker(
     # budget. An explicit repair timeout must cover them as well; otherwise a
     # valid bounded repair is lost to an unconfigurable transport timeout.
     is_schema_repair = stage.endswith("-schema-repair")
-    is_v4_repair = stage in {"v4", "v4-atomic-recall", "v4-recheck"}
+    is_v4_repair = (stage in {"v4", "v4-atomic-recall", "v4-recheck", "v4-acceptance-repair"}
+                    or stage.startswith("v4-source-chunk-"))
     is_source_gap_repair = stage == "v1-source-gap-repair"
     timeout_sec = _REPAIR_TIMEOUT_SECONDS if (is_schema_repair or is_v4_repair or is_source_gap_repair) else _NORMAL_TIMEOUT_SECONDS
     reasoning = "medium" if is_schema_repair else "high"

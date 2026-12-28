@@ -213,10 +213,12 @@ def main() -> int:
         if not os.environ.get(EVENT_ENV):
             try:
                 budget_scope = published_budget_scope(ROOT, args.out_dir, args.resume_published_v4_from)
+                supervised_exit = public_entry(
+                    "vdd", ROOT, sys.argv, budget_scope=budget_scope,
+                    require_ledger=args.resume_published_v4_from is not None,
+                    parsed_limits=(args.unit_timeout_seconds, args.idle_timeout_seconds))
             except (OSError, ValueError) as exc:
                 parser.error(str(exc))
-            supervised_exit = public_entry("vdd", ROOT, sys.argv, budget_scope=budget_scope,
-                                           parsed_limits=(args.unit_timeout_seconds, args.idle_timeout_seconds))
             if supervised_exit is not None:
                 return supervised_exit
     import semantic_phase_source_scope as phase_scope
