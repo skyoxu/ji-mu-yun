@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import os
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -73,7 +75,20 @@ def test_repeat_guard_blocks_third_identical_attempt_and_source_change_reenters(
 
 
 def test_public_entrypoint_never_launches_third_identical_command(tmp_path: Path) -> None:
-    scratch = tmp_path
+    # ADR-0041: the public entry and its supervised budget own this private repo.
+    # Keep canonical skill_baseline on PYTHONPATH; never copy its trust ROOT.
+    scratch = tmp_path / 'repo'
+    scratch.mkdir()
+    entry = scratch / 'scripts/quick_dev/run.py'
+    entry.parent.mkdir(parents=True)
+    shutil.copyfile(ROOT / 'scripts/quick_dev/run.py', entry)
+    assert entry.read_bytes() == (ROOT / 'scripts/quick_dev/run.py').read_bytes()
+    tools = scratch / '.agents/skills/quick-dev-tdd-adapter/tools'
+    tools.mkdir(parents=True)
+    for name in ('stable_runner.py', 'repeat_guard.py', 'runtime_evidence.py'):
+        shutil.copyfile(TOOLS / name, tools / name)
+        assert (tools / name).read_bytes() == (TOOLS / name).read_bytes()
+    assert not (scratch / 'scripts/skill_baseline.py').exists()
     marker = scratch / "should-not-exist.marker"
     descriptor = _descriptor("sha256:" + "3" * 64, marker.as_posix())
     descriptor_path = scratch / "descriptor.json"
@@ -82,7 +97,7 @@ def test_public_entrypoint_never_launches_third_identical_command(tmp_path: Path
     history_path.write_text(json.dumps(_history(descriptor)), encoding="utf-8")
     command = [
         sys.executable,
-        str(ROOT / "scripts" / "quick_dev" / "run.py"),
+        str(entry),
         "--plan", str(scratch / "plan"),
         "--slice", "S1",
         "--action", "execute-stage",
@@ -90,7 +105,9 @@ def test_public_entrypoint_never_launches_third_identical_command(tmp_path: Path
         "--descriptor", str(descriptor_path),
         "--failure-history", str(history_path),
     ]
-    completed = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, check=False)
+    env = dict(os.environ)
+    env['PYTHONPATH'] = str(ROOT / 'scripts') + os.pathsep + env.get('PYTHONPATH', '')
+    completed = subprocess.run(command, cwd=scratch, env=env, capture_output=True, text=True, check=False)
     assert completed.returncode == 0, completed.stderr
     result = json.loads(completed.stdout)
     assert result["status"] == "blocked"
