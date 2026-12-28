@@ -24,7 +24,7 @@ if __name__ == "__main__":
         if spec is None or not spec.origin:
             raise ValueError("SKILL_ADMISSION:release-reader-missing")
         reader = Path(spec.origin)
-        if reader.resolve(strict=True) != reader or hashlib.sha256(reader.read_bytes()).hexdigest() != "d3c64d326cdc350370e88caedae7ba451c279ab19fc22870029d554468f9ae6e":
+        if reader.resolve(strict=True) != reader or hashlib.sha256(reader.read_bytes()).hexdigest() != "a7b56818255b5f874e382b4cca07f30bc1802d8c14e6e60792d1d6bb9eff8c40":
             raise ValueError("SKILL_ADMISSION:release-reader-changed")
         from skill_admission_release import public_startup
         public_startup(ROOT, "vdd", sys.argv[1:])
