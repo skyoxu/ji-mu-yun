@@ -166,8 +166,9 @@ def test_public_cli_is_the_canonical_plan_ready_entry(tmp_path: Path) -> None:
     out = root / "plan"
     cache_path = root / "worker-cache.json"
     cache_path.write_text(json.dumps(_cache(owner, selector)), encoding="utf-8", newline="\n")
-    repository_root = Path(__file__).resolve().parents[5]
-    entry = repository_root / "scripts" / "vdd" / "compile_plan.py"
+    # ADR-0041: real entry bytes and budget paths share the private repository.
+    from test_v3_candidate_contract_repair import _public_cli_fixture
+    entry = _public_cli_fixture(root)
     env = dict(os.environ)
     env["PYTHONUTF8"] = "1"
     completed = subprocess.run(
@@ -195,3 +196,36 @@ def test_public_cli_is_the_canonical_plan_ready_entry(tmp_path: Path) -> None:
     result = json.loads([line for line in completed.stdout.splitlines() if line.strip()][-1])
     assert result["status"] == "plan-ready"
     assert (out / "compiler-state.v1.json").is_file()
+
+
+def test_atomic_json_keeps_exact_bytes_and_conflict_guard_at_long_paths(tmp_path):
+    import semantic_compiler as compiler
+    import pytest
+    for relative in ['short.json', '/'.join(['a' * 80] * 4 + ['artifact.json'])]:
+        logical = tmp_path / relative
+        value = {'text': 'complete bytes', 'nested': [1, False, None]}
+        compiler.atomic_json(logical, value)
+        physical = compiler._artifact_io_path(logical)
+        assert physical.read_bytes() == compiler.canonical_bytes(value)
+        compiler.atomic_json(logical, value)
+        with pytest.raises(ValueError, match='immutable artifact conflict'):
+            compiler.atomic_json(logical, {'changed': True})
+        assert physical.read_bytes() == compiler.canonical_bytes(value)
+        assert not str(logical).startswith('\\\\?\\')
+        assert not list(physical.parent.glob('.*.tmp'))
+
+
+def test_atomic_json_long_path_race_never_overwrites_other_bytes(tmp_path, monkeypatch):
+    import semantic_compiler as compiler
+    import pytest
+    logical = tmp_path.joinpath(*(['b' * 80] * 4), 'artifact.json')
+    winner = b'Other writer exact bytes\n'
+    def competing_link(source, destination):
+        destination.write_bytes(winner)
+        raise FileExistsError('Other writer won the immutable publication race')
+    monkeypatch.setattr(compiler.os, 'link', competing_link)
+    with pytest.raises(ValueError, match='immutable artifact race'):
+        compiler.atomic_json(logical, {'our': 'candidate'})
+    physical = compiler._artifact_io_path(logical)
+    assert physical.read_bytes() == winner
+    assert not list(physical.parent.glob('.*.tmp'))

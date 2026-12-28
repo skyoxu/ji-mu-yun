@@ -141,6 +141,7 @@ def test_v4_recheck_uses_explicit_repair_timeout_and_high_reasoning(tmp_path: Pa
 
 
 @pytest.mark.parametrize(('stage', 'expected_timeout'), [
+    ('v4-acceptance-repair', 600), ('v4-source-chunk-01', 600),
     ('v4-atomic-recall', 600), ('v1-source-gap-repair', 600), ('v1-FR-1', 1800),
 ])
 def test_semantic_repair_uses_explicit_timeout(tmp_path: Path, monkeypatch, stage, expected_timeout) -> None:

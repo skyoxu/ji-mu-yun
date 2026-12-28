@@ -108,6 +108,30 @@ an answer file alone is not an accepted contract. Resume continues all required
 V3/V4/V5/V6/downstream checks before readiness. Use existing unit budgets, not a
 whole-round watchdog, and do not run a real recovery merely to test this route.
 
+## Interrupted published V4 repair
+
+Under ADR-0041 and ADR-0048, repeat the same published V3 repair with
+`--resume-published-v4-from <interrupted-output>` and a distinct empty sibling
+as `--out-dir`. Keep the original published predecessor, repair files and
+source/task bindings. Each attempt runs the normal planning query. Only
+successful source partitions with matching inputs, advice, prompt, native
+receipt, cache and worker output can replay. The compiler reports their count
+in `worker_cache_reuse.published_v4_replays` and retains their origins under
+`.compiler-work/published-v4-replays/`. Keep all interrupted siblings.
+Older attempts without a published V4 input record require a fresh repair.
+Each explicit resume locks the first attempt's ledger and charges unchanged
+units against their cumulative allowance across interrupted siblings. A
+successful receipt must retain the native prompt version, model, model
+version and duration as well as the exact input, prompt and result hashes.
+Historical atomic recall alone cannot approve a revised Acceptance or RED
+intent. Unpartitioned V4 alignment also requires an independent worker.
+Every other stage and the full independent coverage checks still apply.
+
+Oversized wording repairs split by target with the related obligations and
+RED bindings. The request size includes the native worker framing and both
+copies of planning advice. An oversized indivisible closure or schema retry
+stops before dispatch. The same repair-pass budget covers all partitions together.
+
 ## Reference-only planning observation on resume
 
 FR-09 and adopted planning-query AD-8 permit rechecking an already delivered

@@ -298,6 +298,56 @@ class LlmBackendTests(unittest.TestCase):
         self.assertIn("openai-api request failed", out)
         self.assertEqual(["openai-api"], cmd)
 
+    def test_owned_job_cleanup_failure_keeps_error_without_taskkill(self):
+        process = mock.Mock(pid=123)
+        with mock.patch.object(llm_backend, "close_owned", side_effect=OSError("controlled failure")), \
+                mock.patch.object(llm_backend.subprocess, "run") as taskkill:
+            errors = llm_backend._stop_codex_tree(process, windows=True, owned=True)
+        self.assertEqual(["OSError"], errors)
+        taskkill.assert_not_called()
+        process.kill.assert_called_once()
+        process.wait.assert_called_once_with(timeout=5)
+
+    def test_codex_cleanup_failure_is_not_retried(self):
+        with mock.patch.object(llm_backend.shutil, "which", return_value="codex"), \
+                mock.patch.object(llm_backend, "_run_codex_process", return_value=(1, "503 service unavailable\ncodex cleanup incomplete: OSError\n")) as run_mock, \
+                mock.patch.object(llm_backend.time, "sleep") as sleep_mock:
+            code, output, command = llm_backend.run_llm_exec(backend="codex-cli", root=REPO_ROOT,
+                prompt="hello", output_last_message=REPO_ROOT / "unused.json", timeout_sec=10)
+        self.assertEqual(1, code)
+        self.assertIn("cleanup incomplete", output)
+        run_mock.assert_called_once()
+        sleep_mock.assert_not_called()
+
+    @unittest.skipUnless(os.name == "nt", "Windows Job containment")
+    def test_normal_leader_exit_stops_inherited_output_descendant(self):
+        with tempfile.TemporaryDirectory() as directory:
+            heartbeat = Path(directory) / "heartbeat"
+            child = "import sys,time\nwith open(sys.argv[1], 'ab', buffering=0) as f:\n while True:\n  f.write(b'x'); time.sleep(.02)\n"
+            parent = "import subprocess,sys,time\nfrom pathlib import Path\nsubprocess.Popen([sys.executable, '-c', sys.argv[1], sys.argv[2]])\ndeadline=time.monotonic()+5\nwhile (not Path(sys.argv[2]).exists() or Path(sys.argv[2]).stat().st_size == 0) and time.monotonic()<deadline: time.sleep(.01)\nassert Path(sys.argv[2]).exists() and Path(sys.argv[2]).stat().st_size > 0\nprint('leader complete', flush=True)\n"
+            started = time.monotonic()
+            code, output = llm_backend._run_codex_process([sys.executable, "-c", parent, child, str(heartbeat)],
+                root=REPO_ROOT, prompt="", timeout_sec=10)
+            self.assertEqual(0, code)
+            self.assertIn("leader complete", output)
+            self.assertNotIn("cleanup incomplete", output)
+            self.assertLess(time.monotonic()-started, 20)
+            size = heartbeat.stat().st_size
+            self.assertGreater(size, 0)
+            time.sleep(.15)
+            self.assertEqual(size, heartbeat.stat().st_size)
+
+    def test_module_load_is_independent_of_unused_process_transport(self):
+        with mock.patch.dict(sys.modules, {"skill_replay_runtime": None}), \
+                mock.patch.object(subprocess, "Popen") as launch:
+            fresh = _load_module("llm_backend_without_process_transport", "scripts/sc/_llm_backend.py")
+            self.assertTrue(callable(fresh.run_llm_exec))
+            with self.assertRaises(ModuleNotFoundError):
+                fresh.start_owned(["controlled-command-must-never-launch"])
+            launch.assert_not_called()
+
+
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -12,6 +12,170 @@ import semantic_feasibility_patch  # noqa: F401  # installs stable patch stack
 import semantic_alignment_repair_patch as alignment
 
 
+def test_interrupted_published_v4_replays_only_native_verified_chunks(tmp_path, monkeypatch):
+    """ADR-0041/0048: exercise the real transport, cache, receipt and replay gate."""
+    import json
+    import pytest
+    import semantic_resume_cache as replay
+    import semantic_worker_transport_patch as transport
+    monkeypatch.syspath_prepend(str(SCRIPTS.parents[3] / "scripts" / "sc"))
+    import _llm_backend
+    calls = []
+    result = {"covered_obligation_ids": ["O"], "missing_obligation_ids": [],
+              "invented_obligation_ids": [], "misaligned_acceptance_ids": [],
+              "oracle_alignment": {}, "repairs": []}
+    def answer(*args, **kwargs):
+        calls.append(kwargs["output_last_message"])
+        kwargs["output_last_message"].write_text(json.dumps(result), encoding="utf-8")
+        return 0, "", []
+    monkeypatch.setattr(transport, "worker_call", answer)
+    monkeypatch.setattr(_llm_backend, "resolve_llm_backend", lambda _: "codex-cli")
+    origin = tmp_path / "interrupted"
+    payload = {"obligations": [{"obligation_id": "O"}], "acceptances": []}
+    prepared = {"status": "prepared", "authorizes": [], "query_result": {
+        "episode_id": "old", "diagnostic": {"recorded_at": "then"}, "read_set": [{"sha256": "bound"}]}}
+    def run(out, prior=None, data=payload, binding="same", observation=prepared):
+        resume = replay.PublishedV4(tmp_path, out, prior, binding, observation)
+        return resume.invoke(gate.normative_invoke_worker, root=tmp_path, out_dir=out,
+                             stage="v4-source-chunk-01", payload=data, prompt="align", worker_cache=None)
+    assert run(origin) == result
+    fresh = json.loads(json.dumps(prepared))
+    fresh["query_result"]["episode_id"] = "next"
+    fresh["query_result"]["diagnostic"]["recorded_at"] = "now"
+    assert run(tmp_path / "next", origin, observation=fresh) == result
+    assert run(tmp_path / "third", tmp_path / "next") == result
+    assert len(calls) == 1
+    receipt = next((origin / ".compiler-work/worker-receipts").glob("*.json"))
+    original = receipt.read_bytes()
+    for field in ("model", "model_version", "prompt_version", "duration_ms"):
+        damaged = json.loads(original)
+        del damaged[field]
+        receipt.write_text(json.dumps(damaged), encoding="utf-8")
+        with pytest.raises(ValueError, match="witness"):
+            run(tmp_path / field, origin)
+    receipt.write_bytes(original)
+    run(tmp_path / "changed", origin, data={**payload, "extra": 1})
+    assert len(calls) == 2
+    with pytest.raises(ValueError, match="binding"):
+        run(tmp_path / "wrong", origin, binding="different")
+    fresh["query_result"]["read_set"][0]["sha256"] = "drift"
+    with pytest.raises(ValueError, match="binding"):
+        run(tmp_path / "drift", origin, observation=fresh)
+    with pytest.raises(ValueError, match="planning"):
+        run(tmp_path / "blocked", origin, observation={"status": "blocked"})
+    result["misaligned_acceptance_ids"] = ["unresolved"]
+    failed = tmp_path / "finding"
+    run(failed)
+    result["misaligned_acceptance_ids"] = []
+    run(tmp_path / "after-finding", failed)
+    assert len(calls) == 4
+    calls[0].write_text("{}", encoding="utf-8")
+    with pytest.raises(ValueError, match="witness"):
+        run(tmp_path / "corrupt", origin)
+    (origin / "compiler-state.v1.json").write_text("{}")
+    with pytest.raises(ValueError, match="unpublished"):
+        run(tmp_path / "published", origin)
+    assert len(calls) == 4
+
+
+def test_published_budget_lineage_matches_across_two_interruptions(tmp_path, monkeypatch):
+    """ADR-0041: retries must reuse the ledger and the same content key."""
+    import json
+    import pytest
+    import semantic_resume_cache as replay
+    import semantic_progress as progress
+    import workflow_unit_budget as budget
+    one, two, three = (tmp_path / name for name in ("one", "two", "three"))
+    advice = {"status": "prepared", "authorizes": [], "query_result": {}}
+    for out, prior in ((one, None), (two, one)):
+        replay.PublishedV4(tmp_path, out, prior, "same", advice).invoke(
+            lambda **kw: {}, stage="v4-source-chunk-01", payload={}, prompt="align")
+    assert replay.published_budget_scope(tmp_path, three, two) == one
+    events = tmp_path / "logs/workflow-unit-budgets/vdd" / budget.identity(str(one)) / "attempt.events.jsonl"
+    events.parent.mkdir(parents=True)
+    monkeypatch.setenv(budget.EVENT_ENV, str(events))
+    for out, prior in ((one, None), (two, one), (three, two)):
+        recovery = replay.PublishedV4(tmp_path, out, prior, "same", advice)
+        with progress.budget_lineage(out, recovery.budget_scope):
+            progress.worker_call(lambda **kwargs: (0, "", []), progress_dir=out,
+                                 progress_stage="v4-source-chunk-01", prompt='\n\nINPUT:\n{"x":1}')
+    starts = [r for r in map(json.loads, events.read_text().splitlines()) if r["event"] == "start"]
+    assert len(starts) == 3 and len({r["key"] for r in starts}) == 1
+    with pytest.raises(ValueError, match="ledger"):
+        with progress.budget_lineage(three, two):
+            pytest.fail("mismatched ledger must stop before dispatch")
+
+
+def test_indivisible_repair_counts_native_prompt_framing(monkeypatch):
+    """ADR-0041: the complete request, including transport framing, must fit."""
+    import json
+    import pytest
+    payload = {"obligations": [{"obligation_id": "o"}],
+               "acceptances": [{"acceptance_id": "a", "obligation_ids": ["o"]}],
+               "failure_intents": [], "misaligned_acceptance_ids": ["a"], "v4_repairs": [""]}
+    prompt = "repair"
+    with alignment.repair_envelope({"status": "prepared"}, "advice"):
+        size = len(json.dumps(payload)) + alignment._repair_overhead.get() + len(prompt)
+        payload["v4_repairs"] = ["x" * (900000 - size)]
+        monkeypatch.setattr(alignment.sc, "invoke_worker", lambda **kw: pytest.fail("oversize dispatch"))
+        with pytest.raises(ValueError, match="closure exceeds"):
+            alignment._invoke_repair(stage="v4-acceptance-repair", payload=payload, prompt=prompt)
+
+
+def test_schema_retry_stops_before_oversize_repair_dispatch(tmp_path, monkeypatch):
+    """ADR-0041: format diagnostics must not overflow the worker envelope."""
+    import pytest
+    import semantic_worker_transport_patch as transport
+    from semantic_worker_errors import WorkerTransportError
+    monkeypatch.syspath_prepend(str(SCRIPTS.parents[3] / "scripts" / "sc"))
+    import _llm_backend
+    monkeypatch.setattr(_llm_backend, "resolve_llm_backend", lambda _: "host-session")
+    def malformed(**kw):
+        if kw["stage"].endswith("-schema-repair"):
+            pytest.fail("oversize schema retry")
+        raise ValueError("invalid worker output")
+    monkeypatch.setattr(transport, "execute_transport", lambda execute, **kw: malformed(**kw))
+    with pytest.raises(WorkerTransportError, match="transport limit"):
+        gate.normative_invoke_worker(root=tmp_path, out_dir=tmp_path / "out",
+            stage="v4-acceptance-repair", payload={"body": "x" * 899800}, prompt="repair")
+
+
+def test_repair_batches_preserve_shared_red_and_validate_each_target():
+    # ADR-0041: independent review still receives the entire candidate.
+    import json
+    import pytest
+    payload = {
+        "obligations": [{"obligation_id": str(i), "body": "x" * 420000} for i in range(4)],
+        "acceptances": [{"acceptance_id": str(i), "obligation_ids": [str(i)]} for i in range(4)],
+        "failure_intents": [{"acceptance_ids": ["0", "1"]}, {"acceptance_ids": ["2"]}],
+        "misaligned_acceptance_ids": ["0", "2"], "v4_repairs": ["keep this advice"],
+    }
+    batches = alignment._repair_batches(payload)
+    assert [b["misaligned_acceptance_ids"] for b in batches] == [["0"], ["2"]]
+    assert [a["acceptance_id"] for a in batches[0]["acceptances"]] == ["0", "1"]
+    assert [o["obligation_id"] for o in batches[0]["obligations"]] == ["0", "1"]
+    assert all(b["v4_repairs"] == payload["v4_repairs"] for b in batches)
+    assert all(len(json.dumps(b)) < 900000 for b in batches)
+    assert len(payload["obligations"]) == 4
+    with pytest.raises(ValueError, match="target is invalid"):
+        alignment._repair_map({"acceptance_repairs": [{"acceptance_id": "2"}]}, {"0"})
+    with pytest.raises(ValueError, match="exceeds"):
+        alignment._repair_batches(payload, limit=800000)
+    payload["obligations"][0]["depends_on"] = ["3"]
+    with pytest.raises(ValueError, match="exceeds"):
+        alignment._repair_batches(payload)
+
+
+def test_repair_preserves_small_request_and_counts_planning_envelope():
+    import pytest
+    payload = {"misaligned_acceptance_ids": ["a"], "acceptances": [
+        {"acceptance_id": "a", "obligation_ids": ["o"]}],
+        "obligations": [{"obligation_id": "o"}], "failure_intents": [], "v4_repairs": []}
+    assert alignment._repair_batches(payload) == [payload]
+    with pytest.raises(ValueError, match="exceeds"):
+        alignment._repair_batches({**payload, "planning_source_observations": {"text": "x"*400}}, limit=450)
+
+
 def _v3_payload(oid: str) -> dict:
     return {
         "acceptances": [{

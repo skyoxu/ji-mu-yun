@@ -72,6 +72,7 @@ This file indexes the current `docs/workflows/` root documents and records how t
 | File | Created | Modified | Purpose | Included In Primary Table |
 | --- | --- | --- | --- | --- |
 | `_tmp_utf8_test.txt` | `2026-04-28 17:56:30` | `2026-04-28 17:56:30` | Temporary UTF-8 test artifact. | No. Temporary file; keep untracked or remove. |
+| `native-test-windows-py312.txt` | `2026-12-27` | `2026-12-27` | Hashed dependencies for [three local regression suites](#run-the-three-native-regression-suites-during-development) on Windows x64. | No |
 | `chapter7-profile.json` | `2026-04-30 14:06:44` | `2026-04-30 14:40:02` | Repo-local Chapter 7 UI wiring profile override consumed by scripts. | No. Machine-readable configuration. |
 | `unified-pipeline-command-whitelist.txt` | `2026-03-08 20:35:19` | `2026-04-13 00:38:17` | Unified pipeline command whitelist format reference for CI or pre-run checks. | No. Non-Markdown support file. |
 
@@ -103,6 +104,54 @@ This file indexes the current `docs/workflows/` root documents and records how t
 7. `prototype-lane.md` / `prototype-tdd.md` / `prototype-lane-playbook.md`
 8. `template-upgrade-protocol.md` / `business-repo-upgrade-guide.md`
 9. `cloud-platform-evolution-plan.md` / `cloud-user-telemetry-and-feedback-plan.md` / `hermes-openai-api-and-orchestration-optimization-plan.md` when planning platform evolution
+
+## Run the three native regression suites during development
+
+For local feedback on Windows x64, use a dedicated CPython 3.12.10 environment
+for `test_skill_baseline_physical_native.py`, `test_i07_native_bridge.py` and
+`test_skill_baseline.py` under `scripts/tests/` (ADR-0041). Clear any
+`PYTEST_ADDOPTS` first. The nested fixture commands fingerprint
+every installed distribution. Keeping unrelated host packages out of the test
+environment reduces that work without caching file contents. The lock includes
+the AnyIO pytest plugin and transitive dependencies.
+
+From the repository root in PowerShell, create a new environment once. The
+Python 3.12 installation needs pip with `--python` support. Keep the printed
+path as `$testPython` for later sessions. Create a new environment when the
+lock or Python build changes.
+
+```powershell
+$testRoot = Join-Path $env:LOCALAPPDATA ("jmy-tests-" + [guid]::NewGuid().ToString("N"))
+$testPython = Join-Path $testRoot 'Scripts\python.exe'
+py -3.12 -m venv --without-pip $testRoot
+if ($LASTEXITCODE) { throw "Test environment creation failed" }
+py -3.12 -m pip --isolated --python $testPython install --only-binary=:all: --require-hashes --no-compile -r docs/workflows/native-test-windows-py312.txt
+if ($LASTEXITCODE) { throw "Test dependency installation failed" }
+py -3.12 -m pip --isolated --python $testPython check
+if ($LASTEXITCODE) { throw "Test dependencies are incomplete" }
+Write-Output $testPython
+```
+
+Set `$referencePython` to the qualified Python executable. The startup control
+needs its ordinary user-site behavior. A private venv suppresses the positive
+probe even when the process deliberately clears `PYTHONNOUSERSITE`.
+
+```powershell
+& $referencePython -B scripts/toolchain/run_native_dev_tests.py --test-python $testPython
+if ($LASTEXITCODE) { throw "Native development tests failed" }
+```
+
+Use a short checkout path. For a long checkout, pass a short, writable
+`--logs` directory such as `C:\jt\logs` to leave room for the long-path
+fixture. The runner compares both collections, runs the user-site control
+with the reference interpreter and runs every remaining case with the
+development interpreter. It checks both JUnit reports against the collected
+IDs and rejects skips, failures and omissions. Each run has its own directory.
+
+Inspect collection, skips and failures before interpreting timings. This
+environment is confined to development. Keep the qualified interpreter,
+consumer isolation, admission probes and original receipt rules for formal
+runs. Local JUnit output never grants admission or cross-consumer reuse.
 
 ## Preview shared inputs before running slices
 

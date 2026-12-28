@@ -1588,7 +1588,7 @@ def test_published_guard_fixture_is_self_contained_and_preserves_all_failure_rol
 # ADR-0041, owner-approved 2026-10-31: native publication-only readmission.
 @pytest.fixture(scope='module')
 def native_refresh_pair(tmp_path_factory):
-    from scripts.toolchain.knowledge_query.tests.test_planning_query import _prepare_published_main_fixture
+    from scripts.toolchain.knowledge_query.tests.published_fixture import _prepare_published_main_fixture
     import publish_knowledge_catalog as publication
     root = _prepare_published_main_fixture(tmp_path_factory.mktemp('baseline-publication-base'), current_controls=True)
     tooling = small_root(tmp_path_factory.mktemp('tiny-baseline-tooling'))
@@ -1677,7 +1677,7 @@ def _native_fixture_publish(root, name):
 
 
 def _refresh_copy(base, path):
-    from scripts.toolchain.knowledge_query.tests.test_planning_query import _copy_published_fixture
+    from scripts.toolchain.knowledge_query.tests.published_fixture import _copy_published_fixture
     return _copy_published_fixture(base, path)
 
 

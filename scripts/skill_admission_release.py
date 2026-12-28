@@ -37,7 +37,7 @@ READER_FILES = (
     'test_contract_migrations.py',
     'workflow_unit_budget.py',
 )
-READER_SHA256 = '3466fc1d34f17092d7ab781f6135d6a28f1f571fed11b74dad9b6b03a6a95b2b'
+READER_SHA256 = 'd3a44fa7fa4446ead58ef402a218e80162d0d7c290b211b08102d0c8c5715363'
 
 def selected_reader():
     """Verify installed bytes before importing the released reader implementation."""
@@ -67,7 +67,7 @@ def require_admission(root, name, argv):
 # ADR-0041: the trusted Git release selects a read-only projection of the
 # publisher's original receipts. A checkout cannot nominate a receipt or root.
 PUBLIC_RELEASES = {
-    'windows-py3.12': '34b0cd2ecae35876b6e5c2d8b3246eaa2b041c22ad22792cc05e213996bb8258',
+    'windows-py3.12': 'debf0f1e4eb661cad26c67f47c79c47a4abb09a582027dcf401f674bf5bb555a',
 }
 PUBLIC_ENTRIES = {'vdd': 'scripts/vdd/compile_plan.py', 'quick-dev': 'scripts/quick_dev/run.py'}
 READER = 'scripts/skill_admission_release.py'

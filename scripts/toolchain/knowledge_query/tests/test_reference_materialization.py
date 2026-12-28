@@ -105,8 +105,9 @@ def test_reference_hash_and_mentioning_inputs_track_real_change(prepared_root):
 
 # Actual native diagnosis on a real published, isolated repository fixture.
 # No production task episode or model request is used by these checks.
-from scripts.toolchain.knowledge_query.tests.test_planning_query import (
-    published_vdd_base, published_planning, _planning_operation, _s7_write_config,
+from scripts.toolchain.knowledge_query.tests.published_fixture import published_vdd_base
+from scripts.toolchain.knowledge_query.tests.planning_fixture import (
+    published_planning, _planning_operation, _s7_write_config,
 )
 
 
