@@ -298,7 +298,7 @@ def test_published_gap_extension_rejects_extra_obligation() -> None:
     with tempfile.TemporaryDirectory(dir=ROOT / "logs") as location:
         path = Path(location) / "extension.json"
         path.write_text(json.dumps(value), encoding="utf-8")
-        with __import__("pytest").raises(ValueError, match="exactly two"):
+        with __import__("pytest").raises(ValueError, match="distinct new active obligations"):
             repair.load_gap_extension(path, REQUIREMENTS, source, bundle)
 
 
@@ -332,7 +332,7 @@ def test_published_v1_replacement_replaces_only_named_fr10_obligations() -> None
         value["v3_contracts"][new_id] = {
             "acceptance": {"source_refs": [value["source_ref"]], "given": "A valid route transition receipt exists.", "when": "Disable and rollback then re-enable execute through real calls.", "then": "Prior is observed before Candidate re-enable.", "oracle": {"observable": "Transition receipts", "expected": "Prior identity and baseline match at disable/rollback; Candidate is called at re-enable.", "forbidden": ["Configuration-only rollback"]}, "assertion_ids": ["fr10-v1-replacement-" + new_id]},
             "failure_intents": [{"failure_family": "expected-red", "selector_intent": "Make the Prior transition or Candidate re-enable call drift and assert rejection.", "expected_outcome": "fail", "failure_id": "FR10-REPLACEMENT-" + new_id}],
-            "slice_hint": {"production_owners": ["scripts/sc/_semantic_gate_all_runtime.py"], "verification_lane": "runtime", "behavior_change": "Verify route transition order and baseline restoration.", "affected_subjects": ["Consumer route lifecycle"], "state_transition": "Prior disable/rollback -> Candidate re-enable", "rollback_scope": {"production_paths": ["scripts/sc/_semantic_gate_all_runtime.py"], "state_or_schema_compatibility": "Preserve receipt fields."}, "allowed_write_paths": ["scripts/sc/_semantic_gate_all_runtime.py"], "execution_snapshot_paths": [], "planned_new_files": [], "terminal_predicate": "Prior is observed at disable/rollback and Candidate is called at re-enable.", "forbidden_paths": ["PhaseA.Platform", "runtime/phase-a", "logs"], "validation_commands": [["python", "-m", "pytest", "scripts/sc/tests/tc_d1_cer/test_s44.py", "-q"]]}
+            "slice_hint": {"production_owners": ["scripts/sc/_semantic_gate_all_runtime.py"], "verification_lane": "runtime", "behavior_change": "Verify route transition order and baseline restoration.", "affected_subjects": ["Consumer route lifecycle"], "state_transition": "Prior disable/rollback -> Candidate re-enable", "rollback_scope": {"production_paths": ["scripts/sc/_semantic_gate_all_runtime.py"], "state_or_schema_compatibility": "Preserve receipt fields."}, "allowed_write_paths": ["scripts/sc/_semantic_gate_all_runtime.py"], "execution_snapshot_paths": ["scripts/sc/tests/tc_d1_cer/test_s44.py"], "planned_new_files": ["scripts/sc/tests/tc_d1_cer/test_s44.py"], "terminal_predicate": "Prior is observed at disable/rollback and Candidate is called at re-enable.", "forbidden_paths": ["PhaseA.Platform", "runtime/phase-a", "logs"], "validation_commands": [["python", "-m", "pytest", "scripts/sc/tests/tc_d1_cer/test_s44.py", "-q"]]}
         }
     with tempfile.TemporaryDirectory(dir=ROOT / "logs") as location:
         path = Path(location) / "replacement.json"
