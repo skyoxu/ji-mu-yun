@@ -23,6 +23,10 @@ This file is the top-level navigation for project docs.
 
 ## Authoritative Sources
 
+- For new BMAD planning follow [the global 7.3.0 workflow](workflows/bmad7-vdd.md).
+  [Device and knowledge configuration](workflows/bmad-device-configuration.md)
+  distinguishes current worktrees from legacy replay.
+
 - Taskmaster triplet: `.taskmaster/tasks/tasks.json`, `.taskmaster/tasks/tasks_back.json`, `.taskmaster/tasks/tasks_gameplay.json`
 - PRD: `docs/prd/**`
 - ADR: `docs/adr/ADR-*.md`, `docs/architecture/ADR_INDEX_GODOT.md`, `docs/architecture/ADR_INDEX_PHASE.md`

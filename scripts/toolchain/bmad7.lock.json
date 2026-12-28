@@ -1,0 +1,70 @@
+{
+  "version": "7.3.0",
+  "commit": "8ab4695d53138a554fb473030fd11cfb47c6dafc",
+  "url": "https://codeload.github.com/bmad-code-org/BMAD-METHOD/zip/8ab4695d53138a554fb473030fd11cfb47c6dafc",
+  "archive_sha256": "fbc4088d762213258ed842c77b3b6ef1a57682e508ed8292cc7c52573595f607",
+  "modules": {
+    "core-tools": {
+      "folders": [
+        "bmad",
+        "bmad-advanced-elicitation",
+        "bmad-brainstorming",
+        "bmad-customize",
+        "bmad-deep-recon",
+        "bmad-distill",
+        "bmad-facilitate",
+        "bmad-forge-idea",
+        "bmad-party-mode",
+        "bmad-review",
+        "bmad-shard-pro",
+        "bmod-core-tools"
+      ],
+      "file_count": 146,
+      "digest": "f1fb3b9d7bca581c0a46658b28c646f77799206b9076a9e572ab5f0f1f781adb"
+    },
+    "method": {
+      "folders": [
+        "bmad-agent-analyst",
+        "bmad-agent-architect",
+        "bmad-agent-dev",
+        "bmad-agent-pm",
+        "bmad-agent-po",
+        "bmad-agent-ux-designer",
+        "bmad-build",
+        "bmad-build-auto",
+        "bmad-code-review",
+        "bmad-project-context",
+        "bmad-retrospective",
+        "bmad-walkthrough",
+        "bmod-method"
+      ],
+      "file_count": 208,
+      "digest": "120fa8d33bf648376b01e798861263b7c4058aba44532045577e2d2bc0b4f42e"
+    },
+    "toolsmith": {
+      "folders": [
+        "bmad-eval",
+        "bmad-toolsmith",
+        "bmod-toolsmith"
+      ],
+      "file_count": 102,
+      "digest": "b4d6cfffb875b8e067196c6208ea8af0ba56434ea2417ff8c9a9141bb8c4edcd"
+    }
+  },
+  "runtime": {
+    "_bmad/method/scripts/frontmatter.py": "a11dbe163b5b5b88377921ec09ce7ec8bf1b2cef415cd2b095a243306c63a024",
+    "_bmad/method/scripts/stage_review.py": "db6c7268dcbda8838620a4ab8e57cae3e9d22b38b67e1bf35ef6d26c153ddad2",
+    "_bmad/method/scripts/tickets.py": "235f2c6de03b2d0e9dfddbe35b26335e44df956bf6a39c18a68226434ff3f5fa",
+    "_bmad/scripts/bmod_utils.py": "d94091eb73738e4105322708810fdabd57df4e259d26851538c3faa581dc4f13",
+    "_bmad/scripts/config_utils.py": "2b3509a3e0875be146a5b2791a4eee30919abe2bf11856f2556aba2d84cdbbed",
+    "_bmad/scripts/detect_env.py": "e4f1fe3b59b7c79d77abf62e05d4e5103e6e5be0cc80e6f0dd944396c57604cd",
+    "_bmad/scripts/frontmatter.py": "a11dbe163b5b5b88377921ec09ce7ec8bf1b2cef415cd2b095a243306c63a024",
+    "_bmad/scripts/knowledge.py": "7a4ba8165fb7ac8fde228f7d2cf05819b5faf2e83253627f5806c81c042f9237",
+    "_bmad/scripts/list_templates.py": "046622eac111b89d40159ee236b3eb71060a6de0761106764c3bc2ed947cbc92",
+    "_bmad/scripts/render_skill.py": "4a5022a5af240671dff6f61889db44826d7ecfdeba9067d0bc6fb8f78b9192d5",
+    "_bmad/scripts/resolve_config.py": "21ea0e19cc36f5acfad5676184f9c88a54bb55f04fa51da09f2e47f50be07289",
+    "_bmad/scripts/resolve_customization.py": "a0d954f41acef9033952e11db0a8c69cf55ac5715957a4cf938d95608b6352ec",
+    "_bmad/scripts/roster.py": "ee4a3e270d16e969d05675479fa26731faabcc25b01ef21bacbd787a367cb357",
+    "_bmad/scripts/setup_check.py": "bd0c1ebb3fb4ec87f45a3fa9549ac3f22516bb9a5de2066b74d3273a3b8114f8"
+  }
+}

@@ -1,4 +1,10 @@
-# Repository BMAD adapters
+# Historical BMAD 6.12.4 adapters
+
+For new work follow the [7.3.0 planning procedure](bmad7-vdd.md).
+The remainder of this document describes the original replay environment.
+Use a separate historical checkout for any explicitly requested legacy run.
+Never run the legacy installer inside a current worktree. Preserve the old
+selection, hashes, wrapper tests and native receipts with the original run.
 
 Governed by Accepted ADR-0041 and ADR-0062. The maintainer authorized two thin
 repository wrappers and explicit support for official **6.12.4**. No BMAD7,

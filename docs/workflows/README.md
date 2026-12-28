@@ -21,7 +21,9 @@ This file indexes the current `docs/workflows/` root documents and records how t
 
 | File | Created | Modified | Main Content | Unfinished Work |
 | --- | --- | --- | --- | --- |
-| `bmad-native-wrappers.md` | `2026-10-22` | `2026-10-22` | Untracked native BMAD 6.12.4, repository SPEC/architecture adapters, explicit installation and historical replay. | Native Windows verification remains external to the Linux Work run. |
+| [BMAD 7 planning and VDD](bmad7-vdd.md) | `2026-12-27` | `2026-12-27` | User-scoped 7.3.0, worktree checks, PRD, PO SPEC, architecture review and bound VDD inputs. | Business planning and formal tool admission are separate. |
+| [BMAD device configuration](bmad-device-configuration.md) | `2026-10-27` | `2026-12-27` | Active workspace configuration and read-only knowledge access. | Preserve publication identity. |
+| [Historical BMAD wrappers](bmad-native-wrappers.md) | `2026-10-22` | `2026-12-27` | Isolated 6.12.4 SPEC and architecture replay. | Never overlay the active 7.3.0 installation. |
 | `acceptance-check-and-llm-review.md` | `2025-12-20 18:03:39` | `2026-02-22 16:29:51` | Acceptance gate and optional LLM review responsibilities, usage, and stop-loss boundaries. | No explicit unfinished work. |
 | `acceptance-semantics-methodology.md` | `2026-01-07 12:12:59` | `2026-02-22 16:29:51` | Acceptance semantics governance: obligations, refs, anchors, evidence chains, and weak-clause rules. | No explicit unfinished work. |
 | `build_taskmaster_tasks.md` | `2025-12-20 01:00:55` | `2025-12-20 19:24:44` | Taskmaster task construction, dependency closure, and tag handling. | No explicit unfinished work. |
@@ -152,6 +154,33 @@ Inspect collection, skips and failures before interpreting timings. This
 environment is confined to development. Keep the qualified interpreter,
 consumer isolation, admission probes and original receipt rules for formal
 runs. Local JUnit output never grants admission or cross-consumer reuse.
+
+## Check a merge candidate
+
+Before merging a reviewed change, check the clean proposed head in the
+qualified Windows 3.12 environment. Use the latest target SHA returned by
+`git ls-remote origin refs/heads/main` and the independently reviewed PR
+head, both full commit IDs. Run the checker from a trusted checkout. It
+executes both public entry points in the candidate, so review code first.
+
+```powershell
+python -B scripts/toolchain/check_merge_candidate.py --candidate $candidate --base $base --head $head --toolchain-only
+```
+
+For a delivery with a Q8 or Acceptance handoff, **replace** `--toolchain-only`
+with `--source $proofCheckout --input $plan --input $bindings --input $dependencies`.
+List the complete repository-relative source inputs from the native proof,
+including predecessor plans and test witnesses. Repeat `--input` for each
+file or dedicated input directory. Use forward slashes. Directory comparison
+includes untracked and ignored source files. Select only inputs, excluding
+run outputs, credentials and local installations. The checker cannot infer
+undeclared dependencies. It compares exact bytes and requires Git membership.
+
+Retain JSON under the operator's logs. Stop on a nonzero exit, a changed
+target or PR head, or a different merge tree. Recheck the updated candidate
+before merging. A consistent result only covers the specified inputs and
+current public release. It grants no approval, receipt transfer, test skip,
+runtime qualification, Q8 or Acceptance (ADR-0041, ADR-0042).
 
 ## Preview shared inputs before running slices
 
