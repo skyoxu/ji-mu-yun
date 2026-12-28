@@ -10,6 +10,12 @@ from . import (NativeError, RECEIPT, SUPPORTED, contained, digest, load_lock,
 
 def install(root, source, replace=False):
     root, source = Path(root).absolute(), Path(source).absolute()
+    # ADR-0062. Both generations own _bmad/scripts. Keep the historical
+    # installer from replacing the active worktree, even with --replace-native.
+    if any(contained(root, rel).is_file() for rel in (
+        "_bmad/method/scripts/tickets.py", "_bmad/scripts/bmod_utils.py",
+    )):
+        raise ValueError("BMAD7_ACTIVE_USE_ISOLATED_LEGACY_CHECKOUT")
     lock = load_lock()
     try:
         package = json.loads(contained(source, "package.json").read_text(encoding="utf-8"))

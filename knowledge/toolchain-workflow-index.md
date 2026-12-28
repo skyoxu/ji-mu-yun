@@ -18,12 +18,16 @@ protected review, or releasing artifacts.
 
 ## Allowlisted Triggers
 
-Repository BMAD SPEC create/update/refresh routes through `jimuyun-spec`;
-repository architecture create/update/validate routes through
-`jimuyun-architecture`. See
-`docs/workflows/bmad-native-wrappers.md` for pinned native ownership, active
-consumer migration and historical replay. These routes do not activate the
-formal delivery workflow, VDD, Quick Dev or Acceptance.
+For explicit Ji Mu Yun planning use [BMAD 7.3.0](../docs/workflows/bmad7-vdd.md).
+Run the workspace version check before using the user-scoped modules. Route
+initiative PRD to `bmad-agent-pm`, SPEC to `bmad-agent-po`, and architecture
+spine to `bmad-agent-architect`. Use the current project's `bmad-planning`
+query and retain the complete independent architecture review. A reconciled
+initiative can reach VDD without standalone epic or story files. Reconcile
+existing tickets first. A new VDD run still needs explicit user intent.
+The [6.12.4 wrappers](../docs/workflows/bmad-native-wrappers.md) are for
+explicit historical replay in their original environment. Do not install
+them over a 7.x runtime. Planning never starts implementation or Acceptance.
 
 | Explicit task intent | Narrow entrypoint |
 | --- | --- |
