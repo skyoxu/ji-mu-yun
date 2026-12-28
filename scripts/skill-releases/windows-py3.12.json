@@ -13,61 +13,61 @@
   "schema": "toolchain.skill-content-release.v1",
   "skills": {
     "quick-dev": {
-      "contract_sha256": "0c61cd6dcc006831bf6d540b7a1840f4aa0f919197a10764ad1e84f9ee0b19db",
+      "contract_sha256": "449f06d89e625dcef47f0255378ea9a5f5cf9b20818c53fea0ee42068c8a3974",
       "core_sha256": "7e24c6eee8c5cafbc8e4075d8b877dac9e059457407c81f46308b8b5940b94c0",
       "entry_template_sha256": "5a430ac716af3bf8706c53ca7280d0f7974036f7486e8927a3aee61128de904a",
-      "runtime_payload_sha256": "6c801f45679cad61548f85c3862be14c07f560a70a7c08b17e6f438d9cc452ca",
+      "runtime_payload_sha256": "3f578ea0e309f96af319015d4bbcadb8c680550c0cee8313aad854cdd7d298d3",
       "source_receipt": {
         "certificate": {
-          "path": "logs/receipt-runs/wf3-qualification/certificates/9e6b6d0622113f2c406093d011efecde84aaa8db374bb4c0dea0aac3630c1a96.json",
-          "sha256": "9e6b6d0622113f2c406093d011efecde84aaa8db374bb4c0dea0aac3630c1a96"
+          "path": "logs/receipt-runs/wf3-admission-14/certificates/0f64701dfffb5196ba58097879ed7d3fea0f6fad96f298f63d30cc3e90cbd096.json",
+          "sha256": "0f64701dfffb5196ba58097879ed7d3fea0f6fad96f298f63d30cc3e90cbd096"
         },
-        "generation": "094c09537558619845ce998bb2753f69fe522638a1cb9b66cca953e6e4e334bc",
-        "head": 957,
-        "input_fingerprint": "21412c26798b649af983ab74fe6c8049a873e8fce2f2ca3066dd014d37b0b0b8",
+        "generation": "6700af4bcfaccc604a4edaf05d39c22ff43325527b5e7643ccc570efc8b1a376",
+        "head": 936,
+        "input_fingerprint": "348f2a273b33ad4337e62296be495504b4879509a1ff2340c4a97feb965721b7",
         "passed": 134,
         "required": 134,
-        "run_id": "wf3-qualification",
+        "run_id": "wf3-admission-14",
         "scope": "full",
         "skill": "quick-dev",
         "status": "admitted",
         "waived": 0
       },
-      "source_receipt_sha256": "c9c724dda8bcef1985c14b722afd21891fe8d0946ad243e9cb329d09a2545c90",
+      "source_receipt_sha256": "de47ba29378cdb3d9feb84e98935ad8da2e3eab763bd1fc87eedd0e99ce8a879",
       "source_startup_files": {
-        "scripts/quick_dev/run.py": "4cebf9d6ac02e9fe25865f3f9a43e4a7f322cc0d0c09d3edec7ce70d3cca9f96",
-        "scripts/skill_admission_release.py": "3b29039be189b92fbf457b28868666cc9619d55dac1e60ec342f231547379782"
+        "scripts/quick_dev/run.py": "7a05f95a01e90269760bffd6e6c58db87203c06aeec60a0319105e6b2d16c5d1",
+        "scripts/skill_admission_release.py": "a7b56818255b5f874e382b4cca07f30bc1802d8c14e6e60792d1d6bb9eff8c40"
       }
     },
     "vdd": {
-      "contract_sha256": "0c61cd6dcc006831bf6d540b7a1840f4aa0f919197a10764ad1e84f9ee0b19db",
-      "core_sha256": "7448cef83529aa883a774225ea65a952fefcb34d3f8040994ac4e33e6f4ff3d5",
-      "entry_template_sha256": "a12bcac170f9b1918370be49dec4891a5c7186c21a3862aaa34803f9d96133ac",
-      "runtime_payload_sha256": "035c60262d53d7f2239d5907df8d4d85fd8fd92d408e1017c7a1b342d76539d5",
+      "contract_sha256": "449f06d89e625dcef47f0255378ea9a5f5cf9b20818c53fea0ee42068c8a3974",
+      "core_sha256": "c3e709333f8382d9a631a047edc7f1ffd8d1f80a036964b52cf62f0046f68f47",
+      "entry_template_sha256": "a9e453b0d98b279ac8df9dbae4853829e27a974971c3cb8f79e01cee55789ef0",
+      "runtime_payload_sha256": "99733aa4392c24c3b283b95641eb17c7247aa91f074e4db7eff89d98deb2b865",
       "source_receipt": {
         "certificate": {
-          "path": "logs/receipt-runs/wf3-qualification/certificates/9e6b6d0622113f2c406093d011efecde84aaa8db374bb4c0dea0aac3630c1a96.json",
-          "sha256": "9e6b6d0622113f2c406093d011efecde84aaa8db374bb4c0dea0aac3630c1a96"
+          "path": "logs/receipt-runs/wf3-admission-14/certificates/0f64701dfffb5196ba58097879ed7d3fea0f6fad96f298f63d30cc3e90cbd096.json",
+          "sha256": "0f64701dfffb5196ba58097879ed7d3fea0f6fad96f298f63d30cc3e90cbd096"
         },
-        "generation": "094c09537558619845ce998bb2753f69fe522638a1cb9b66cca953e6e4e334bc",
-        "head": 957,
-        "input_fingerprint": "21412c26798b649af983ab74fe6c8049a873e8fce2f2ca3066dd014d37b0b0b8",
+        "generation": "6700af4bcfaccc604a4edaf05d39c22ff43325527b5e7643ccc570efc8b1a376",
+        "head": 936,
+        "input_fingerprint": "348f2a273b33ad4337e62296be495504b4879509a1ff2340c4a97feb965721b7",
         "passed": 134,
         "required": 134,
-        "run_id": "wf3-qualification",
+        "run_id": "wf3-admission-14",
         "scope": "full",
         "skill": "vdd",
         "status": "admitted",
         "waived": 0
       },
-      "source_receipt_sha256": "94d9c15a0cd66847e561e5aa8d8ecc65cdb5094574ec2e3eaafb76c3064c0e47",
+      "source_receipt_sha256": "9b039907ff8e2909c7b2b093b0b362fc9d2cc817fb336ba3515d3335754805b6",
       "source_startup_files": {
-        "scripts/skill_admission_release.py": "3b29039be189b92fbf457b28868666cc9619d55dac1e60ec342f231547379782",
-        "scripts/vdd/compile_plan.py": "1a1c8f06e11f29f5eb8e05246bd0fb52756d8e8a4d692d8eb4660a7ce5e6c06a"
+        "scripts/skill_admission_release.py": "a7b56818255b5f874e382b4cca07f30bc1802d8c14e6e60792d1d6bb9eff8c40",
+        "scripts/vdd/compile_plan.py": "e2461276a8d63a4ac3c2a91b349369c70724a33fe04d1fbdf0c07a4ce8218364"
       }
     }
   },
-  "source_qualification_sha256": "8702fb7d483ee1e89dbdc56d935e18338722630c474955cee6f7409b5e8fe2a6",
+  "source_qualification_sha256": "f310d261bc86ef43c99f1383e1af9d3a6a532c91064ad1d14685c8559c686702",
   "tools": {
     "platform": "windows-py3.12",
     "pytest": "9.1.1",
