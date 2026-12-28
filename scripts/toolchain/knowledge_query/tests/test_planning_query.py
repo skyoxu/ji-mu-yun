@@ -4155,6 +4155,27 @@ def test_contract_c442b3b56fce_current_permissions(published_planning, monkeypat
         raise
 
 
+def _windows_evidence_sources(commit, paths):
+    """ADR-0048: resolve the five historical blobs without borrowing checkout history."""
+    import tempfile
+
+    # Only the original commit, path trees and five blobs from run 40293104427.
+    # The isolated store needs no refs, parent history or external object pool.
+    pack = Path(__file__).parent / 'fixtures' / 'windows-query-40293104427.pack'
+    data = pack.read_bytes()
+    assert hashlib.sha256(data).hexdigest() == '8a8460ff4312f2ed6af58fca5990f16941e4d09cc21041edc3db8fc820115efa'
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith('GIT_')}
+    env.update(GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull)
+    with tempfile.TemporaryDirectory(prefix='windows-query-') as store:
+        def git(*args, payload=None):
+            return subprocess.check_output(['git', *args], cwd=store, env=env,
+                                           input=payload, timeout=15)
+
+        git('init', '--bare', '--quiet', '--template=', '--object-format=sha1')
+        git('index-pack', '--stdin', payload=data)
+        return {name: git('cat-file', 'blob', commit + ':' + name) for name in paths}
+
+
 def _historical_windows_runtime_evidence():
     """ADR-0048: verify the immutable historical 11-case Windows subset.
 
@@ -4194,8 +4215,9 @@ def _historical_windows_runtime_evidence():
                    'scripts/python/_knowledge_locator_core.py', 'knowledge/planning-query.toml'}
         assert set(expected) == runtime | {'scripts/toolchain/knowledge_query/tests/test_planning_query.py'}
         commit = decode('commit.txt')
+        historical = _windows_evidence_sources(commit, expected)
         for relative in runtime:
-            original_runtime = subprocess.check_output(['git', '-C', str(ROOT), 'show', commit + ':' + relative], timeout=15)
+            original_runtime = historical[relative]
             assert hashlib.sha256(original_runtime).hexdigest() == expected[relative]
         original = (evidence / 'original-test_planning_query.py').read_bytes()
         assert hashlib.sha256(original).hexdigest() == expected['scripts/toolchain/knowledge_query/tests/test_planning_query.py']
@@ -4213,7 +4235,7 @@ def _historical_windows_runtime_evidence():
                         if isinstance(branch, ast.If) and ast.unparse(branch.test) == "scenario == 'windows-evidence'":
                             branch.body = [ast.Pass()]
             return ast.dump(parsed, include_attributes=False)
-        original_test = subprocess.check_output(['git', '-C', str(ROOT), 'show', commit + ':scripts/toolchain/knowledge_query/tests/test_planning_query.py'], timeout=15)
+        original_test = historical['scripts/toolchain/knowledge_query/tests/test_planning_query.py']
         assert runtime_tree(original) == runtime_tree(original_test)
         return {'historical_commit': commit, 'historical_case_count': 11,
                 'current_runtime_matches': all(hashlib.sha256((ROOT / relative).read_bytes()).hexdigest() == expected[relative]
