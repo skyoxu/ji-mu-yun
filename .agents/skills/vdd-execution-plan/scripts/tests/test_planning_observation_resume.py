@@ -22,7 +22,7 @@ import host_session as host
 import semantic_compiler as sc
 import semantic_worker_v3_group_repair_patch as group
 from scripts.toolchain.knowledge_query import adapter
-from test_planning_query import published_vdd_base, _switch_fixture_generation
+from scripts.toolchain.knowledge_query.tests.published_fixture import published_vdd_base, _switch_fixture_generation
 from test_public_source_cache_resume import fixture as public_fixture
 
 

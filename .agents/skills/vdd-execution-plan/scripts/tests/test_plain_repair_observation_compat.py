@@ -9,7 +9,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from test_planning_observation_resume import delivered, published_vdd_base, run_public
-from test_planning_query import _switch_fixture_generation
+from scripts.toolchain.knowledge_query.tests.published_fixture import _switch_fixture_generation
 import semantic_worker_v3_group_repair_patch as group
 from scripts.toolchain.knowledge_query import adapter
 

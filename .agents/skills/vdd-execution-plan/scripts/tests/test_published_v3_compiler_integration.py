@@ -34,7 +34,7 @@ INDEX = ROOT / (
 
 
 import pytest
-from scripts.toolchain.knowledge_query.tests.test_planning_query import (
+from scripts.toolchain.knowledge_query.tests.published_fixture import (
     published_vdd_base, _copy_published_fixture,
 )
 
