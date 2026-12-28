@@ -290,24 +290,25 @@ def test_published_gap_extension_adds_only_two_fr4_contracts_without_v1_worker()
 
 
 def test_published_gap_extension_rejects_extra_obligation() -> None:
-    bundle = json.loads((PLAN / "semantic-plan-bundle.v1.json").read_text(encoding="utf-8"))
-    source = json.loads((PLAN / "source-index.v1.json").read_text(encoding="utf-8"))
+    bundle = json.loads((sc._artifact_io_path(PLAN / "semantic-plan-bundle.v1.json")).read_text(encoding="utf-8"))
+    source = json.loads((sc._artifact_io_path(PLAN / "source-index.v1.json")).read_text(encoding="utf-8"))
     extension_path = PLAN.parent.parent / "published-v1-fr4-probe-outcomes.json"
-    value = json.loads(extension_path.read_text(encoding="utf-8"))
+    value = json.loads(sc._artifact_io_path(extension_path).read_text(encoding="utf-8"))
     value["obligations"].append(deepcopy(value["obligations"][0]))
     with tempfile.TemporaryDirectory(dir=ROOT / "logs") as location:
         path = Path(location) / "extension.json"
-        path.write_text(json.dumps(value), encoding="utf-8")
+        sc._artifact_io_path(path).write_text(json.dumps(value), encoding="utf-8")
         with __import__("pytest").raises(ValueError, match="distinct new active obligations"):
             repair.load_gap_extension(path, REQUIREMENTS, source, bundle)
+        assert json.loads(sc._artifact_io_path(path).read_text(encoding="utf-8")) == value
 
 
 def test_published_v1_replacement_replaces_only_named_fr10_obligations() -> None:
-    bundle = json.loads((PLAN / "semantic-plan-bundle.v1.json").read_text(encoding="utf-8"))
-    source = json.loads((PLAN / "source-index.v1.json").read_text(encoding="utf-8"))
+    bundle = json.loads((sc._artifact_io_path(PLAN / "semantic-plan-bundle.v1.json")).read_text(encoding="utf-8"))
+    source = json.loads((sc._artifact_io_path(PLAN / "source-index.v1.json")).read_text(encoding="utf-8"))
     value = {
         "schema": "vdd.published-v1-repair.v1",
-        "requirements_sha256": "sha256:" + hashlib.sha256(REQUIREMENTS.read_bytes()).hexdigest(),
+        "requirements_sha256": "sha256:" + hashlib.sha256(sc._artifact_io_path(REQUIREMENTS).read_bytes()).hexdigest(),
         "authorizes": [],
         "source_ref": next(item["source_ref"] for item in source["entries"] if item["requirement_id"] == "FR-10"),
         "replacements": {},
@@ -336,7 +337,7 @@ def test_published_v1_replacement_replaces_only_named_fr10_obligations() -> None
         }
     with tempfile.TemporaryDirectory(dir=ROOT / "logs") as location:
         path = Path(location) / "replacement.json"
-        path.write_text(json.dumps(value), encoding="utf-8")
+        sc._artifact_io_path(path).write_text(json.dumps(value), encoding="utf-8")
         replacement = repair.load_v1_replacement(path, REQUIREMENTS, source, bundle)
         assert set(replacement["normalized_replacements"]) == targets
         assert len(replacement["projected_v3"]["acceptances"]) == 2
@@ -372,3 +373,61 @@ def test_published_v1_split_rejects_wrong_source_binding() -> None:
         path.write_text(json.dumps(value), encoding="utf-8")
         with __import__("pytest").raises(ValueError, match="target current source"):
             repair.load_v1_split(path, REQUIREMENTS, source, bundle)
+
+
+# ADR-0041 2026-11-08: use a new requirement identity and nonhistorical cardinality.
+def test_source_bound_gap_extension_accepts_one_or_three_records_at_other_requirement(tmp_path):
+    template = json.loads((sc._artifact_io_path(PLAN.parent.parent / 'published-v1-fr4-probe-outcomes.json')).read_text(encoding='utf-8'))
+    requirements = tmp_path / 'new-demand.md'
+    sc._artifact_io_path(requirements).write_text('# FR-901\nRequire observable detached probe outcomes.\n', encoding='utf-8')
+    source = sc.build_source_index(tmp_path, requirements)
+    entry = source['entries'][0]
+    for count in [1, 3]:
+        raw_items, contracts = [], {}
+        for index in range(count):
+            raw = deepcopy(template['obligations'][0])
+            raw.update(subject='Independent probe ' + str(index), source_refs=[entry['source_ref']])
+            normalized = sc._normalize_obligation(entry, raw)
+            contract = deepcopy(next(iter(template['obligation_contracts'].values())))
+            contract['acceptance']['source_refs'] = [entry['source_ref']]
+            contract['acceptance']['assertion_ids'] = ['probe-assertion-' + str(index)]
+            contract['failure_intents'][0]['failure_id'] = 'PROBE-FAILURE-' + str(index)
+            raw_items.append(raw)
+            contracts[normalized['obligation_id']] = contract
+        value = {'schema': 'vdd.published-v1-gap-extension.v1', 'authorizes': [],
+                 'requirements_sha256': sc.sha256_bytes(sc._artifact_io_path(requirements).read_bytes()),
+                 'source_ref': entry['source_ref'], 'obligations': raw_items,
+                 'obligation_contracts': contracts}
+        path = tmp_path / ('extension-' + str(count) + '.json')
+        sc._artifact_io_path(path).write_text(json.dumps(value), encoding='utf-8')
+        result = repair.load_gap_extension(path, requirements, source, {'obligations': []})
+        assert len(result['normalized_obligations']) == count
+        assert {item['requirement_id'] for item in result['normalized_obligations']} == {'FR-901'}
+
+
+def test_replacement_target_is_explicit_active_source_bound_and_has_no_default_snapshot(tmp_path):
+    template = json.loads((sc._artifact_io_path(PLAN.parent.parent / 'published-v1-fr4-probe-outcomes.json')).read_text(encoding='utf-8'))
+    requirements = tmp_path / 'different-demand.md'
+    sc._artifact_io_path(requirements).write_text('# FR-902\nRequire an observable changed outcome.\n', encoding='utf-8')
+    source = sc.build_source_index(tmp_path, requirements)
+    entry = source['entries'][0]
+    raw = deepcopy(template['obligations'][0])
+    raw['source_refs'] = [entry['source_ref']]
+    prior = sc._normalize_obligation(entry, raw)
+    changed = {**raw, 'observable_result': 'A distinct current observed result.'}
+    new_id = sc._normalize_obligation(entry, changed)['obligation_id']
+    contract = deepcopy(next(iter(template['obligation_contracts'].values())))
+    contract['acceptance']['source_refs'] = [entry['source_ref']]
+    value = {'schema': 'vdd.published-v1-repair.v1', 'authorizes': [],
+             'requirements_sha256': sc.sha256_bytes(sc._artifact_io_path(requirements).read_bytes()),
+             'source_ref': entry['source_ref'], 'replacements': {prior['obligation_id']: changed},
+             'v3_contracts': {new_id: contract}}
+    path = tmp_path / 'replacement.json'
+    sc._artifact_io_path(path).write_text(json.dumps(value), encoding='utf-8')
+    result = repair.load_v1_replacement(path, requirements, source, {'obligations': [prior]})
+    assert set(result['normalized_replacements']) == {prior['obligation_id']}
+    assert set(result['v3_contracts']) == {new_id}
+    value['v3_contracts'][new_id]['slice_hint']['execution_snapshot_paths'] = []
+    sc._artifact_io_path(path).write_text(json.dumps(value), encoding='utf-8')
+    with __import__('pytest').raises(ValueError, match='explicit execution snapshots'):
+        repair.load_v1_replacement(path, requirements, source, {'obligations': [prior]})

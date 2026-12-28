@@ -1,6 +1,7 @@
 import json
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -74,7 +75,10 @@ def test_s2_evaluation_seeds_and_matrix(tmp_path) -> None:
     legacy = run_replay('replay-matrix', '--matrix', historical.relative_to(ROOT).as_posix())
     assert legacy.returncode != 0
     assert json.loads(legacy.stdout)['aggregate_valid'] is False
-    current = (tmp_path / 'current-matrix.json').relative_to(ROOT).as_posix()
+    # ADR-0058: the real producer owns only repository-relative outputs.
+    # Keep its fresh manifest under logs while detached process scratch stays short.
+    output_root = Path(tempfile.mkdtemp(prefix='805-s2-', dir=ROOT / 'logs'))
+    current = (output_root / 'current-matrix.json').relative_to(ROOT).as_posix()
     prepared = run_replay('prepare-matrix', '--target', '.agents/skills/run-refactor-implementation-acceptance',
                           '--capability', CAPABILITY, '--stable-commit', runtime.TRUST_BASELINE,
                           '--output', current)
@@ -86,7 +90,7 @@ def test_s2_evaluation_seeds_and_matrix(tmp_path) -> None:
     result = run_replay("replay-matrix", "--matrix", current)
     if result.returncode != 0:
         print("FAILURE_ID:RMAP-R6-S2-NOT-READY")
-    assert result.returncode == 0
+    assert result.returncode == 0, result.stdout + result.stderr
     receipt = json.loads(result.stdout)
     rows = receipt["case_results"]
     assert len(rows) == 6 and all(row["executed"] and row["status"] == "pass" for row in rows)
