@@ -24,7 +24,7 @@ if __name__ == "__main__":
         if spec is None or not spec.origin:
             raise ValueError("SKILL_ADMISSION:release-reader-missing")
         reader = Path(spec.origin)
-        if reader.resolve(strict=True) != reader or hashlib.sha256(reader.read_bytes()).hexdigest() != "8ef5ef1842de06fb8b12b9ce7f1cc7f5d10b5e4aa4f864919d61f97f75fc1580":
+        if reader.resolve(strict=True) != reader or hashlib.sha256(reader.read_bytes()).hexdigest() != "ed39a00d1f7683688e9d3aa6035dd49de337bb373b8f620d8c4e2453e4e6c830":
             raise ValueError("SKILL_ADMISSION:release-reader-changed")
         from skill_admission_release import public_startup
         public_startup(ROOT, "vdd", sys.argv[1:])
@@ -171,6 +171,8 @@ def main() -> int:
                         help="Reference a returned host request.json or original Codex CLI rollout JSONL on normal resume")
     parser.add_argument("--resume-v1-predecessor-revision",
                         help="Full pre-existing Git commit for the V1 plan selected in the original CLI run")
+    parser.add_argument("--v4-evidence-links", type=Path,
+                        help="Pinned historical context for a published V3 repair, never execution credit")
     parser.add_argument("--resume-published-v4-from", type=Path,
                         help="Verify completed V4 source chunks from an interrupted published repair sibling")
     parser.add_argument("--resume-worker-session", type=Path,
@@ -335,6 +337,10 @@ def _run(args, parser, scope):
         args.v1_reuse_from_git_ref, args.v1_reuse_from_plan,
     )):
         parser.error("published V3 repair cannot combine worker, resume or source overrides")
+    import semantic_v4_evidence as evidence
+    if args.v4_evidence_links and (not args.repair_published_v3_from or args.admission_only):
+        parser.error("--v4-evidence-links requires a published V3 repair")
+    published_links = []
     published = None
     extension = None
     replacement = None
@@ -345,6 +351,8 @@ def _run(args, parser, scope):
         try:
             published = candidate_repair.load_published_predecessor(
                 args.repair_published_v3_from, args.out_dir, args.requirements, ROOT)
+            if args.v4_evidence_links:
+                published_links = evidence.load(ROOT, args.v4_evidence_links, published)
             if args.profile != published["bundle"]["profile"]:
                 raise ValueError("published V3 repair profile differs from predecessor")
             correction = candidate_repair.load_repair(args.v3_contract_repair, args.requirements)
@@ -553,7 +561,8 @@ def _run(args, parser, scope):
                 binding = semantic_compiler.sha256_value({
                     "predecessor": str(published["_path"]), "state": published["state"],
                     "compiler": [semantic_compiler.sha256_bytes(Path(module.__file__).read_bytes())
-                                 for module in (semantic_compiler, alignment, semantic_resume_cache, candidate_repair)],
+                                 for module in (semantic_compiler, alignment, evidence, semantic_resume_cache, candidate_repair)],
+                    "evidence_links": published_links,
                     "source": published["source_index"], "scope": phase_scope.description(ROOT),
                     "tasks": task_bindings.description(), "profile": args.profile,
                     "execution_profile": args.execution_profile,
@@ -580,7 +589,8 @@ def _run(args, parser, scope):
         from semantic_progress import budget_lineage
         lineage = (budget_lineage(args.out_dir, recovery.budget_scope)
                    if recovery is not None else nullcontext())
-        with lineage, envelope, classification_context, semantic_v3_checkpoint.session(
+        publication = evidence.published(published_links) if published is not None else nullcontext()
+        with lineage, envelope, classification_context, publication, semantic_v3_checkpoint.session(
             root=ROOT, out_dir=args.out_dir,
             enabled=bool((args.stop_after or args.resume_from) and not args.worker_cache
                          and not published and not args.v3_contract_repair and not args.v1_classification_repair),

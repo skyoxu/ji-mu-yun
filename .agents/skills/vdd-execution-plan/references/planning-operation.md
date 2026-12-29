@@ -132,6 +132,33 @@ RED bindings. The request size includes the native worker framing and both
 copies of planning advice. An oversized indivisible closure or schema retry
 stops before dispatch. The same repair-pass budget covers all partitions together.
 
+### Historical evidence across slices
+
+For a published V3 repair, use `--v4-evidence-links logs/<review>/links.json`
+only for reviewed relationships. Omit the option for ordinary planning. Use
+schema `vdd.v4-evidence-links.v1`, the predecessor's `plan_sha256`, empty
+`authorizes`, and a `links` array. Each link has a local obligation ID
+`target`, another slice's obligation ID `support`, its direct terminal
+`receipt_sha256`, and `edge_sha256s` for all assertions of that support
+Acceptance. Copy the original terminal receipt, its descriptor and the
+terminal edges from the verified archive to sibling files named by their
+SHA-256 hex digest plus `.json`. Retain the originals and use the same
+inputs on resume. Never send receipt contents to the worker.
+
+The compiler checks the source plan, case results, bindings and hashes. It
+projects a reference into the target partition only. This grants no execution
+credit or authorization. A missing local proof still fails. Published wording
+repairs must retain assertion IDs, RED bindings and forbidden outcomes and
+pass independent alignment. Route actual binding changes upstream.
+
+Published V4 validates each partition before merging, including those without
+links. Each response must pass the native V4 schema, including an
+`oracle_alignment` object, before any scope retry or merge. Ordinary
+compilation keeps its existing binding guard. A schema-valid out-of-scope
+coverage claim with empty finding lists gets one
+separately recorded retry. A repeated scope violation or an invalid response
+that also reports a finding stops the run. Keep the original witnesses.
+
 ## Reference-only planning observation on resume
 
 FR-09 and adopted planning-query AD-8 permit rechecking an already delivered
