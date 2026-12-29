@@ -31013,6 +31013,157 @@
           "status": "needs-current-validation",
           "reason": "Exercises changed regression_run, retries, original bank qualification and native independent targets."
         }
+      },
+      {
+        "target_id": "target-b9d1e3e5495bbd3dac7796d0c4d73f0d5b945e87e648a97e738f3c2a6104d9aa",
+        "selector": ".agents/skills/vdd-execution-plan/scripts/tests/test_v4_evidence_links.py",
+        "contract_revision": "v4-published-evidence.v1",
+        "actual_owner": "vdd",
+        "required_by": [
+          "vdd"
+        ],
+        "consumers": [
+          {
+            "consumer": "vdd",
+            "obligation_id": "obligation-d734d40a85c8efce89b619d2d4cce7e405bbd4bde999b3e4a2dbaa2ac4ba64b2",
+            "legacy_index": 134,
+            "legacy_key": "vdd:134",
+            "role": "primary",
+            "relationship": "required",
+            "rationale": "ADR-0041/0048: mandatory VDD coverage of cross-slice evidence, frozen bindings, partition isolation and published replay.",
+            "legacy_selector": ".agents/skills/vdd-execution-plan/scripts/tests/test_v4_evidence_links.py"
+          }
+        ],
+        "dependency_contract": {
+          "status": "complete",
+          "assertion_sources": [
+            ".agents/skills/vdd-execution-plan/scripts/tests/test_v4_evidence_links.py"
+          ],
+          "implementation": [
+            ".agents/skills/quick-dev-tdd-adapter/tools/case_evidence.py",
+            ".agents/skills/quick-dev-tdd-adapter/tools/runtime_evidence.py",
+            ".agents/skills/vdd-execution-plan/scripts/published_runtime_roles.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_alignment_repair_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_compiler.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_compiler_gate.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_feasibility_patch.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_resume_cache.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_v4_evidence.py",
+            ".agents/skills/vdd-execution-plan/scripts/semantic_worker_transport_patch.py",
+            "scripts/sc/_llm_backend.py",
+            "scripts/toolchain/knowledge_query/adapter.py"
+          ],
+          "fixtures": [],
+          "configuration": [
+            "conftest.py"
+          ],
+          "data": [
+            ".agents/skills/quick-dev-tdd-adapter/tools/pytest_case_collector.py"
+          ],
+          "resolution": [],
+          "interpreter_plugins": [],
+          "collector_rules": [
+            "scripts/skill_case_collector.py"
+          ],
+          "services": [],
+          "reason": "ADR-0041/0048: generated temporary plans, receipts, descriptors and edges. The native case validator reads the Quick Dev collector bytes. Local transport writes synthetic replies, with no model or product execution.",
+          "dynamic_inputs": [],
+          "namespace_roots": [
+            {
+              "path": ".",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/python",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/vdd-execution-plan/scripts/tests",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": ".agents/skills/quick-dev-tdd-adapter/tools",
+              "recursive": false,
+              "kind": "python"
+            },
+            {
+              "path": "scripts/sc",
+              "recursive": false,
+              "kind": "python"
+            }
+          ]
+        },
+        "environment_profile": {
+          "profile": "examples-controlled-pytest.v2",
+          "status": "complete",
+          "execution_mode": "controlled-pytest.v2",
+          "distributions": [
+            "pytest",
+            "pluggy",
+            "colorama",
+            "iniconfig",
+            "packaging",
+            "pygments"
+          ],
+          "environment_keys": [
+            "JIMUYUN_RUN_LEGACY_WORKFLOW_TESTS",
+            "PYTHONDONTWRITEBYTECODE",
+            "PYTHONIOENCODING",
+            "PYTHONNOUSERSITE",
+            "PYTHONUTF8"
+          ],
+          "import_search_path": [
+            ".",
+            "scripts",
+            "scripts/python",
+            ".agents/skills/vdd-execution-plan/scripts",
+            ".agents/skills/vdd-execution-plan/scripts/tests",
+            ".agents/skills/quick-dev-tdd-adapter/tools",
+            "scripts/sc"
+          ],
+          "reason": "Controlled pytest, the actual Python interpreter and the reviewed local import and fixture scope."
+        },
+        "resource_keys": [],
+        "isolation": {
+          "mode": "owned-fixture-and-process-local-state",
+          "state_completeness": "complete",
+          "parallel_safe": false,
+          "historical_owner_scope": "independent-workspace",
+          "reason": "A caller-owned fixture or in-memory input is the only writable test state."
+        },
+        "grouping_constraints": {
+          "legacy_parallel": false,
+          "legacy_deduplication": false,
+          "batching": "not-enabled",
+          "equivalence": "not-established-by-catalog"
+        },
+        "discovery": {
+          "scope": "exact-selector",
+          "rule": "native-pytest-collection",
+          "parameterization": "all-natively-collected-instances",
+          "zero_collection": "reject"
+        },
+        "migration_source": {
+          "authority": "ADR-0041/0048",
+          "source": ".agents/skills/vdd-execution-plan/scripts/tests/test_v4_evidence_links.py"
+        },
+        "reuse_review": {
+          "status": "needs-current-validation",
+          "reason": "First registered execution of the published V4 evidence contract."
+        }
       }
     ],
     "components": {

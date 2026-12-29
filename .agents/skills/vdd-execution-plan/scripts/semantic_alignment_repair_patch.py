@@ -17,6 +17,8 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 
 import json
+import re
+import semantic_v4_evidence as evidence
 from pathlib import Path
 
 import semantic_compiler_gate as gate
@@ -169,12 +171,41 @@ def _preserve_stale_v4_chunk_cache(*, out_dir, stage: str, payload: Mapping[str,
 def _invoke_v4_source_chunk(
     *, root, out_dir, stage: str, payload: Mapping[str, Any], prompt: str,
     worker_cache, obligation_ids: set[str], acceptance_ids: set[str],
-    acceptance_obligations: Mapping[str, set[str]],
+    acceptance_obligations: Mapping[str, set[str]], scoped_failures=(),
 ) -> Mapping[str, Any]:
     raw = sc.invoke_worker(
         root=root, out_dir=out_dir, stage=stage, payload=payload,
         worker_cache=worker_cache, prompt=prompt,
     )
+    if evidence.frozen():
+        # ADR-0041/0048. Validate every partition, including peers without links.
+        # A local finding is authoritative input to repair, never a cache miss.
+        def require_schema(result):
+            # The aggregate's synthetic oracle summary cannot vouch for a worker.
+            findings = gate._worker_schema_findings("v4", result)
+            if findings:
+                raise ValueError("Invalid V4 partition: " + ", ".join(findings))
+
+        require_schema(raw)
+        try:
+            evidence.check_local(raw, obligation_ids, acceptance_ids, scoped_failures)
+            return raw
+        except ValueError:
+            # Never replace an adverse or incomplete verdict with a clean retry.
+            if any(raw.get(key) != [] for key in (
+                "missing_obligation_ids", "invented_obligation_ids", "misaligned_acceptance_ids", "repairs",
+            )):
+                raise
+            # Keep the native message, receipt and cache. A different payload
+            # gives the one scoped retry its own identity on disk and on resume.
+            retry = {**payload, "partition_scope_retry": sc.sha256_value(raw)}
+            raw = sc.invoke_worker(
+                root=root, out_dir=out_dir, stage=stage, payload=retry,
+                worker_cache=None, prompt=prompt + " Return only local coverage and repair IDs.",
+            )
+        require_schema(raw)
+        evidence.check_local(raw, obligation_ids, acceptance_ids, scoped_failures)
+        return raw
     if _v4_source_chunk_result_matches_scope(raw, obligation_ids, acceptance_ids, acceptance_obligations):
         return raw
     _preserve_stale_v4_chunk_cache(out_dir=out_dir, stage=stage, payload=payload)
@@ -193,6 +224,7 @@ def _chunked_alignment(
     entries = [item for item in source_index.get("entries", []) if isinstance(item, Mapping)]
     by_acceptance = {str(item.get("acceptance_id")): item for item in acceptances if isinstance(item, Mapping)}
     merged = {key: [] for key in ("covered_obligation_ids", "missing_obligation_ids", "invented_obligation_ids", "misaligned_acceptance_ids", "repairs")}
+    context = evidence.partition_context(obligations, acceptances, failures)
     for index, entry in enumerate(entries, start=1):
         ref = entry.get("source_ref")
         if not isinstance(ref, str):
@@ -209,15 +241,22 @@ def _chunked_alignment(
         }
         scoped_failures = [item for item in failures if aids.intersection(str(x) for x in item.get("acceptance_ids", []))]
         payload = sc.alignment_payload({"entries": [entry]}, scoped_obligations, scoped_acceptances, scoped_failures)
+        references = [row for row in context if row["target"] in ids]
+        if references:
+            payload["related_evidence_context"] = references
         raw = _invoke_v4_source_chunk(
             root=root, out_dir=out_dir, stage=f"v4-source-chunk-{index:02d}", payload=payload,
             worker_cache=worker_cache, obligation_ids=ids, acceptance_ids=aids,
-            acceptance_obligations=acceptance_obligations, prompt=(
+            acceptance_obligations=acceptance_obligations, scoped_failures=scoped_failures, prompt=(
                 "Independently align this frozen source partition to its supplied obligations, Acceptance and RED intents. "
                 "Return covered_obligation_ids[], missing_obligation_ids[], invented_obligation_ids[], "
                 "misaligned_acceptance_ids[], oracle_alignment object, repairs[]. A boolean valid is not authoritative."
                 + sc.ALIGNMENT_SCOPE_PROMPT
                 + " For this source partition, every supplied active obligation ID is a real current obligation, never an invented one. If its Acceptance or RED binding is absent or semantically unusable, place that ID in missing_obligation_ids. Keep invented_obligation_ids empty; do not use it for a supplied ID."
+                + (" related_evidence_context identifies a separate historical check for the named target only. "
+                   "Use it to distinguish separate coverage from a local wording gap. It is not current runtime "
+                   "proof. Never credit, repair or return foreign IDs. If the local contract or RED is missing "
+                   "or semantically inadequate still report the gap." if references else "")
             ),
         )
         for key in merged:
@@ -239,7 +278,7 @@ def _alignment_worker_result(*, root, out_dir, source_index, obligations, accept
     # below the historical global threshold; this is a transport decision, not
     # a semantic scope reduction.
     threshold = 300_000 if stage == "v4-recheck" else _MAX_V4_ALIGNMENT_INPUT_CHARS
-    if serialized_size > threshold:
+    if evidence.enabled() or serialized_size > threshold:
         return _chunked_alignment(root=root, out_dir=out_dir, source_index=source_index,
                                   obligations=obligations, acceptances=acceptances,
                                   failures=failures, worker_cache=worker_cache)
@@ -431,14 +470,11 @@ def _isolated_acceptance_semantic_gap(
     return (active - covered) <= target_obligations and missing <= target_obligations
 
 
-def _requires_frozen_execution_binding_change(raw: Mapping[str, Any]) -> bool:
-    """Reject V4 repair advice that would alter a frozen RED/assertion binding.
-
-    The V4 repair worker may revise Acceptance wording only.  A request to add
-    or replace a RED intent or assertion binding belongs to the upstream
-    contract producer; allowing the wording worker to attempt it wastes its
-    bounded repair budget and cannot establish a real executable assertion.
-    """
+def _requires_upstream_repair(raw: Mapping[str, Any]) -> bool:
+    # Only published repairs enforce exact assertion IDs at application time.
+    # Preserve the original ordinary V4 guard where that check is unavailable.
+    if evidence.frozen():
+        return _requires_frozen_execution_binding_change(raw)
     repairs = raw.get("repairs")
     if not isinstance(repairs, list):
         return False
@@ -454,6 +490,62 @@ def _requires_frozen_execution_binding_change(raw: Mapping[str, Any]) -> bool:
     return False
 
 
+def _requires_frozen_execution_binding_change(raw: Mapping[str, Any]) -> bool:
+    """Reject V4 repair advice that would alter a frozen RED/assertion binding.
+
+    The V4 repair worker may revise Acceptance wording only.  A request to add
+    or replace a RED intent or assertion binding belongs to the upstream
+    contract producer; allowing the wording worker to attempt it wastes its
+    bounded repair budget and cannot establish a real executable assertion.
+    """
+    repairs = raw.get("repairs")
+    if not isinstance(repairs, list):
+        return False
+    for repair in repairs:
+        if not isinstance(repair, Mapping):
+            continue
+        if set(repair).intersection({
+            "assertion_ids", "red_intent_ids", "selector_intent", "failure_family",
+            "failure_intents", "assertion_bindings", "new_assertion_ids", "red_change",
+        }):
+            return True
+        if repair.get("repair_scope", "acceptance_wording") != "acceptance_wording":
+            return True
+        for key in ("action", "repair", "reason", "change", "acceptance_change", "issue", "gap"):
+            text = repair.get(key)
+            if not isinstance(text, str):
+                continue
+            # Mentioning a bound RED observation does not request a new binding.
+            # The actual repair is checked independently before application.
+            normalized = " ".join(text.casefold().replace("_", " ").replace("-", " ").split())
+            for request in _MUTATION.finditer(normalized):
+                # Negation applies only to this verb, never to later requests.
+                if not _PROHIBITION.search(normalized, 0, request.start()):
+                    return True
+    return False
+
+
+_PROHIBITION = re.compile(r"\b(?:do not|must not|should not|never|don't)\s+\Z")
+_BINDING = (r"(?:red (?:intents?|bindings?|selectors?|assertions?)|failure intents?|selector intents?|"
+            r"assertion (?:ids?|bindings?)|failure (?:ids?|famil(?:y|ies)))\b")
+_MUTATION = re.compile(
+    r"\b(?:bind|rebind|unbind|add|create|introduce|replace|remove|delete|drop|swap|rename|"
+    r"reassign|move|retarget|rewrite|modify|update|split|merge|alter|change|new)\s+"
+    r"(?:(?:the|a|an|one|any|all|at|least|existing|current|new|foreign|bound|another|"
+    r"additional|different|its|assertions?|observable|and|or)\s+){0,7}" + _BINDING
+    + r"|\b" + _BINDING + r"\s+(?:(?:must|is|be|are|to|should|will)\s+)*"
+    r"(?:replaced|rebound|added|removed|dropped|renamed|rewritten|updated|changed|modified|deleted)\b")
+
+
+def _check_frozen_patch(original, patch):
+    # ADR-0041. A published correction cannot edit executable identities.
+    fields = {"acceptance_id", "given", "when", "then", "oracle", "assertion_ids"}
+    if (set(patch) != fields or set(patch["oracle"]) != {"expected", "observable", "forbidden"}
+            or sorted(patch["assertion_ids"]) != sorted(original["assertion_ids"])
+            or not set(original["oracle"]["forbidden"]) <= set(patch["oracle"]["forbidden"])):
+        raise ValueError("V4 repair changes frozen execution binding")
+
+
 def _apply_repairs(
     acceptances: list[dict[str, Any]],
     failures: list[dict[str, Any]],
@@ -466,6 +558,8 @@ def _apply_repairs(
         old_aid = str(item["acceptance_id"])
         patch = repairs.get(old_aid)
         if patch is not None:
+            if evidence.frozen():
+                _check_frozen_patch(raw, patch)
             item["given"] = str(patch["given"]).strip()
             item["when"] = str(patch["when"]).strip()
             item["then"] = str(patch["then"]).strip()
@@ -546,7 +640,7 @@ def semantic_align_with_bounded_repair(
     worker_cache: Mapping[str, Any] | None,
 ) -> dict[str, Any]:
     payload = sc.alignment_payload(source_index, obligations, acceptances, failures)
-    if len(json.dumps(payload, ensure_ascii=False, sort_keys=True)) > _MAX_V4_ALIGNMENT_INPUT_CHARS:
+    if evidence.enabled() or len(json.dumps(payload, ensure_ascii=False, sort_keys=True)) > _MAX_V4_ALIGNMENT_INPUT_CHARS:
         raw = _alignment_worker_result(root=root, out_dir=out_dir, source_index=source_index,
                                        obligations=obligations, acceptances=acceptances,
                                        failures=failures, worker_cache=worker_cache, stage="v4",
@@ -586,7 +680,7 @@ def semantic_align_with_bounded_repair(
         raw_candidate = candidate.get("worker")
         if not isinstance(raw_candidate, Mapping):
             return candidate
-        if _requires_frozen_execution_binding_change(raw_candidate):
+        if _requires_upstream_repair(raw_candidate):
             return candidate
         if not _isolated_acceptance_semantic_gap(
             raw_candidate, obligations, acceptances, findings=candidate_findings,
@@ -617,6 +711,8 @@ def semantic_align_with_bounded_repair(
                 "binding and preserve all RED selector/family semantics, slice hints, owners and write sets. Use the frozen "
                 "obligations and V4 repair advice only to make Given/When/Then/oracle/assertions faithfully discriminate the "
                 "already-bound behavior; do not merge, split, add or remove obligations."
+                + (" Preserve the exact assertion IDs and all existing forbidden entries. Only clarify wording. Do not return binding fields."
+                   if evidence.frozen() else "")
             ),
         )
         repair_map = _repair_map(repair_raw, targets)
