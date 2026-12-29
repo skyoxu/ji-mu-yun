@@ -67,7 +67,7 @@ def require_admission(root, name, argv):
 # ADR-0041: the trusted Git release selects a read-only projection of the
 # publisher's original receipts. A checkout cannot nominate a receipt or root.
 PUBLIC_RELEASES = {
-    'windows-py3.12': 'debf0f1e4eb661cad26c67f47c79c47a4abb09a582027dcf401f674bf5bb555a',
+    'windows-py3.12': 'e4071197fde95ded6cfb02015ef35c6d958f5ab2d84300f2d2537f504cf804f9',
 }
 PUBLIC_ENTRIES = {'vdd': 'scripts/vdd/compile_plan.py', 'quick-dev': 'scripts/quick_dev/run.py'}
 READER = 'scripts/skill_admission_release.py'
