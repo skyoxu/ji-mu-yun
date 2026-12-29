@@ -333,13 +333,13 @@
           "function": "_chunked_alignment",
           "line": 120,
           "path": ".agents/skills/vdd-execution-plan/scripts/semantic_alignment_repair_patch.py",
-          "sha256": "1add751443087eeccedff6f59bd61f31342890f893e252192a7fbfd2420c17cc"
+          "sha256": "698ab7eb340e72dd514ea36d190b647c34a7f2bfafbcc0d810e6cb27ff635d5f"
         },
         {
           "function": "_alignment_worker_result",
           "line": 165,
           "path": ".agents/skills/vdd-execution-plan/scripts/semantic_alignment_repair_patch.py",
-          "sha256": "1add751443087eeccedff6f59bd61f31342890f893e252192a7fbfd2420c17cc"
+          "sha256": "698ab7eb340e72dd514ea36d190b647c34a7f2bfafbcc0d810e6cb27ff635d5f"
         },
         {
           "function": "_chunk_obligation_payload",
@@ -3472,7 +3472,7 @@
         },
         {
           "path": "scripts/vdd/compile_plan.py",
-          "sha256": "e2c8774df3b819c4e062fabad3e0704eb7e54694f5c9e0605ae9b56b767d49e3"
+          "sha256": "243b2769f94304dcaa05782ebfc228bfd70508b4ce7b8d34e042cc2e3ab49cac"
         },
         {
           "path": ".agents/skills/quick-dev-tdd-adapter/tools/coverage_predicates.py",
